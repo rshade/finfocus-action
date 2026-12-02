@@ -268,6 +268,14 @@ describe('runCostPush', () => {
     expect(core.warning).toHaveBeenCalledWith(costPushCoverageWarning(nothingPriced));
   });
 
+  it('falls back to the first stderr line when there is no envelope', async () => {
+    execResult(2, '', 'Error: unknown flag: --dry-run\nUsage: finfocus cost push');
+
+    await expect(runCostPush({ pushCosts: true })).rejects.toThrow(
+      'finfocus cost push failed (exit 2): Error: unknown flag: --dry-run',
+    );
+  });
+
   it('fails when finfocus exits 0 without a JSON result', async () => {
     execResult(0, 'Stack: acme/demo/dev');
 

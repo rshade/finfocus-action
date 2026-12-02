@@ -140,8 +140,8 @@ function failureMessage(
   if (envelope) {
     return formatEnvelopeError(envelope, exitCode);
   }
-  const lastLine = stderr.trim().split('\n').pop() ?? '';
-  return `finfocus cost push failed (exit ${exitCode})${lastLine ? `: ${lastLine}` : ''}`;
+  const firstLine = stderr.trim().split('\n')[0];
+  return `finfocus cost push failed (exit ${exitCode})${firstLine ? `: ${firstLine}` : ''}`;
 }
 
 /**

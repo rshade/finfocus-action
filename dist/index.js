@@ -37681,8 +37681,8 @@ function failureMessage(result, exitCode, stderr) {
     if (envelope) {
         return (0,errors/* formatEnvelopeError */.uK)(envelope, exitCode);
     }
-    const lastLine = stderr.trim().split('\n').pop() ?? '';
-    return `finfocus cost push failed (exit ${exitCode})${lastLine ? `: ${lastLine}` : ''}`;
+    const firstLine = stderr.trim().split('\n')[0];
+    return `finfocus cost push failed (exit ${exitCode})${firstLine ? `: ${firstLine}` : ''}`;
 }
 /**
  * Runs `finfocus cost push` in the Pulumi project directory. finfocus v0.5.12

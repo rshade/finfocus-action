@@ -399,7 +399,8 @@ run_cost_push_action() {
     INPUT_PULUMI_STACK="dev" \
     INPUT_PULUMI_PROJECT_DIR="$project" \
     INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
-    INPUT_GENERATE_ARTIFACT="false" || return
+    INPUT_GENERATE_ARTIFACT="false" \
+    INPUT_DEBUG="true" || return
 
   if [ "$(printf '%s\n' "$version" 0.5.12 | sort -V | head -n1)" != 0.5.12 ]; then
     if grep -q "push-costs needs finfocus v0.5.12 or later (installed v$version)" \
@@ -416,6 +417,13 @@ run_cost_push_action() {
     pass "cost-push action: ran cost push in the project and surfaced the login error"
   else
     fail "cost-push action: no Pulumi Cloud login error, or the plan analysis ran"
+  fi
+  # debug makes exec echo the command line, so this proves push-dry-run and
+  # pulumi-stack reach finfocus; a lost --dry-run would write to a real stack.
+  if grep -qF 'cost push --output json --dry-run --stack dev' "$tmp/action.log"; then
+    pass "cost-push action: push-dry-run and pulumi-stack reach finfocus"
+  else
+    fail "cost-push action: finfocus cost push ran without --dry-run --stack dev"
   fi
 }
 
