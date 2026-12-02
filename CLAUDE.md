@@ -127,7 +127,10 @@ main.ts
   branch is green, `check-dist` included. No status check is required in branch protection,
   because `check-dist` skips markdown-only PRs and would strand them. A bump to a bundled runtime
   dependency changes `dist/` and fails `check-dist`, so it stays open until someone rebuilds
-  `dist/` on that branch.
+  `dist/` on that branch. Two limits apply on top. `minimumReleaseAge` is 3 days, so a new
+  version waits before Renovate opens a PR, which gives a hijacked npm release time to be pulled.
+  Major GitHub Actions updates never automerge: no PR check runs `release-please-action` or the
+  `upload-artifact` step in `action.yml` (#101 and #135 were such bumps).
 - `CONTEXT.md` holds the project boundaries. Its "Arithmetic vs. Cost Logic"
   table is the test for new features: arithmetic on numbers finfocus reported
   is allowed, prices or emission factors are not. `ROADMAP.md` is kept in sync
