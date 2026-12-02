@@ -31123,6 +31123,8 @@ module.exports = {
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9896);
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(fs__WEBPACK_IMPORTED_MODULE_1__);
 /* harmony import */ var _types_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(6141);
+/* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_3__ = __nccwpck_require__(3916);
+
 
 
 
@@ -31250,7 +31252,7 @@ function annotateReportFromPlan(report, planPath, needed) {
         parsed = JSON.parse(fs__WEBPACK_IMPORTED_MODULE_1__.readFileSync(planPath, 'utf8'));
     }
     catch (error) {
-        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(`Could not read Pulumi plan for change and tag grouping: ${error instanceof Error ? error.message : String(error)}`);
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(`Could not read Pulumi plan for change and tag grouping: ${(0,_errors_js__WEBPACK_IMPORTED_MODULE_3__/* .jsonErrorWithoutExcerpt */ .UY)(error)}`);
         return report;
     }
     const annotations = planAnnotations(parsed);
@@ -31582,8 +31584,9 @@ function cell(value) {
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
-/* harmony export */   a: () => (/* binding */ parseErrorEnvelope),
-/* harmony export */   u: () => (/* binding */ formatEnvelopeError)
+/* harmony export */   UY: () => (/* binding */ jsonErrorWithoutExcerpt),
+/* harmony export */   aL: () => (/* binding */ parseErrorEnvelope),
+/* harmony export */   uK: () => (/* binding */ formatEnvelopeError)
 /* harmony export */ });
 /**
  * Parse the JSON error envelope finfocus prints on stderr for non-zero exits.
@@ -31633,6 +31636,14 @@ function formatEnvelopeError(envelope, exitCode) {
         kind = `error (${envelope.error_code})`;
     }
     return `finfocus ${kind} (exit ${exitCode}): ${envelope.message}`;
+}
+/**
+ * Returns a JSON.parse error message without the input excerpt V8 quotes in
+ * it, so a malformed state or plan never reaches the job log.
+ */
+function jsonErrorWithoutExcerpt(err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return message.replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
 }
 
 
@@ -35414,9 +35425,9 @@ async function runFinFocus(args, debug) {
         ignoreReturnCode: true,
     });
     if (output.exitCode !== 0) {
-        const envelope = (0,errors/* parseErrorEnvelope */.a)(output.stderr);
+        const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
         if (envelope) {
-            throw new Error((0,errors/* formatEnvelopeError */.u)(envelope, output.exitCode));
+            throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
         }
         throw new Error(`finfocus ${args.join(' ')} failed with exit code ${output.exitCode}.\n` +
             `Stderr: ${output.stderr}\n` +
@@ -37369,6 +37380,8 @@ class Installer {
     }
 }
 
+// EXTERNAL MODULE: ./src/projected-input.ts
+var projected_input = __nccwpck_require__(7002);
 ;// CONCATENATED MODULE: ./src/scoring.ts
 /**
  * The only scoring plugin the action configures. finfocus v0.5.0 renamed the
@@ -37622,8 +37635,6 @@ class PluginManager {
 
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
-// EXTERNAL MODULE: ./src/projected-input.ts
-var projected_input = __nccwpck_require__(7002);
 ;// CONCATENATED MODULE: ./src/analyze.ts
 
 
@@ -37663,14 +37674,6 @@ function normalizeCarbonToKg(value, unit) {
         .replace(/\/(month|mo|year|yr)$/, '');
     const factor = CARBON_UNIT_TO_KG.get(key);
     return factor === undefined ? undefined : value * factor;
-}
-/**
- * Returns a JSON.parse error message without the input excerpt V8 quotes in
- * it, so a malformed state or plan never reaches the job log.
- */
-function jsonErrorWithoutExcerpt(err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return message.replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
 }
 class Analyzer {
     async runAnalysis(planPath, config) {
@@ -37732,7 +37735,7 @@ class Analyzer {
                 lib_core/* info */.pq(`  Input file is valid JSON`);
         }
         catch (parseErr) {
-            const reason = jsonErrorWithoutExcerpt(parseErr);
+            const reason = (0,errors/* jsonErrorWithoutExcerpt */.UY)(parseErr);
             lib_core/* error */.z3(`  Input file is NOT valid JSON`);
             lib_core/* error */.z3(`  JSON parse error: ${reason}`);
             throw new Error(`Input file is not valid JSON: ${reason}`, { cause: parseErr });
@@ -37772,9 +37775,9 @@ class Analyzer {
         }
         if (output.exitCode !== 0) {
             lib_core/* error */.z3(`  finfocus command FAILED with exit code ${output.exitCode}`);
-            const envelope = (0,errors/* parseErrorEnvelope */.a)(output.stderr);
+            const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
             if (envelope) {
-                throw new Error((0,errors/* formatEnvelopeError */.u)(envelope, output.exitCode));
+                throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
             }
             throw new Error(`finfocus analysis failed with exit code ${output.exitCode}.\n` +
                 `Stderr: ${output.stderr}\n` +
@@ -37856,7 +37859,7 @@ class Analyzer {
             JSON.parse(planContent);
         }
         catch (parseErr) {
-            throw new Error(`Pulumi plan file is not valid JSON: ${jsonErrorWithoutExcerpt(parseErr)}`, {
+            throw new Error(`Pulumi plan file is not valid JSON: ${(0,errors/* jsonErrorWithoutExcerpt */.UY)(parseErr)}`, {
                 cause: parseErr,
             });
         }
@@ -38058,9 +38061,9 @@ class Analyzer {
         }
         if (output.exitCode !== 0) {
             lib_core/* error */.z3(`  finfocus estimate command FAILED with exit code ${output.exitCode}`);
-            const envelope = (0,errors/* parseErrorEnvelope */.a)(output.stderr);
+            const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
             if (envelope) {
-                throw new Error((0,errors/* formatEnvelopeError */.u)(envelope, output.exitCode));
+                throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
             }
             throw new Error(`finfocus estimate failed with exit code ${output.exitCode}.\n` +
                 `Stderr: ${output.stderr}\n` +
@@ -44553,6 +44556,7 @@ function objectField(parent, key) {
 
 
 
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -45012,7 +45016,11 @@ async function run() {
             await analyzer.applyRecommendationLifecycle(planForDismissal, config);
             lib_core/* endGroup */.N4();
         }
-        if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
+        const terraformStateInput = (0,projected_input/* resolveProjectedInput */.f)(config).kind === 'terraform-state';
+        if (config.includeRecommendations && terraformStateInput) {
+            lib_core/* info */.pq('Skipping cost recommendations: they read a Pulumi plan, and terraform-state is the priced input.');
+        }
+        else if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('💡 Running cost recommendations');
             const recommendationsStartTime = Date.now();

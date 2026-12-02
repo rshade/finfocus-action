@@ -1,6 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { parseErrorEnvelope, formatEnvelopeError } from '../../src/errors.js';
+import {
+  parseErrorEnvelope,
+  formatEnvelopeError,
+  jsonErrorWithoutExcerpt,
+} from '../../src/errors.js';
 
 describe('parseErrorEnvelope', () => {
   const fixtureDir = path.join(__dirname, '..', 'fixtures', 'finfocus-v0.4.0');
@@ -48,10 +52,7 @@ describe('parseErrorEnvelope', () => {
 
 describe('formatEnvelopeError', () => {
   it('labels validation_error as a configuration error', () => {
-    const message = formatEnvelopeError(
-      { error_code: 'validation_error', message: 'bad plan' },
-      2,
-    );
+    const message = formatEnvelopeError({ error_code: 'validation_error', message: 'bad plan' }, 2);
     expect(message).toContain('configuration error');
     expect(message).toContain('bad plan');
   });
@@ -66,5 +67,30 @@ describe('formatEnvelopeError', () => {
     const message = formatEnvelopeError({ error_code: 'weird', message: 'huh' }, 7);
     expect(message).toContain('weird');
     expect(message).toContain('huh');
+  });
+});
+
+describe('jsonErrorWithoutExcerpt', () => {
+  it.each([
+    ['the whole input', 'hunter2'],
+    ['a truncated head', 'hunter2-secret-value-that-is-long'],
+    ['a slice from the middle', '{"aaaaaaaaaaaaaaaaaaaaaaa": 1, "b": hunter2-secret}'],
+  ])('drops %s that V8 quotes', (_shape, input) => {
+    let error: unknown;
+    try {
+      JSON.parse(input);
+    } catch (err) {
+      error = err;
+    }
+    expect((error as Error).message).toContain('hunter2'.slice(0, 5));
+    const reason = jsonErrorWithoutExcerpt(error);
+    expect(reason).not.toContain('hunter');
+    expect(reason).toContain('input is not valid JSON');
+  });
+
+  it('keeps a JSON error that quotes no input unchanged', () => {
+    expect(jsonErrorWithoutExcerpt(new SyntaxError('Unexpected end of JSON input'))).toBe(
+      'Unexpected end of JSON input',
+    );
   });
 });

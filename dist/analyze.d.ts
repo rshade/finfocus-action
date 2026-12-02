@@ -4,11 +4,6 @@ import { IAnalyzer, FinfocusReport, ActionConfiguration, RecommendationsReport, 
  * Returns undefined for unrecognized units and for negative or non-finite values.
  */
 export declare function normalizeCarbonToKg(value: number, unit: string | undefined): number | undefined;
-/**
- * Returns a JSON.parse error message without the input excerpt V8 quotes in
- * it, so a malformed state or plan never reaches the job log.
- */
-export declare function jsonErrorWithoutExcerpt(err: unknown): string;
 export declare class Analyzer implements IAnalyzer {
     runAnalysis(planPath: string, config?: ActionConfiguration): Promise<FinfocusReport>;
     calculateSustainabilityMetrics(report: FinfocusReport): {

@@ -17,7 +17,7 @@ import {
   StateOnlyReport,
   isV041Diff,
 } from './types.js';
-import { parseErrorEnvelope, formatEnvelopeError } from './errors.js';
+import { parseErrorEnvelope, formatEnvelopeError, jsonErrorWithoutExcerpt } from './errors.js';
 import {
   executeCluster,
   executeRecommendationLifecycle,
@@ -58,15 +58,6 @@ export function normalizeCarbonToKg(value: number, unit: string | undefined): nu
     .replace(/\/(month|mo|year|yr)$/, '');
   const factor = CARBON_UNIT_TO_KG.get(key);
   return factor === undefined ? undefined : value * factor;
-}
-
-/**
- * Returns a JSON.parse error message without the input excerpt V8 quotes in
- * it, so a malformed state or plan never reaches the job log.
- */
-export function jsonErrorWithoutExcerpt(err: unknown): string {
-  const message = err instanceof Error ? err.message : String(err);
-  return message.replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
 }
 
 export class Analyzer implements IAnalyzer {

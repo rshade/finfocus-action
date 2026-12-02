@@ -82,9 +82,9 @@ async function checkBudgetThresholdWithExitCodes(config) {
         }
         // Not a budget result: the finfocus call itself failed. Surface the error
         // envelope message when present, otherwise the raw stderr.
-        const envelope = (0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .parseErrorEnvelope */ .a)(result.stderr);
+        const envelope = (0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .parseErrorEnvelope */ .aL)(result.stderr);
         if (envelope) {
-            throw new Error((0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .formatEnvelopeError */ .u)(envelope, result.exitCode));
+            throw new Error((0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .formatEnvelopeError */ .uK)(envelope, result.exitCode));
         }
         throw new Error(`finfocus cost projected exited with code ${result.exitCode}: ` +
             (result.stderr.trim() || '(no stderr output)'));

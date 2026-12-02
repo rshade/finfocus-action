@@ -188,8 +188,8 @@ run_scoring_action() {
 }
 
 # Terraform state with debug and the budget gate (issue #148). No Pulumi plan
-# exists, so the gate must price the state file, and the state's content must
-# never reach the job log.
+# exists, so the gate must price the state file, recommendations (on by
+# default) must be skipped, and the state's content must never reach the log.
 run_terraform_state_action() {
   local tmp="$1/terraform-state"
   local marker="CONTRACT-STATE-MARKER-7f3c"
@@ -202,9 +202,13 @@ run_terraform_state_action() {
     INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
     INPUT_DEBUG="true" \
     INPUT_FAIL_ON_BUDGET_BREACH="true" \
-    INPUT_INCLUDE_RECOMMENDATIONS="false" \
     INPUT_GENERATE_ARTIFACT="false" || return
 
+  if grep -q 'Skipping cost recommendations' "$tmp/action.log"; then
+    pass "terraform-state action: recommendations skipped instead of reading plan.json"
+  else
+    fail "terraform-state action: recommendations were not skipped"
+  fi
   if grep -q 'Budget within the configured amount' "$tmp/action.log"; then
     pass "terraform-state action: budget gate priced the state file"
   else

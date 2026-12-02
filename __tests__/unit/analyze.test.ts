@@ -1,7 +1,7 @@
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
 import * as core from '@actions/core';
-import { Analyzer, jsonErrorWithoutExcerpt, normalizeCarbonToKg } from '../../src/analyze.js';
+import { Analyzer, normalizeCarbonToKg } from '../../src/analyze.js';
 
 jest.mock('@actions/exec');
 jest.mock('@actions/core');
@@ -207,29 +207,6 @@ describe('Analyzer', () => {
     expect(logged.some((line) => line.includes(marker))).toBe(false);
     expect(logged).toContainEqual(expect.stringContaining('Input file size: 1000 bytes'));
     expect(logged).toContainEqual(expect.stringContaining('Input file content length:'));
-  });
-
-  it.each([
-    ['the whole input', 'hunter2'],
-    ['a truncated head', 'hunter2-secret-value-that-is-long'],
-    ['a slice from the middle', '{"aaaaaaaaaaaaaaaaaaaaaaa": 1, "b": hunter2-secret}'],
-  ])('jsonErrorWithoutExcerpt drops %s that V8 quotes', (_shape, input) => {
-    let error: unknown;
-    try {
-      JSON.parse(input);
-    } catch (err) {
-      error = err;
-    }
-    expect((error as Error).message).toContain('hunter2'.slice(0, 5));
-    const reason = jsonErrorWithoutExcerpt(error);
-    expect(reason).not.toContain('hunter');
-    expect(reason).toContain('input is not valid JSON');
-  });
-
-  it('keeps a JSON error that quotes no input unchanged', () => {
-    expect(jsonErrorWithoutExcerpt(new SyntaxError('Unexpected end of JSON input'))).toBe(
-      'Unexpected end of JSON input',
-    );
   });
 
   it('reports an invalid input file without quoting its content', async () => {
