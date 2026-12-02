@@ -96,10 +96,7 @@ describe('ConfigManager', () => {
               amount: 1000,
               currency: 'USD',
               period: 'monthly',
-              alerts: [
-                { threshold: 80, type: 'actual' },
-                { threshold: 100, type: 'forecasted' },
-              ],
+              alerts: [{ threshold: 100, type: 'actual' }],
             },
           },
         },
@@ -163,7 +160,7 @@ describe('ConfigManager', () => {
           cost: { budgets: { global: { alerts: { threshold: number }[] } } };
         }
       ).cost.budgets.global.alerts;
-      expect(alerts.map((alert) => alert.threshold)).toEqual([80, 100]);
+      expect(alerts).toEqual([{ threshold: 100, type: 'actual' }]);
     });
 
     it('should filter out invalid alert entries', async () => {
@@ -210,7 +207,7 @@ describe('ConfigManager', () => {
           cost: { budgets: { global: { alerts: { threshold: number }[] } } };
         }
       ).cost.budgets.global.alerts;
-      expect(alerts.map((alert) => alert.threshold)).toEqual([80, 100]);
+      expect(alerts).toEqual([{ threshold: 100, type: 'actual' }]);
     });
 
     it('should handle non-array JSON for alerts', async () => {
@@ -229,7 +226,7 @@ describe('ConfigManager', () => {
           cost: { budgets: { global: { alerts: { threshold: number }[] } } };
         }
       ).cost.budgets.global.alerts;
-      expect(alerts.map((alert) => alert.threshold)).toEqual([80, 100]);
+      expect(alerts).toEqual([{ threshold: 100, type: 'actual' }]);
     });
 
     it('should support yearly and quarterly periods', async () => {
@@ -288,10 +285,7 @@ describe('ConfigManager', () => {
               amount: 5,
               currency: 'USD',
               period: 'monthly',
-              alerts: [
-                { threshold: 80, type: 'actual' },
-                { threshold: 100, type: 'forecasted' },
-              ],
+              alerts: [{ threshold: 100, type: 'actual' }],
             },
           },
         },
@@ -311,10 +305,7 @@ describe('ConfigManager', () => {
             amount: 5,
             currency: 'USD',
             period: 'monthly',
-            alerts: [
-              { threshold: 80, type: 'actual' },
-              { threshold: 100, type: 'forecasted' },
-            ],
+            alerts: [{ threshold: 100, type: 'actual' }],
           },
         },
       });
@@ -418,10 +409,7 @@ describe('ConfigManager', () => {
             amount: 5,
             currency: 'USD',
             period: 'monthly',
-            alerts: [
-              { threshold: 80, type: 'actual' },
-              { threshold: 100, type: 'forecasted' },
-            ],
+            alerts: [{ threshold: 100, type: 'actual' }],
           },
         },
       });

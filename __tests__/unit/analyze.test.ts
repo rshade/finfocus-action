@@ -431,7 +431,7 @@ describe('Analyzer', () => {
       expect(result?.alerts?.[1].triggered).toBe(true);
     });
 
-    it('should use default alerts when budgetAlerts is not provided', () => {
+    it('triggers no alert at 85% of the budget with the default alerts', () => {
       const config = {
         budgetAmount: 100,
         budgetCurrency: 'USD',
@@ -445,17 +445,7 @@ describe('Analyzer', () => {
       const result = analyzer.calculateBudgetStatus(config, report);
 
       expect(result).toBeDefined();
-      expect(result?.alerts).toHaveLength(2);
-      expect(result?.alerts?.[0]).toEqual({
-        threshold: 80,
-        type: 'actual',
-        triggered: true,
-      });
-      expect(result?.alerts?.[1]).toEqual({
-        threshold: 100,
-        type: 'forecasted',
-        triggered: false,
-      });
+      expect(result?.alerts).toEqual([{ threshold: 100, type: 'actual', triggered: false }]);
     });
 
     it('should handle legacy report format with projected_monthly_cost', () => {

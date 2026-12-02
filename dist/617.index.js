@@ -30,6 +30,18 @@ const BudgetThresholdMessages = {
     PASS: 'Budget thresholds passed',
     EXCEEDED: 'Budget exceeded',
 };
+const BREACH_FALLBACK_LINES = 10;
+/**
+ * The part of finfocus `cost projected` output that says which alert fired:
+ * its BUDGET STATUS block, or the last lines when the block is missing.
+ */
+function budgetBreachDetails(stdout) {
+    const lines = stdout.trimEnd().split('\n');
+    const start = lines.findIndex((line) => line.trim() === 'BUDGET STATUS');
+    const block = start >= 0 ? lines.slice(start) : lines.slice(-BREACH_FALLBACK_LINES);
+    const text = block.join('\n').trim();
+    return text || undefined;
+}
 /**
  * Check budget thresholds using a finfocus exit code the action owns.
  *
@@ -78,6 +90,7 @@ async function checkBudgetThresholdWithExitCodes(config) {
                 severity: 'exceeded',
                 exitCode: _types_js__WEBPACK_IMPORTED_MODULE_2__/* .BudgetExitCode */ .T.THRESHOLD_BREACH,
                 message: BudgetThresholdMessages.EXCEEDED,
+                details: budgetBreachDetails(result.stdout),
             };
         }
         // Not a budget result: the finfocus call itself failed. Surface the error

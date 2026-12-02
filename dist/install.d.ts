@@ -20,6 +20,12 @@ export declare function supportsExitCodes(version: string): boolean;
  * must not contain the entry for them. Accepts an optional leading "v".
  */
 export declare function supportsLanguageHost(version: string): boolean;
+/**
+ * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
+ * leading "v") is `min` or later. A version that does not parse is never at
+ * least `min`, so callers treat an unknown binary as the oldest supported one.
+ */
+export declare function isAtLeastVersion(version: string, min: string): boolean;
 export declare class Installer implements IInstaller {
     install(version: string, config?: ActionConfiguration): Promise<string>;
     private verifyInstallation;

@@ -26,5 +26,4 @@ export declare class ConfigManager implements IConfigManager {
     private writeDocument;
     private parseBudgetConfig;
     private validatePeriod;
-    private parseAlerts;
 }

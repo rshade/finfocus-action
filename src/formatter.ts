@@ -197,7 +197,9 @@ function getAlertType(status: string | number): 'NOTE' | 'WARNING' | 'CAUTION' {
  * Renders budget status using GitHub's native alert syntax for better visual impact.
  *
  * Uses [!CAUTION] for exceeded/critical, [!WARNING] for warning state, [!NOTE] otherwise.
- * Displays budget amount, current spend, progress bar, and any triggered alerts.
+ * Displays budget amount, projected monthly cost, progress bar, and the alert
+ * thresholds the projected cost reaches. Every alert, whatever its type, is a
+ * plain comparison of the projected cost with the budget.
  *
  * @param budgetStatus - Budget status data; returns empty string if not configured
  * @returns Markdown string with GitHub alert syntax, or empty string when budget not configured
@@ -233,7 +235,7 @@ function formatBudgetSection(budgetStatus?: BudgetStatus): string {
   if (spent !== undefined && percentUsed !== undefined) {
     const progressBar = generateProgressBar(percentUsed);
     lines.push(
-      `> **Spent:** ${currencySymbol}${spent.toFixed(2)} (${percentUsed.toFixed(0)}%) ${progressBar}`,
+      `> **Projected:** ${currencySymbol}${spent.toFixed(2)} (${percentUsed.toFixed(0)}%) ${progressBar}`,
     );
   }
 
@@ -243,7 +245,7 @@ function formatBudgetSection(budgetStatus?: BudgetStatus): string {
     if (triggeredAlerts.length > 0) {
       lines.push(`>`);
       triggeredAlerts.forEach((a) => {
-        lines.push(`> - ${a.threshold}% ${a.type} threshold exceeded`);
+        lines.push(`> - Projected cost is at least ${a.threshold}% of the budget`);
       });
     }
   }

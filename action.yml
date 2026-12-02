@@ -31,7 +31,7 @@ inputs:
     required: false
     default: ''
   fail-on-budget-breach:
-    description: 'If true, fail the job when the projected cost exceeds budget-amount. Runs finfocus cost projected --exit-on-threshold --exit-code 10. Requires budget-amount.'
+    description: 'If true, fail the job when finfocus reports any budget-alerts entry exceeded. With the default alerts that is the projected monthly cost reaching budget-amount. Runs finfocus cost projected --exit-on-threshold --exit-code 10 and logs the finfocus BUDGET STATUS block on a breach. Requires budget-amount.'
     required: false
     default: 'false'
   analyzer-mode:
@@ -103,7 +103,7 @@ inputs:
     required: false
     default: 'monthly'
   budget-alerts:
-    description: 'Budget alerts in JSON format: [{"threshold": 80, "type": "actual"}, {"threshold": 100, "type": "forecasted"}]'
+    description: 'Budget alerts in JSON format, for example [{"threshold": 80, "type": "actual"}]. Default: [{"threshold": 100, "type": "actual"}]. With fail-on-budget-breach, every entry is a fail condition. finfocus before v0.5.11 evaluates "forecasted" alerts from the day of the month, so they can fail a plan that is under budget.'
     required: false
     default: ''
   estimate-spec:
@@ -249,7 +249,7 @@ outputs:
     description: 'Carbon intensity per dollar spent (gCO2e/USD)'
     value: ${{ steps.run.outputs.carbon-intensity }}
   budget-spent:
-    description: 'Current budget spend amount'
+    description: 'Projected monthly cost compared with the budget'
     value: ${{ steps.run.outputs.budget-spent }}
   budget-remaining:
     description: 'Remaining budget amount'

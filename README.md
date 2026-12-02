@@ -55,8 +55,8 @@ metrics, configure the following inputs.
 
 ### Budget Tracking
 
-Track your cloud spending against monthly, quarterly, or yearly budgets with automated alerts when
-thresholds are exceeded.
+Compare the projected monthly cost of a plan with a monthly, quarterly, or yearly budget, and
+optionally fail the job when it goes over.
 
 ```yaml
 - uses: rshade/finfocus-action@v2
@@ -66,7 +66,7 @@ thresholds are exceeded.
     budget-amount: 1000
     budget-currency: USD
     budget-period: monthly
-    budget-alerts: '[{"threshold": 80, "type": "actual"}, {"threshold": 100, "type": "forecasted"}]'
+    fail-on-budget-breach: true
 ```
 
 | Input | Description | Required | Default |
@@ -74,22 +74,35 @@ thresholds are exceeded.
 | `budget-amount` | Budget amount for cost tracking (e.g., 1000). | No | `""` |
 | `budget-currency` | Budget currency code (e.g., USD). | No | `USD` |
 | `budget-period` | Budget period: `monthly`, `quarterly`, `yearly`. | No | `monthly` |
-| `budget-alerts` | Budget alerts in JSON format with threshold and type. | No | `""` |
+| `budget-alerts` | Budget alerts in JSON format with threshold and type. | No | `[{"threshold": 100, "type": "actual"}]` |
 
 **Budget Alerts Format:**
 
 ```json
 [
-  {"threshold": 80, "type": "actual"},
-  {"threshold": 100, "type": "forecasted"}
+  {"threshold": 80, "type": "actual"}
 ]
 ```
 
-- `threshold`: Percentage of budget (0-100+)
-- `type`: `actual` (current spend) or `forecasted` (projected spend)
+- `threshold`: percentage of the budget, above 0 and at most 1000 (the
+  finfocus limit). Other entries are dropped with a warning.
+- `type`: `actual` or `forecasted`. finfocus compares the plan's projected
+  monthly cost with the budget for both types.
 
-When configured, the PR comment includes a budget status section showing current spend vs. budget,
-remaining budget, usage percentage with a visual progress bar, and triggered alert notifications.
+With `fail-on-budget-breach: true`, every alert is a fail condition: the
+example above fails the job at 80% of the budget. Without `budget-alerts`, the
+job fails only when the projected cost reaches `budget-amount`.
+
+finfocus before v0.5.11 treated the projected cost as month-to-date spend and
+extrapolated `forecasted` alerts from the day of the month, so a plan under
+budget could fail early in the month. On those releases the action warns when
+a `forecasted` alert is combined with `fail-on-budget-breach`.
+
+When configured, the PR comment includes a budget section with the projected
+monthly cost, the share of the budget it uses with a progress bar, and each
+alert threshold the projected cost reaches. The section is titled
+`Budget Warning` from 80% and `Budget Exceeded` from 100%, whatever the alerts
+are.
 
 > **Note:** The budget health and scoped-budget features were removed because finfocus has no
 > `budget status` command in v0.4.0. Budget enforcement works via `--exit-on-threshold` with the
@@ -120,8 +133,8 @@ command does not exist in finfocus v0.4.0:
 
 The action still supports budget tracking via `budget-amount`, `budget-currency`,
 `budget-period`, and `budget-alerts`. Those values are merged into `config.hujson`.
-Set `fail-on-budget-breach: true` to fail the job when finfocus reports the projected
-cost over that budget. `fail-on-cost-increase` is a separate check: it compares the
+Set `fail-on-budget-breach: true` to fail the job when finfocus reports a
+configured alert exceeded (by default, the projected cost reaching the budget). `fail-on-cost-increase` is a separate check: it compares the
 projected diff with a value such as `100USD` and does not require a budget.
 
 ### Budget Threshold Exit Codes
@@ -135,7 +148,7 @@ and means the budget was breached. A budget alone does not fail the job.
 | Exit Code | Meaning | Action behavior |
 | :-------- | :------ | :-------------- |
 | 0 | Budget not breached | Continue |
-| 10 | Budget breached | Fail with "Budget exceeded" |
+| 10 | Budget breached | Log the finfocus `BUDGET STATUS` block, then fail with "Budget exceeded" |
 | 1, 2, other | The finfocus call itself failed | Fail with the `message` from the finfocus error envelope on stderr |
 
 `fail-on-cost-increase: '100USD'` never calls finfocus again. It fails when the

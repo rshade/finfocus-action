@@ -441,4 +441,6 @@ export interface BudgetThresholdResult {
   exitCode?: number;
   /** Human-readable message for the result */
   message: string;
+  /** finfocus output that explains a breach (its BUDGET STATUS block) */
+  details?: string;
 }

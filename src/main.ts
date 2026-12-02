@@ -12,8 +12,9 @@ import {
   isV041Diff,
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
-import { Installer } from './install.js';
+import { Installer, getFinfocusVersion } from './install.js';
 import { resolveProjectedInput } from './projected-input.js';
+import { forecastedAlertWarning, parseBudgetAlerts } from './budget-alerts.js';
 import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
 import { Analyzer } from './analyze.js';
@@ -713,9 +714,20 @@ async function run(): Promise<void> {
           'fail-on-budget-breach is set but budget-amount is missing. The budget check was skipped.',
         );
       } else {
+        const forecastedWarning = forecastedAlertWarning(
+          parseBudgetAlerts(config.budgetAlerts, () => {}),
+          true,
+          await getFinfocusVersion(),
+        );
+        if (forecastedWarning) {
+          core.warning(forecastedWarning);
+        }
         const { checkBudgetThresholdWithExitCodes } = await import('./guardrails.js');
         const budgetResult = await checkBudgetThresholdWithExitCodes(config);
         if (!budgetResult.passed) {
+          if (budgetResult.details) {
+            core.info(budgetResult.details);
+          }
           throw new Error(budgetResult.message);
         }
         core.info('✅ Budget within the configured amount');

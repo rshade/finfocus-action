@@ -58,7 +58,20 @@ export function supportsExitCodes(version: string): boolean {
  * must not contain the entry for them. Accepts an optional leading "v".
  */
 export function supportsLanguageHost(version: string): boolean {
-  return compareVersions(version.replace(/^v/, ''), LANGUAGE_HOST_MIN_VERSION) >= 0;
+  return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
+}
+
+/**
+ * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
+ * leading "v") is `min` or later. A version that does not parse is never at
+ * least `min`, so callers treat an unknown binary as the oldest supported one.
+ */
+export function isAtLeastVersion(version: string, min: string): boolean {
+  const normalized = version.replace(/^v/, '');
+  if (!/^\d+\.\d+\.\d+$/.test(normalized)) {
+    return false;
+  }
+  return compareVersions(normalized, min) >= 0;
 }
 
 /**

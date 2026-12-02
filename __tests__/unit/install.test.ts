@@ -8,6 +8,7 @@ import {
   getFinfocusVersion,
   supportsExitCodes,
   supportsLanguageHost,
+  isAtLeastVersion,
 } from '../../src/install.js';
 
 jest.mock('os');
@@ -283,6 +284,20 @@ describe('supportsExitCodes', () => {
 
   it('should return false for version 0.0.0 (fallback version)', () => {
     expect(supportsExitCodes('0.0.0')).toBe(false);
+  });
+});
+
+describe('isAtLeastVersion', () => {
+  it.each([
+    ['0.5.11', '0.5.11', true],
+    ['v0.5.11', '0.5.11', true],
+    ['0.5.12', '0.5.11', true],
+    ['0.6.0', '0.5.11', true],
+    ['0.5.10', '0.5.11', false],
+    ['0.0.0', '0.5.11', false],
+    ['not-a-version', '0.5.11', false],
+  ])('%s >= %s is %s', (version, min, expected) => {
+    expect(isAtLeastVersion(version, min)).toBe(expected);
   });
 });
 

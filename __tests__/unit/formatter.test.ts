@@ -476,8 +476,11 @@ describe('formatCommentBody', () => {
         budgetStatus,
       );
 
-      expect(result).toContain('80% actual threshold exceeded');
-      expect(result).not.toContain('50% projected threshold exceeded');
+      expect(result).toContain('Projected cost is at least 80% of the budget');
+      expect(result).not.toContain('at least 50%');
+      expect(result).toContain('**Projected:** $850.00 (85%)');
+      expect(result).not.toContain('Spent');
+      expect(result).not.toMatch(/forecast/i);
     });
 
     it('should not show alerts when none are triggered', () => {
@@ -504,7 +507,7 @@ describe('formatCommentBody', () => {
         budgetStatus,
       );
 
-      expect(result).not.toContain('threshold exceeded');
+      expect(result).not.toContain('Projected cost is at least');
     });
   });
 });
