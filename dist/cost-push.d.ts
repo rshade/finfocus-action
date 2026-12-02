@@ -17,8 +17,10 @@ export declare function costPushArgs(config: PushConfig): string[];
 export declare function parseCostPushResult(stdout: string): CostPushResult | undefined;
 export declare function costPushLines(result: CostPushResult): string[];
 /**
- * finfocus v0.5.12 exits 0 when it priced nothing, as on a runner with no
- * pricing plugin, and removes the earlier projected and month-to-date tags.
+ * finfocus v0.5.12 decides each cost tag from its own coverage: a basis with
+ * no priced resource and at least one unpriced one has no total, and a live
+ * push removes that tag and still exits 0, as on a runner with no pricing
+ * plugin. A tag whose removal failed is left out: the step fails with its reason.
  */
 export declare function costPushCoverageWarning(result: CostPushResult): string | undefined;
 /**

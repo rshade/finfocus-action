@@ -109,18 +109,33 @@ export function costPushLines(result: CostPushResult): string[] {
 }
 
 /**
- * finfocus v0.5.12 exits 0 when it priced nothing, as on a runner with no
- * pricing plugin, and removes the earlier projected and month-to-date tags.
+ * finfocus v0.5.12 decides each cost tag from its own coverage: a basis with
+ * no priced resource and at least one unpriced one has no total, and a live
+ * push removes that tag and still exits 0, as on a runner with no pricing
+ * plugin. A tag whose removal failed is left out: the step fails with its reason.
  */
 export function costPushCoverageWarning(result: CostPushResult): string | undefined {
-  const { priced, unpriced } = result.projectedCoverage;
-  if (priced > 0 || unpriced === 0) {
+  const bases = [
+    { tag: 'finfocus:projected', coverage: result.projectedCoverage },
+    { tag: 'finfocus:mtd', coverage: result.actualCoverage },
+  ];
+  const missing = bases.filter(
+    ({ tag, coverage }) =>
+      coverage.priced === 0 &&
+      coverage.unpriced > 0 &&
+      !result.outcomes.some((outcome) => outcome.target === tag && outcome.status === 'failed'),
+  );
+  if (missing.length === 0) {
     return undefined;
   }
+  const totals = missing
+    .map(({ tag, coverage }) => `${tag} (none of ${coverage.unpriced} resources priced)`)
+    .join(' and ');
+  const tags = missing.length === 1 ? 'that tag' : 'those tags';
+  const removal = result.dryRun ? `a live push would remove ${tags}` : `it removes ${tags}`;
   return (
-    `finfocus cost push priced none of the ${unpriced} resources in ${result.stack}, so ` +
-    'finfocus:projected and finfocus:mtd hold no total. Check that install-plugins installs ' +
-    'a pricing plugin for this stack, such as aws-public.'
+    `finfocus cost push has no total for ${totals} in ${result.stack}, so ${removal}. ` +
+    'Check that install-plugins installs a plugin that prices this stack, such as aws-public.'
   );
 }
 

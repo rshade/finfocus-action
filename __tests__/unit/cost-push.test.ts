@@ -179,18 +179,76 @@ const nothingPriced: CostPushResult = {
 };
 
 describe('costPushCoverageWarning', () => {
-  it('warns when finfocus priced none of the resources', () => {
+  const hint =
+    'Check that install-plugins installs a plugin that prices this stack, such as aws-public.';
+
+  it('names both tags when finfocus priced nothing', () => {
     expect(costPushCoverageWarning(nothingPriced)).toBe(
-      'finfocus cost push priced none of the 7 resources in acme/demo/dev, so finfocus:projected ' +
-        'and finfocus:mtd hold no total. Check that install-plugins installs a pricing plugin ' +
-        'for this stack, such as aws-public.',
+      'finfocus cost push has no total for finfocus:projected (none of 7 resources priced) ' +
+        'and finfocus:mtd (none of 7 resources priced) in acme/demo/dev, so it removes those ' +
+        `tags. ${hint}`,
+    );
+  });
+
+  it('names only finfocus:projected when month-to-date has nothing to price', () => {
+    // Newly created resources: finfocus writes finfocus:mtd as 0.00 USD.
+    const createdOnly = {
+      ...nothingPriced,
+      projectedCoverage: { priced: 0, unpriced: 2 },
+      actualCoverage: { priced: 0, unpriced: 0 },
+    };
+    expect(costPushCoverageWarning(createdOnly)).toBe(
+      'finfocus cost push has no total for finfocus:projected (none of 2 resources priced) in ' +
+        `acme/demo/dev, so it removes that tag. ${hint}`,
+    );
+  });
+
+  it('names only finfocus:mtd when the projected cost is priced', () => {
+    const noActuals = { ...dryRun, dryRun: false, actualCoverage: { priced: 0, unpriced: 7 } };
+    expect(costPushCoverageWarning(noActuals)).toBe(
+      'finfocus cost push has no total for finfocus:mtd (none of 7 resources priced) in ' +
+        `acme/demo/dev, so it removes that tag. ${hint}`,
+    );
+  });
+
+  it('says a live push would remove the tags on a dry run', () => {
+    expect(costPushCoverageWarning({ ...nothingPriced, dryRun: true })).toContain(
+      'in acme/demo/dev, so a live push would remove those tags.',
+    );
+  });
+
+  it('leaves out a tag whose removal failed, since the step fails with its reason', () => {
+    const failedRemoval = {
+      ...nothingPriced,
+      outcomes: nothingPriced.outcomes.map((outcome) =>
+        outcome.target === 'finfocus:mtd' ? { ...outcome, status: 'failed' } : outcome,
+      ),
+    };
+    expect(costPushCoverageWarning(failedRemoval)).toBe(
+      'finfocus cost push has no total for finfocus:projected (none of 7 resources priced) in ' +
+        `acme/demo/dev, so it removes that tag. ${hint}`,
     );
   });
 
   it.each([
     ['a priced stack', dryRun],
-    ['a partly priced stack', { ...dryRun, projectedCoverage: { priced: 5, unpriced: 2 } }],
-    ['an empty stack', { ...dryRun, projectedCoverage: { priced: 0, unpriced: 0 }, outcomes: [] }],
+    [
+      'a partly priced stack',
+      {
+        ...dryRun,
+        projectedCoverage: { priced: 5, unpriced: 2 },
+        actualCoverage: { priced: 5, unpriced: 2 },
+      },
+    ],
+    [
+      'an empty stack',
+      {
+        ...dryRun,
+        projectedCoverage: { priced: 0, unpriced: 0 },
+        actualCoverage: { priced: 0, unpriced: 0 },
+        outcomes: [],
+      },
+    ],
   ])('stays quiet for %s', (_name, result) => {
     expect(costPushCoverageWarning(result)).toBeUndefined();
   });

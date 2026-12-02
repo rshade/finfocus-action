@@ -249,10 +249,10 @@ mode.
 ```
 
 - `push-dry-run: true` reports the tags and annotation without writing them.
-- finfocus prices the stack with the plugins in `install-plugins`. With no
-  pricing plugin it prices nothing, still exits 0, and removes the earlier
-  `finfocus:projected` and `finfocus:mtd` tags; the action warns when no
-  resource was priced.
+- finfocus prices the stack with the plugins in `install-plugins`. When it
+  prices none of the resources for `finfocus:projected` or for
+  `finfocus:mtd`, as with no pricing plugin, it removes that tag and still
+  exits 0. The action warns and names each such tag.
 - `pulumi-project-dir` is the directory with `Pulumi.yaml`; finfocus runs
   there. Without `pulumi-stack`, finfocus asks the `pulumi` CLI for the
   selected stack, so the CLI must be on `PATH` (`pulumi/actions` installs
