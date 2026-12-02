@@ -35,7 +35,7 @@ describe('Installer', () => {
       ok: true,
       json: async () => ({ tag_name: 'v0.1.3' }),
     });
-    
+
     // Mock fs calls
     (fs.statSync as jest.Mock).mockReturnValue({ size: 1000 });
     (fs.readdirSync as jest.Mock).mockReturnValue(['finfocus']);
@@ -94,13 +94,13 @@ describe('Installer', () => {
     (tc.cacheDir as jest.Mock).mockResolvedValue('cached-path');
 
     const releasesList = [
-      { tag_name: 'v0.4.1', prerelease: false, draft: false },
-      { tag_name: 'v0.4.0', prerelease: false, draft: false },
+      { tag_name: 'v0.5.9', prerelease: false, draft: false },
+      { tag_name: 'v0.5.11', prerelease: false, draft: false },
       { tag_name: 'kubernetes-v0.1.3', prerelease: false, draft: false },
-      { tag_name: 'jev-v0.1.1', prerelease: false, draft: false },
-      { tag_name: 'v0.3.9', prerelease: false, draft: false },
-      { tag_name: 'v0.5.0-rc.1', prerelease: true, draft: false },
-      { tag_name: 'v0.3.0', prerelease: false, draft: true },
+      { tag_name: 'scorer-v0.1.5', prerelease: false, draft: false },
+      { tag_name: 'v0.4.6', prerelease: false, draft: false },
+      { tag_name: 'v0.6.0-rc.1', prerelease: true, draft: false },
+      { tag_name: 'v0.6.0', prerelease: false, draft: true },
     ];
 
     (global.fetch as jest.Mock).mockResolvedValue({
@@ -119,8 +119,32 @@ describe('Installer', () => {
       })
     );
     expect(tc.downloadTool).toHaveBeenCalledWith(
-      'https://github.com/rshade/finfocus/releases/download/v0.4.1/finfocus-v0.4.1-linux-amd64.tar.gz'
+      'https://github.com/rshade/finfocus/releases/download/v0.5.11/finfocus-v0.5.11-linux-amd64.tar.gz'
     );
+  });
+
+  it('rejects a pinned finfocus older than v0.5.0 before using the cache or downloading', async () => {
+    (os.platform as jest.Mock).mockReturnValue('linux');
+    (os.arch as jest.Mock).mockReturnValue('x64');
+    (tc.find as jest.Mock).mockReturnValue('/cached/finfocus');
+
+    await expect(installer.install('v0.4.0')).rejects.toThrow(
+      /finfocus 0\.4\.0 is not supported.*v0\.5\.0 or later/,
+    );
+    expect(tc.find).not.toHaveBeenCalled();
+    expect(tc.downloadTool).not.toHaveBeenCalled();
+  });
+
+  it('rejects latest when it resolves below v0.5.0', async () => {
+    (os.platform as jest.Mock).mockReturnValue('linux');
+    (os.arch as jest.Mock).mockReturnValue('x64');
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      json: async () => [{ tag_name: 'v0.4.6', prerelease: false, draft: false }],
+    });
+
+    await expect(installer.install('latest')).rejects.toThrow(/finfocus 0\.4\.6 is not supported/);
+    expect(tc.downloadTool).not.toHaveBeenCalled();
   });
 
   it('should throw error when no stable v* release is found', async () => {

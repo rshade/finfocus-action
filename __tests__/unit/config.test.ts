@@ -394,7 +394,7 @@ describe('ConfigManager', () => {
   });
 
   describe('writeScoringConfig', () => {
-    it('adds scoring for the given plugin without removing an existing budget or plugins', async () => {
+    it('adds scorer scoring without removing an existing budget or plugins', async () => {
       await configManager.writeConfig({ budgetAmount: 5 } as ActionConfiguration);
       fs.writeFileSync(
         configPath(),
@@ -405,10 +405,9 @@ describe('ConfigManager', () => {
         'utf8',
       );
 
-      const plugin = await configManager.writeScoringConfig(
-        { enableJevScoring: true } as ActionConfiguration,
-        'scorer',
-      );
+      const plugin = await configManager.writeScoringConfig({
+        enableJevScoring: true,
+      } as ActionConfiguration);
 
       expect(plugin).toBe('scorer');
       const written = readConfig();
@@ -441,10 +440,9 @@ describe('ConfigManager', () => {
       };
       fs.writeFileSync(configPath(), JSON.stringify(original), 'utf8');
 
-      const plugin = await configManager.writeScoringConfig(
-        { enableJevScoring: true } as ActionConfiguration,
-        'scorer',
-      );
+      const plugin = await configManager.writeScoringConfig({
+        enableJevScoring: true,
+      } as ActionConfiguration);
 
       expect(plugin).toBe('other');
       expect(readConfig()).toEqual(original);
@@ -454,10 +452,9 @@ describe('ConfigManager', () => {
     });
 
     it('does nothing when Jev scoring is disabled', async () => {
-      const plugin = await configManager.writeScoringConfig(
-        { enableJevScoring: false } as ActionConfiguration,
-        'scorer',
-      );
+      const plugin = await configManager.writeScoringConfig({
+        enableJevScoring: false,
+      } as ActionConfiguration);
       expect(plugin).toBeUndefined();
       expect(fs.existsSync(configPath())).toBe(false);
     });
@@ -465,10 +462,9 @@ describe('ConfigManager', () => {
     it('returns no plugin when an existing scoring section names none', async () => {
       fs.writeFileSync(configPath(), JSON.stringify({ scoring: { enabled: true } }), 'utf8');
 
-      const plugin = await configManager.writeScoringConfig(
-        { enableJevScoring: true } as ActionConfiguration,
-        'scorer',
-      );
+      const plugin = await configManager.writeScoringConfig({
+        enableJevScoring: true,
+      } as ActionConfiguration);
 
       expect(plugin).toBeUndefined();
       expect(readConfig()).toEqual({ scoring: { enabled: true } });

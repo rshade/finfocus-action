@@ -11,7 +11,7 @@ inputs:
     required: false
     default: ${{ github.token }}
   finfocus-version:
-    description: 'Version of finfocus to install. Tested against v0.4.0 and latest. "latest" resolves to the newest stable CLI release (v<major>.<minor>.<patch>), excluding plugin releases (kubernetes-*, jev-*), prerelease, and draft tags. May include breaking changes; pin a version for a stable target.'
+    description: 'Version of finfocus to install. Requires v0.5.0 or later; an older version fails the step. Tested against v0.5.0 and latest. "latest" resolves to the newest stable CLI release (v<major>.<minor>.<patch>), excluding plugin releases (kubernetes-*, scorer-*), prerelease, and draft tags. May include breaking changes; pin a version for a stable target.'
     required: false
     default: 'latest'
   install-plugins:
@@ -131,7 +131,7 @@ inputs:
     required: false
     default: ''
   enable-jev-scoring:
-    description: 'Opt in to recommendation scoring (finfocus v0.4.0+). Writes scoring.enabled and scoring.plugin. On finfocus v0.5.0+ the plugin is scorer, which needs the scorer plugin and a SCORER_API_KEY environment variable. On v0.4.x, or when install-plugins names only jev, it is the deprecated jev plugin with TYPESAFE_API_KEY. Scores are shown in the comment; they do not dismiss recommendations.'
+    description: 'Opt in to recommendation scoring with the scorer plugin. Writes scoring.enabled and scoring.plugin scorer. Add scorer to install-plugins and set a SCORER_API_KEY environment variable. The deprecated jev plugin is not used. Scores are shown in the comment; they do not dismiss recommendations.'
     required: false
     default: 'false'
   include-dismissed-recommendations:

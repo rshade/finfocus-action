@@ -11,8 +11,8 @@ GitHub Pull Request comments. It wraps the
 practices into the PR workflow.
 
 Shipped releases: v1.1.0 and v1.2.x (2026-Q1), v2.0.0 and v2.1.0 (2026-Q4).
-The contract job verifies the action against finfocus v0.4.0, v0.4.3, and
-v0.5.1.
+The action needs finfocus v0.5.0 or later, and the contract job verifies it
+against v0.5.0 and the latest release.
 
 ## Immediate Focus
 
@@ -43,9 +43,9 @@ v0.5.1.
 ## Near-Term Vision
 
 finfocus shipped v0.5.0 through v0.5.11 between 2026-10-19 and 2026-12-01.
-These issues catch the action up with it. Each needs a version gate.
-`getFinfocusVersion()` and `compareVersions()` in `src/install.ts` provide it,
-as scoring does since #149.
+These issues catch the action up with it. A feature newer than v0.5.0 needs
+a version gate. The installer only enforces the v0.5.0 floor, and nothing in
+`src/` calls `getFinfocusVersion()` yet.
 
 - [ ] #150 Price Terraform and OpenTofu plans (`terraform-plan-json`) [M]
 - [ ] #151 Delegate `include-forecast` to `finfocus cost forecast` [M]

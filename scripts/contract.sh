@@ -52,7 +52,8 @@ release_version() {
 }
 
 # Run dist/index.js with the release named by FINFOCUS_BIN in its own HOME
-# under $1. Extra NAME=value arguments override the default inputs.
+# under $1, keeping its output in $1/action.log. Extra NAME=value arguments
+# override the default inputs.
 invoke_action() {
   local tmp="$1"
   shift
@@ -107,7 +108,7 @@ invoke_action() {
       INPUT_ARTIFACT_NAME="cost-report" \
       INPUT_OUTPUT_FORMAT="ndjson" \
       "$@" \
-      "$node_bin" "$ROOT/dist/index.js"
+      "$node_bin" "$ROOT/dist/index.js" | tee "$tmp/action.log"
   ); then
     fail "action: dist/index.js failed for finfocus $version"
     return 1
@@ -167,28 +168,22 @@ run_action() {
   fi
 }
 
-# Scoring with no key: the plugin starts and every call is unauthenticated,
-# which is enough to show scoring.plugin names an installed plugin. scorer is
-# the plugin from finfocus v0.5.0; v0.4.x only has jev.
+# Scoring with no key: scorer starts and every call is unauthenticated, which
+# is enough to show scoring.plugin names an installed plugin.
 run_scoring_action() {
   local tmp="$1/scoring"
-  local version plugin
+  local version
   version=$(release_version)
-  plugin=scorer
-  if [ "$(printf '%s\n' "$version" 0.5.0 | sort -V | head -n1)" != 0.5.0 ]; then
-    plugin=jev
-  fi
   mkdir -p "$tmp"
   invoke_action "$tmp" \
-    INPUT_INSTALL_PLUGINS="aws-public,$plugin" \
+    INPUT_INSTALL_PLUGINS="aws-public,scorer" \
     INPUT_ENABLE_JEV_SCORING="true" \
     INPUT_GENERATE_ARTIFACT="false" || return
-
-  if grep -q "Scoring ($plugin)" "$tmp/comment.md" \
+  if grep -q 'Scoring (scorer)' "$tmp/comment.md" \
     && ! grep -q 'not found' "$tmp/comment.md"; then
-    pass "action: scoring.plugin $plugin resolves on finfocus $version"
+    pass "action: scoring.plugin scorer resolves on finfocus $version"
   else
-    fail "action: comment lacks 'Scoring ($plugin)' or says not found: $(grep -m1 'Scoring' "$tmp/comment.md")"
+    fail "action: comment lacks 'Scoring (scorer)' or says not found: $(grep -m1 'Scoring' "$tmp/comment.md")"
   fi
 }
 
@@ -563,16 +558,15 @@ EOF
     fail "cost projected --help lists --state-only; the action must not pass it there"
   fi
 
-  # 13. kubernetes and a scoring plugin are registry names the action accepts:
-  # scorer from finfocus v0.5.0, jev before that.
+  # 13. kubernetes and scorer are registry names the action accepts.
   run_cmd "$tmp/plugins.json" "$tmp/err" "$BIN" plugin list --available --output json
   if [ "$EXIT" -eq 0 ] && jq -e '
       (map(.name) | index("kubernetes")) != null
-      and ((map(.name) | index("scorer")) != null or (map(.name) | index("jev")) != null)
+      and (map(.name) | index("scorer")) != null
     ' "$tmp/plugins.json" >/dev/null; then
-    pass "plugin registry: kubernetes and a scoring plugin are listed"
+    pass "plugin registry: kubernetes and scorer are listed"
   else
-    fail "plugin list --available missing kubernetes, or both scorer and jev (exit=$EXIT)"
+    fail "plugin list --available missing kubernetes or scorer (exit=$EXIT)"
   fi
 
   # 14. break check: an unknown flag must fail. A finfocus release that starts

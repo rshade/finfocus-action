@@ -10,6 +10,12 @@ const REPO_OWNER = 'rshade';
 const REPO_NAME = 'finfocus';
 
 /**
+ * Oldest finfocus release the action installs. v0.5.0 renamed the scoring
+ * plugin to scorer, and the action configures only scorer.
+ */
+export const MIN_FINFOCUS_VERSION = '0.5.0';
+
+/**
  * Minimum finfocus version that supports exit codes for budget threshold checks.
  */
 const EXIT_CODE_MIN_VERSION = '0.2.5';
@@ -59,7 +65,7 @@ export function supportsLanguageHost(version: string): boolean {
  * Compare two semantic versions.
  * @returns -1 if a < b, 0 if a == b, 1 if a > b
  */
-export function compareVersions(a: string, b: string): number {
+function compareVersions(a: string, b: string): number {
   const [aMajor, aMinor, aPatch] = a.split('.').map(Number);
   const [bMajor, bMinor, bPatch] = b.split('.').map(Number);
 
@@ -74,7 +80,7 @@ export function compareVersions(a: string, b: string): number {
 
 /**
  * Check if a tag name matches the stable CLI release pattern (v<major>.<minor>.<patch>).
- * Excludes prefixed tags like kubernetes-v*, jev-v*, and other non-CLI tags.
+ * Excludes prefixed tags like kubernetes-v*, scorer-v*, and other non-CLI tags.
  */
 function isStableCliRelease(tagName: string): boolean {
   return /^v\d+\.\d+\.\d+$/.test(tagName);
@@ -99,6 +105,12 @@ export class Installer implements IInstaller {
 
     const resolvedVersion = await this.resolveVersion(version, debug);
     if (debug) core.info(`  Resolved version: ${resolvedVersion}`);
+    if (compareVersions(resolvedVersion, MIN_FINFOCUS_VERSION) < 0) {
+      throw new Error(
+        `finfocus ${resolvedVersion} is not supported. finfocus-action needs finfocus ` +
+          `v${MIN_FINFOCUS_VERSION} or later; set finfocus-version to latest or a newer release.`,
+      );
+    }
 
     if (debug) core.info(`=== Checking tool cache ===`);
     const cached = tc.find('finfocus', resolvedVersion, arch);
