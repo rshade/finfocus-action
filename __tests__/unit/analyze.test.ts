@@ -182,6 +182,58 @@ describe('Analyzer', () => {
     expect(report.summary.totalMonthly).toBe(7.592);
   });
 
+  it.each([
+    ['a Terraform state', { terraformStatePath: 'terraform.tfstate' }],
+    ['a Pulumi plan', {}],
+  ])('never logs the content of %s under debug', async (_name, input) => {
+    const marker = 'SECRET-MARKER-db-password';
+    (fs.readFileSync as jest.Mock).mockReturnValue(JSON.stringify({ password: marker }));
+    (exec.getExecOutput as jest.Mock).mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        finfocus: { summary: { totalMonthly: 1, totalHourly: 0, currency: 'USD' } },
+      }),
+      stderr: '',
+    });
+
+    await analyzer.runAnalysis('plan.json', { ...input, debug: true } as any);
+
+    const logged = [
+      ...(core.info as jest.Mock).mock.calls,
+      ...(core.debug as jest.Mock).mock.calls,
+      ...(core.warning as jest.Mock).mock.calls,
+      ...(core.error as jest.Mock).mock.calls,
+    ].map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes(marker))).toBe(false);
+    expect(logged).toContainEqual(expect.stringContaining('Input file size: 1000 bytes'));
+    expect(logged).toContainEqual(expect.stringContaining('Input file content length:'));
+  });
+
+  it('reports an invalid input file without quoting its content', async () => {
+    const marker = 'hunter2';
+    (fs.readFileSync as jest.Mock).mockReturnValue(`${marker} {}`);
+
+    const run = analyzer.runAnalysis('plan.json', {
+      terraformStatePath: 'terraform.tfstate',
+    } as any);
+
+    await expect(run).rejects.toThrow('Input file is not valid JSON');
+    await expect(run).rejects.not.toThrow(marker);
+    const logged = (core.error as jest.Mock).mock.calls.map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes(marker))).toBe(false);
+    expect(exec.getExecOutput).not.toHaveBeenCalled();
+  });
+
+  it('reports an invalid plan to recommendations without quoting its content', async () => {
+    (fs.readFileSync as jest.Mock).mockReturnValue('hunter2 {}');
+
+    const run = analyzer.runRecommendations('plan.json', {} as any);
+
+    await expect(run).rejects.toThrow('Pulumi plan file is not valid JSON');
+    await expect(run).rejects.not.toThrow('hunter');
+    expect(exec.getExecOutput).not.toHaveBeenCalled();
+  });
+
   it('should warn when both pulumi plan and terraform state are configured', async () => {
     (exec.getExecOutput as jest.Mock).mockResolvedValue({
       exitCode: 0,

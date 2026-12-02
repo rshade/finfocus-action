@@ -129,6 +129,30 @@ describe('Guardrails', () => {
       );
     });
 
+    it('checks the Terraform state, not the Pulumi plan, when terraform-state is configured', async () => {
+      (exec.getExecOutput as jest.Mock).mockResolvedValue({
+        exitCode: BudgetExitCode.PASS,
+        stdout: '',
+        stderr: '',
+      });
+
+      const result = await checkBudgetThresholdWithExitCodes({
+        ...mockConfig,
+        terraformStatePath: 'terraform.tfstate',
+      });
+
+      const args = (exec.getExecOutput as jest.Mock).mock.calls[0][1] as string[];
+      expect(args.slice(0, 4)).toEqual([
+        'cost',
+        'projected',
+        '--terraform-state',
+        'terraform.tfstate',
+      ]);
+      expect(args).not.toContain('--pulumi-json');
+      expect(args).not.toContain('plan.json');
+      expect(result.passed).toBe(true);
+    });
+
     it('should return passed=true with severity=none for exit code 0 (pass)', async () => {
       (exec.getExecOutput as jest.Mock).mockResolvedValue({
         exitCode: BudgetExitCode.PASS,

@@ -51,7 +51,7 @@ inputs:
     required: false
     default: 'error'
   debug:
-    description: 'If true, enables detailed debug logging for the action itself'
+    description: 'If true, enables detailed debug logging for the action itself. The action never prints the input file (plan or state); finfocus command output is logged as finfocus wrote it.'
     required: false
     default: 'false'
   include-actual-costs:

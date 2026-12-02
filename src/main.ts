@@ -13,6 +13,7 @@ import {
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
 import { Installer } from './install.js';
+import { resolveProjectedInput } from './projected-input.js';
 import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
 import { Analyzer } from './analyze.js';
@@ -313,13 +314,8 @@ async function run(): Promise<void> {
         core.info(`  Plan file exists: ${config.pulumiPlanJsonPath}`);
         core.info(`  Plan file size: ${stats.size} bytes`);
 
-        if (stats.size > 0 && stats.size < 10000) {
-          const content = fs.readFileSync(config.pulumiPlanJsonPath, 'utf8');
-          core.info(`  Plan file content (first 1000 chars):\n${content.substring(0, 1000)}`);
-        } else if (stats.size === 0) {
+        if (stats.size === 0) {
           core.warning('  Plan file is EMPTY!');
-        } else {
-          core.info(`  Plan file too large to display (${stats.size} bytes)`);
         }
       } else {
         core.warning(`  Plan file NOT FOUND: ${config.pulumiPlanJsonPath}`);
@@ -551,7 +547,12 @@ async function run(): Promise<void> {
       await analyzer.applyRecommendationLifecycle(planForDismissal, config);
       core.endGroup();
     }
-    if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
+    const terraformStateInput = resolveProjectedInput(config).kind === 'terraform-state';
+    if (config.includeRecommendations && terraformStateInput) {
+      core.info(
+        'Skipping cost recommendations: the action runs them on a Pulumi plan, and terraform-state is the priced input.',
+      );
+    } else if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
       core.info('');
       core.startGroup('💡 Running cost recommendations');
       const recommendationsStartTime = Date.now();

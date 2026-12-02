@@ -12,6 +12,9 @@ import {
   serviceOf,
 } from '../../src/display.js';
 import { ActionConfiguration, FinfocusReport, FinfocusResource } from '../../src/types.js';
+import * as core from '@actions/core';
+
+jest.mock('@actions/core');
 
 function resource(
   partial: Partial<FinfocusResource> & Pick<FinfocusResource, 'resourceId'>,
@@ -266,6 +269,25 @@ describe('plan annotations', () => {
     const annotated = annotateReportFromPlan(report, planPath, true);
     expect(annotated.resources?.[0].change).toBe('create');
     expect(annotated.resources?.[0].tags).toEqual({ Environment: 'dev' });
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('warns about an invalid plan without quoting its content', () => {
+    const fs = jest.requireActual('fs') as typeof import('fs');
+    const path = jest.requireActual('path') as typeof import('path');
+    const os = jest.requireActual('os') as typeof import('os');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finfocus-plan-'));
+    const planPath = path.join(dir, 'plan.json');
+    fs.writeFileSync(planPath, 'hunter2 {}');
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 10, totalHourly: 0.01, currency: 'USD' },
+      resources: [resource({ resourceId: 'urn::web' })],
+    };
+
+    expect(annotateReportFromPlan(report, planPath, true)).toBe(report);
+    const warnings = (core.warning as jest.Mock).mock.calls.map((call) => String(call[0]));
+    expect(warnings).toContainEqual(expect.stringContaining('Could not read Pulumi plan'));
+    expect(warnings.some((line) => line.includes('hunter'))).toBe(false);
     fs.rmSync(dir, { recursive: true, force: true });
   });
 });

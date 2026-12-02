@@ -49,3 +49,16 @@ export function formatEnvelopeError(envelope: FinfocusErrorEnvelope, exitCode: n
   }
   return `finfocus ${kind} (exit ${exitCode}): ${envelope.message}`;
 }
+
+/**
+ * Returns a JSON.parse error message without the input V8 quotes in it (the
+ * unexpected character and the excerpt), so a malformed state or plan never
+ * reaches the job log. V8 quotes one UTF-16 code unit as the token, which the
+ * non-unicode `[\s\S]` matches even for half of a surrogate pair.
+ */
+export function jsonErrorWithoutExcerpt(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  return message
+    .replace(/^Unexpected token '[\s\S]'/, 'Unexpected token')
+    .replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
+}

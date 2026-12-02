@@ -2,6 +2,7 @@ import * as core from '@actions/core';
 import * as fs from 'fs';
 
 import { ActionConfiguration, FinfocusReport, FinfocusResource, isV041Diff } from './types.js';
+import { jsonErrorWithoutExcerpt } from './errors.js';
 
 const CHANGE_OPS = new Set([
   'create',
@@ -165,7 +166,7 @@ export function annotateReportFromPlan(
     parsed = JSON.parse(fs.readFileSync(planPath, 'utf8'));
   } catch (error) {
     core.warning(
-      `Could not read Pulumi plan for change and tag grouping: ${error instanceof Error ? error.message : String(error)}`,
+      `Could not read Pulumi plan for change and tag grouping: ${jsonErrorWithoutExcerpt(error)}`,
     );
     return report;
   }
