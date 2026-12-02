@@ -159,9 +159,12 @@ main.ts
   --pulumi-json <plan> --exit-on-threshold --exit-code 10`. Exit 10 is action-owned; finfocus v0.4.0
   exits 1 (`internal_error`) or 2 (`validation_error`) on failures, and the action surfaces the
   error envelope `message` for those. `src/main.ts` always takes the exit-code path.
-  `getFinfocusVersion()` and `supportsExitCodes()` have no callers. The only version check is
-  the v0.5.0 floor in `Installer.install`, applied to the resolved tag, so `latest` and pinned
-  versions are both covered. A feature newer than v0.5.0 must wire `getFinfocusVersion()` in.
+  `getFinfocusVersion()` and `supportsExitCodes()` have no callers. There are two version
+  checks. `Installer.install` enforces the v0.5.0 floor on the resolved tag, so `latest` and
+  pinned versions are both covered. Analyzer mode's `policyPackEntries()` adds the
+  `pulumi-language-finfocus` entry only from v0.5.4 (`supportsLanguageHost`), using the
+  installed binary's own `finfocus --version`. Any other feature newer than v0.5.0 must wire
+  `getFinfocusVersion()` in.
 - **finfocus v0.5.11** is the latest stable GitHub release (published 2026-12-01 UTC). v0.5.x
   shipped roughly weekly from v0.5.0 (2026-10-19), so re-check `gh release list --repo
   rshade/finfocus` instead of trusting this line. v0.4.3 was the release checked for issue #89.
