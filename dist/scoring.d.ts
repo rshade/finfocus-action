@@ -2,6 +2,8 @@ import { RecommendationsReport } from './types.js';
 export interface ScoringWarningInput {
     /** The plugin `scoring.plugin` names. */
     plugin: string;
+    /** The plugin the action resolved; differs from `plugin` when a scoring section already existed. */
+    requested: string;
     /** finfocus CLI version, `0.0.0` when unknown. */
     version: string;
     installPlugins: string[];
@@ -17,6 +19,6 @@ export declare function resolveScoringPlugin(installPlugins: string[], version: 
  * Setup problems that leave recommendations unscored. Only checks whether
  * credential variables are present; never reads their values.
  */
-export declare function scoringWarnings({ plugin, version, installPlugins, env, }: ScoringWarningInput): string[];
+export declare function scoringWarnings({ plugin, requested, version, installPlugins, env, }: ScoringWarningInput): string[];
 /** finfocus scoring warnings worth an annotation: scoring was requested and nothing was scored. */
 export declare function failedScoringWarnings(report: RecommendationsReport): string[];

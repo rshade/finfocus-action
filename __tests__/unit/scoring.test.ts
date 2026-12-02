@@ -35,6 +35,7 @@ describe('scoringWarnings', () => {
   it('asks for SCORER_API_KEY when scorer has no key', () => {
     const warnings = scoringWarnings({
       plugin: 'scorer',
+      requested: 'scorer',
       version: '0.5.9',
       installPlugins: ['scorer'],
       env: {},
@@ -47,6 +48,7 @@ describe('scoringWarnings', () => {
   it('says to rename TYPESAFE_API_KEY when scorer is chosen', () => {
     const warnings = scoringWarnings({
       plugin: 'scorer',
+      requested: 'scorer',
       version: '0.5.9',
       installPlugins: ['scorer'],
       env: { TYPESAFE_API_KEY: 'x' },
@@ -60,6 +62,7 @@ describe('scoringWarnings', () => {
     expect(
       scoringWarnings({
         plugin: 'scorer',
+        requested: 'scorer',
         version: '0.5.9',
         installPlugins: ['aws-public', 'scorer'],
         env: { SCORER_API_KEY: 'x' },
@@ -70,11 +73,18 @@ describe('scoringWarnings', () => {
   it('asks for SCORER_CLEF_ACCOUNT_ID on the clef backend', () => {
     const env = { SCORER_API_KEY: 'x', SCORER_BACKEND: 'clef' };
     expect(
-      scoringWarnings({ plugin: 'scorer', version: '0.5.9', installPlugins: ['scorer'], env }),
+      scoringWarnings({
+        plugin: 'scorer',
+        requested: 'scorer',
+        version: '0.5.9',
+        installPlugins: ['scorer'],
+        env,
+      }),
     ).toEqual([expect.stringContaining('SCORER_CLEF_ACCOUNT_ID')]);
     expect(
       scoringWarnings({
         plugin: 'scorer',
+        requested: 'scorer',
         version: '0.5.9',
         installPlugins: ['scorer'],
         env: { ...env, SCORER_CLEF_ACCOUNT_ID: 'acct' },
@@ -85,6 +95,7 @@ describe('scoringWarnings', () => {
   it('names the chosen plugin when it is not in install-plugins', () => {
     const warnings = scoringWarnings({
       plugin: 'scorer',
+      requested: 'scorer',
       version: '0.5.9',
       installPlugins: ['aws-public'],
       env: { SCORER_API_KEY: 'x' },
@@ -96,6 +107,7 @@ describe('scoringWarnings', () => {
   it('marks jev deprecated on 0.5.0 and later', () => {
     const warnings = scoringWarnings({
       plugin: 'jev',
+      requested: 'jev',
       version: '0.5.0',
       installPlugins: ['jev'],
       env: { TYPESAFE_API_KEY: 'x' },
@@ -107,6 +119,7 @@ describe('scoringWarnings', () => {
     expect(
       scoringWarnings({
         plugin: 'jev',
+        requested: 'jev',
         version: '0.4.6',
         installPlugins: ['jev'],
         env: { TYPESAFE_API_KEY: 'x' },
@@ -115,6 +128,7 @@ describe('scoringWarnings', () => {
 
     const warnings = scoringWarnings({
       plugin: 'jev',
+      requested: 'jev',
       version: '0.4.0',
       installPlugins: [],
       env: {},
@@ -125,9 +139,28 @@ describe('scoringWarnings', () => {
     ]);
   });
 
+  it('names a stale scoring section instead of steering back to it', () => {
+    const warnings = scoringWarnings({
+      plugin: 'jev',
+      requested: 'scorer',
+      version: '0.5.11',
+      installPlugins: ['aws-public', 'scorer'],
+      env: { SCORER_API_KEY: 'x' },
+    });
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/config\.hujson.*scoring section.*jev.*scorer/);
+    expect(warnings[0]).not.toMatch(/TYPESAFE_API_KEY|Add jev/);
+  });
+
   it('does not check the environment for a plugin it does not know', () => {
     expect(
-      scoringWarnings({ plugin: 'custom', version: '0.5.9', installPlugins: [], env: {} }),
+      scoringWarnings({
+        plugin: 'custom',
+        requested: 'scorer',
+        version: '0.5.9',
+        installPlugins: [],
+        env: {},
+      }),
     ).toEqual([]);
   });
 });

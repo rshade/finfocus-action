@@ -180,10 +180,11 @@ main.ts
   `scoring.plugin` and omits `--no-scoring`. finfocus matches `scoring.plugin` against the
   name the plugin reports, with no alias. `src/scoring.ts` picks it: a listed `scorer`, then a
   listed `jev`, then `scorer` on v0.5.0+ and `jev` below (or on an unknown version). Its
-  environment warnings follow the plugin in effect, which is an existing `scoring.plugin` when
-  the section was already there: `SCORER_API_KEY` (and `SCORER_CLEF_ACCOUNT_ID` for
-  `SCORER_BACKEND=clef`) for scorer, `TYPESAFE_API_KEY` and a deprecation note for jev on
-  v0.5+. Keys stay environment variables; the action only checks that they are set. When the
+  environment warnings cover `SCORER_API_KEY` (and `SCORER_CLEF_ACCOUNT_ID` for
+  `SCORER_BACKEND=clef`) for scorer, and `TYPESAFE_API_KEY` plus a deprecation note for jev on
+  v0.5+. An existing scoring section is never rewritten. If it names scorer or jev and differs
+  from the resolved plugin (a runner that kept `plugin: jev` from an older run), the only
+  warning names that stale section. Keys stay environment variables; the action only checks that they are set. When the
   CLI scores nothing, its `scoring.warnings` become workflow annotations. Scores do not
   dismiss recommendations.
 - Dismissals: the action does not pass `--include-dismissed` unless asked, and it drops

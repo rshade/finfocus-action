@@ -37352,9 +37352,16 @@ function resolveScoringPlugin(installPlugins, version) {
  * Setup problems that leave recommendations unscored. Only checks whether
  * credential variables are present; never reads their values.
  */
-function scoringWarnings({ plugin, version, installPlugins, env, }) {
+function scoringWarnings({ plugin, requested, version, installPlugins, env, }) {
     if (plugin !== 'scorer' && plugin !== 'jev') {
         return [];
+    }
+    if (plugin !== requested) {
+        return [
+            `config.hujson already has a scoring section naming ${plugin}, but install-plugins and ` +
+                `finfocus ${version} call for ${requested}. The action leaves that section unchanged, ` +
+                `so finfocus looks for ${plugin}. Change its plugin to ${requested} or remove the section.`,
+        ];
     }
     const warnings = [];
     if (plugin === 'scorer') {
@@ -44815,6 +44822,7 @@ async function run() {
             if (plugin) {
                 const warnings = scoringWarnings({
                     plugin,
+                    requested: resolved,
                     version,
                     installPlugins: config.installPlugins,
                     env: process.env,

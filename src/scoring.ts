@@ -10,6 +10,8 @@ const SCORER_MIN_VERSION = '0.5.0';
 export interface ScoringWarningInput {
   /** The plugin `scoring.plugin` names. */
   plugin: string;
+  /** The plugin the action resolved; differs from `plugin` when a scoring section already existed. */
+  requested: string;
   /** finfocus CLI version, `0.0.0` when unknown. */
   version: string;
   installPlugins: string[];
@@ -42,12 +44,20 @@ export function resolveScoringPlugin(installPlugins: string[], version: string):
  */
 export function scoringWarnings({
   plugin,
+  requested,
   version,
   installPlugins,
   env,
 }: ScoringWarningInput): string[] {
   if (plugin !== 'scorer' && plugin !== 'jev') {
     return [];
+  }
+  if (plugin !== requested) {
+    return [
+      `config.hujson already has a scoring section naming ${plugin}, but install-plugins and ` +
+        `finfocus ${version} call for ${requested}. The action leaves that section unchanged, ` +
+        `so finfocus looks for ${plugin}. Change its plugin to ${requested} or remove the section.`,
+    ];
   }
 
   const warnings: string[] = [];

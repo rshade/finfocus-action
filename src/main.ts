@@ -381,6 +381,7 @@ async function run(): Promise<void> {
       if (plugin) {
         const warnings = scoringWarnings({
           plugin,
+          requested: resolved,
           version,
           installPlugins: config.installPlugins,
           env: process.env,
