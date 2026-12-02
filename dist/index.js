@@ -37073,6 +37073,11 @@ const REPO_NAME = 'finfocus';
  */
 const EXIT_CODE_MIN_VERSION = '0.2.5';
 /**
+ * Minimum finfocus version that answers as `pulumi-language-finfocus`, the language host
+ * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
+ */
+const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
+/**
  * Get the installed finfocus version by running `finfocus --version`.
  * Returns '0.0.0' if version cannot be determined.
  */
@@ -37096,6 +37101,14 @@ async function getFinfocusVersion() {
  */
 function supportsExitCodes(version) {
     return compareVersions(version, EXIT_CODE_MIN_VERSION) >= 0;
+}
+/**
+ * Check if the given version can serve as the `pulumi-language-finfocus` language host.
+ * Older binaries fail when Pulumi launches them under that name, so the policy pack
+ * must not contain the entry for them. Accepts an optional leading "v".
+ */
+function supportsLanguageHost(version) {
+    return compareVersions(version.replace(/^v/, ''), LANGUAGE_HOST_MIN_VERSION) >= 0;
 }
 /**
  * Compare two semantic versions.
@@ -37609,6 +37622,9 @@ var display = __nccwpck_require__(4857);
 
 
 
+
+const LEGACY_POLICY_ENTRY = 'pulumi-analyzer-policy-finfocus';
+const LANGUAGE_HOST_ENTRY = 'pulumi-language-finfocus';
 const CARBON_UNIT_TO_KG = new Map([
     ['g', 0.001],
     ['gco2e', 0.001],
@@ -38181,21 +38197,33 @@ class Analyzer {
         const policyYamlPath = external_path_.join(policyPackDir, 'PulumiPolicy.yaml');
         if (debug)
             lib_core/* info */.pq(`  Writing PulumiPolicy.yaml to: ${policyYamlPath}`);
-        // The runtime 'finfocus' tells Pulumi to look for 'pulumi-analyzer-policy-finfocus'
+        // The runtime 'finfocus' tells Pulumi which binary names to look for (see step 4)
         const policyYamlContent = `runtime: finfocus\nname: finfocus\nversion: ${version}\n`;
         external_fs_.writeFileSync(policyYamlPath, policyYamlContent);
         // 4. Locate and Copy Binary
         const finfocusBinary = await this.findBinary('finfocus', debug);
         if (debug)
             lib_core/* info */.pq(`  Source binary: ${finfocusBinary}`);
-        // The binary MUST be named 'pulumi-analyzer-policy-finfocus' for the 'finfocus' runtime
-        const policyBinaryPath = external_path_.join(policyPackDir, 'pulumi-analyzer-policy-finfocus');
-        if (debug)
-            lib_core/* info */.pq(`  Installing policy binary to: ${policyBinaryPath}`);
-        external_fs_.copyFileSync(finfocusBinary, policyBinaryPath);
-        external_fs_.chmodSync(policyBinaryPath, 0o755);
+        // Pulumi before 3.270 launches 'pulumi-analyzer-policy-finfocus' for the 'finfocus'
+        // runtime; 3.270+ launches the language host 'pulumi-language-finfocus' instead.
+        const entries = this.policyPackEntries(version);
+        for (const entry of entries) {
+            const entryPath = external_path_.join(policyPackDir, entry);
+            if (debug)
+                lib_core/* info */.pq(`  Installing policy binary to: ${entryPath}`);
+            // copyFileSync writes through an existing symlink (finfocus analyzer install
+            // creates them), which would overwrite the binary it points to.
+            external_fs_.rmSync(entryPath, { force: true });
+            external_fs_.copyFileSync(finfocusBinary, entryPath);
+            external_fs_.chmodSync(entryPath, 0o755);
+        }
+        // A language host left by an earlier run with a newer finfocus would be what Pulumi
+        // 3.270+ launches, so remove it when this version cannot serve as one.
+        if (!entries.includes(LANGUAGE_HOST_ENTRY)) {
+            external_fs_.rmSync(external_path_.join(policyPackDir, LANGUAGE_HOST_ENTRY), { force: true });
+        }
         // 5. Configure Environment
-        // - Add to PATH so Pulumi can find the binary named 'pulumi-analyzer-policy-finfocus'
+        // - Add to PATH so Pulumi can find the policy pack binaries
         if (debug) {
             lib_core/* info */.pq(`  Adding ${policyPackDir} to PATH`);
             lib_core/* addPath */.fM(policyPackDir);
@@ -38314,6 +38342,16 @@ class Analyzer {
             lib_core/* warning */.$e(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
             return defaultAlerts;
         }
+    }
+    policyPackEntries(version) {
+        if (!/^v?\d+\.\d+\.\d+$/.test(version)) {
+            lib_core/* warning */.$e(`Could not determine the finfocus version ("${version}"); installing ${LANGUAGE_HOST_ENTRY} ` +
+                `for Pulumi 3.270+. finfocus before v0.5.4 cannot run under that name.`);
+            return [LEGACY_POLICY_ENTRY, LANGUAGE_HOST_ENTRY];
+        }
+        return supportsLanguageHost(version)
+            ? [LEGACY_POLICY_ENTRY, LANGUAGE_HOST_ENTRY]
+            : [LEGACY_POLICY_ENTRY];
     }
     async findBinary(name, debug) {
         if (debug)

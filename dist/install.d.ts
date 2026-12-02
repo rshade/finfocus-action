@@ -10,6 +10,12 @@ export declare function getFinfocusVersion(): Promise<string>;
  */
 export declare function supportsExitCodes(version: string): boolean;
 /**
+ * Check if the given version can serve as the `pulumi-language-finfocus` language host.
+ * Older binaries fail when Pulumi launches them under that name, so the policy pack
+ * must not contain the entry for them. Accepts an optional leading "v".
+ */
+export declare function supportsLanguageHost(version: string): boolean;
+/**
  * Compare two semantic versions.
  * @returns -1 if a < b, 0 if a == b, 1 if a > b
  */
