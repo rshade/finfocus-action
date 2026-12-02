@@ -135,6 +135,15 @@ describe('Installer', () => {
     expect(tc.downloadTool).not.toHaveBeenCalled();
   });
 
+  it('accepts finfocus v0.5.0 exactly', async () => {
+    (os.platform as jest.Mock).mockReturnValue('linux');
+    (os.arch as jest.Mock).mockReturnValue('x64');
+    (tc.find as jest.Mock).mockReturnValue('/cached/finfocus');
+
+    await expect(installer.install('v0.5.0')).resolves.toBe('/cached/finfocus/finfocus');
+    expect(tc.find).toHaveBeenCalledWith('finfocus', '0.5.0', 'amd64');
+  });
+
   it('rejects latest when it resolves below v0.5.0', async () => {
     (os.platform as jest.Mock).mockReturnValue('linux');
     (os.arch as jest.Mock).mockReturnValue('x64');

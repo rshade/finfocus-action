@@ -23,26 +23,24 @@ function pluginNames(installPlugins: string[]): string[] {
  * credential variables are present; never reads their values.
  */
 export function scoringWarnings({ plugin, installPlugins, env }: ScoringWarningInput): string[] {
-  const names = pluginNames(installPlugins);
-  const warnings: string[] = [];
-
-  if (names.includes('jev')) {
-    warnings.push(
-      'install-plugins lists jev, which finfocus deprecated in favor of scorer. The action ' +
-        'configures scorer, so jev is not used. Replace jev with scorer.',
-    );
-  }
-
   if (plugin === 'jev') {
     return [
-      ...warnings,
       'config.hujson already has a scoring section naming the deprecated jev plugin. The ' +
         'action leaves that section unchanged, so finfocus looks for jev. Change its plugin ' +
         'to scorer or remove the section.',
     ];
   }
   if (plugin !== SCORING_PLUGIN) {
-    return warnings;
+    return [];
+  }
+
+  const names = pluginNames(installPlugins);
+  const warnings: string[] = [];
+  if (names.includes('jev')) {
+    warnings.push(
+      'install-plugins lists jev, which finfocus deprecated in favor of scorer. The action ' +
+        'configures scorer, so jev is not used. Replace jev with scorer.',
+    );
   }
 
   if (!env.SCORER_API_KEY) {

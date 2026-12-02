@@ -77,8 +77,18 @@ describe('scoringWarnings', () => {
     expect(warnings[0]).not.toContain('TYPESAFE_API_KEY');
   });
 
+  it('gives only the stale-section warning when jev is listed and kept in config.hujson', () => {
+    expect(
+      scoringWarnings({
+        plugin: 'jev',
+        installPlugins: ['aws-public', 'jev'],
+        env: { TYPESAFE_API_KEY: 'x' },
+      }),
+    ).toEqual([expect.stringMatching(/config\.hujson.*scoring section.*jev/)]);
+  });
+
   it('does not check the environment for a plugin it does not know', () => {
-    expect(scoringWarnings({ plugin: 'custom', installPlugins: [], env: {} })).toEqual([]);
+    expect(scoringWarnings({ plugin: 'custom', installPlugins: ['jev'], env: {} })).toEqual([]);
   });
 });
 
