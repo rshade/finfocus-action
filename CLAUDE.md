@@ -42,9 +42,9 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 | `v04.ts` | — | `cost cluster`, `--no-scoring`, dismiss/snooze, `overview --state-only`, Supports() decline notes |
 | `budget-alerts.ts` | — | `parseBudgetAlerts()` (default `[100% actual]`), used by `ConfigManager` and `calculateBudgetStatus`; the `forecasted` warning for finfocus before v0.5.11 |
 | `config.ts` | `ConfigManager` | Merges the budget and scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
-| `analyze.ts` | `Analyzer` | Runs `finfocus cost projected` (with `--pulumi-json` or `--terraform-state`), `recommendations`, `actual`, `estimate`, `cost cluster`, and `overview --state-only`; calculates sustainability metrics and budget status |
+| `analyze.ts` | `Analyzer` | Runs `finfocus cost projected` (with `--pulumi-json`, `--terraform-plan`, or `--terraform-state`), `recommendations`, `actual`, `estimate`, `cost cluster`, and `overview --state-only`; calculates sustainability metrics and budget status |
 | `comment.ts` | `Commenter` | Upserts PR comments with marker `<!-- finfocus-action-comment -->` |
-| `projected-input.ts` | — | `resolveProjectedInput()`: the one place that picks the `cost projected` input (`--terraform-state` wins over `--pulumi-json`), used by `runAnalysis` and the budget gate |
+| `projected-input.ts` | — | `resolveProjectedInput()`: the one place that picks the `cost projected` input (`--terraform-plan`, then `--terraform-state`, then `--pulumi-json`), used by `runAnalysis`, recommendations, and the budget gate. `validateProjectedInputs()` rejects Terraform plan input with `terraform-state`, `analyzer-mode`, or `state-only` before install |
 | `display.ts` | — | Resource filters (`--filter`), comment grouping, min cost, display cap, change-only rows |
 | `formatter.ts` | — | Formats markdown tables for cost, recommendations, sustainability, actual costs, budget status |
 | `guardrails.ts` | — | Threshold checking for cost (`100USD`) and carbon (`10kg`, `10%`) guardrails; budget threshold checks via `--exit-on-threshold --exit-code 10` (action-owned code) |
@@ -167,15 +167,15 @@ main.ts
   action handles both wrapped and unwrapped formats for backward compatibility (see
   `src/analyze.ts:131`)
 - **Exit code support**: for budget thresholds the action runs `finfocus cost projected
-  --pulumi-json <plan> --exit-on-threshold --exit-code 10`. Exit 10 is action-owned; finfocus v0.4.0
+  <input> --exit-on-threshold --exit-code 10`, with the input from `resolveProjectedInput()`. Exit 10 is action-owned; finfocus v0.4.0
   exits 1 (`internal_error`) or 2 (`validation_error`) on failures, and the action surfaces the
   error envelope `message` for those. `src/main.ts` always takes the exit-code path.
-  `getFinfocusVersion()` and `supportsExitCodes()` have no callers. There are two version
-  checks. `Installer.install` enforces the v0.5.0 floor on the resolved tag, so `latest` and
-  pinned versions are both covered. Analyzer mode's `policyPackEntries()` adds the
-  `pulumi-language-finfocus` entry only from v0.5.4 (`supportsLanguageHost`), using the
-  installed binary's own `finfocus --version`. Any other feature newer than v0.5.0 must wire
-  `getFinfocusVersion()` in.
+  `supportsExitCodes()` has no callers. `Installer.install` enforces the v0.5.0 floor on the
+  resolved tag, so `latest` and pinned versions are both covered. Features newer than v0.5.0
+  check the installed binary's `finfocus --version` through `getFinfocusVersion()` and
+  `isAtLeastVersion()`: analyzer mode's `pulumi-language-finfocus` entry (v0.5.4,
+  `supportsLanguageHost`), `terraform-plan-json` (v0.5.4, `supportsTerraformPlan`, checked in
+  `main.ts` right after install), and the forecasted-alert warning (v0.5.11).
 - **finfocus v0.5.11** is the latest stable GitHub release (published 2026-12-01 UTC). v0.5.x
   shipped roughly weekly from v0.5.0 (2026-10-19), so re-check `gh release list --repo
   rshade/finfocus` instead of trusting this line. v0.4.3 was the release checked for issue #89.
@@ -206,6 +206,22 @@ main.ts
 - Dismissals: the action does not pass `--include-dismissed` unless asked, and it drops
   recommendations with status `Dismissed` or `Snoozed`. `dismiss-recommendations` and
   `snooze-recommendations` run `cost recommendations dismiss|snooze --force` first.
+- Terraform plan input (`terraform-plan-json`) is the JSON of `terraform show -json tfplan`
+  (OpenTofu's `tofu show -json` has the same shape), priced with `cost projected
+  --terraform-plan`. It needs finfocus v0.5.4: the flag exists from v0.5.2, but v0.5.2 and
+  v0.5.3 print text, not JSON, for a plan with no changes. A Terraform plan passed as
+  `pulumi-plan-json` prices at a silent $0, and so does `terraform show -json` state output
+  (`values`, no `planned_values`) given as `terraform-plan-json`.
+  `projectedInputDocumentError()` rejects both before finfocus runs. A no-change plan
+  prices at $0, so the budget gate on a Terraform plan only sees what the plan adds. Each resource carries a finfocus `operation`
+  (`create`, `update`, `delete`, `replace`, `same`); the comment's change column and
+  `show-only-changes` use it. `cost actual` has no `--terraform-plan` and is skipped with a
+  warning; dismiss and snooze run without a plan flag. Tag grouping falls back to `resource`.
+  Fixtures from Terraform 1.16.1 and finfocus v0.5.11 are in
+  `__tests__/fixtures/finfocus-v0.5.11/`. `main.ts` keeps only the wiring: the input
+  decisions are pure functions in `projected-input.ts` (`prepareProjectedInput`,
+  `dismissalPlanPath`, `actualCostsSkipReason`) and `display.ts`
+  (`annotateReportForComment`), because no test imports `main.ts`.
 - Supports() decline reasons are the `notes` text `(declined by <plugin>: <reason>)` on a
   resource. They are not the report `errors` array.
 - Resource filters are finfocus `--filter` expressions (`type=ec2` is a case-insensitive

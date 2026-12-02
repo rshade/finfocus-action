@@ -153,6 +153,24 @@ describe('Guardrails', () => {
       expect(result.passed).toBe(true);
     });
 
+    it('checks the Terraform plan with --terraform-plan', async () => {
+      (exec.getExecOutput as jest.Mock).mockResolvedValue({
+        exitCode: BudgetExitCode.THRESHOLD_BREACH,
+        stdout: '',
+        stderr: '',
+      });
+
+      const result = await checkBudgetThresholdWithExitCodes({
+        ...mockConfig,
+        terraformPlanJsonPath: 'tfplan.json',
+      });
+
+      const args = (exec.getExecOutput as jest.Mock).mock.calls[0][1] as string[];
+      expect(args.slice(0, 4)).toEqual(['cost', 'projected', '--terraform-plan', 'tfplan.json']);
+      expect(args).not.toContain('--pulumi-json');
+      expect(result.passed).toBe(false);
+    });
+
     it('should return passed=true with severity=none for exit code 0 (pass)', async () => {
       (exec.getExecOutput as jest.Mock).mockResolvedValue({
         exitCode: BudgetExitCode.PASS,

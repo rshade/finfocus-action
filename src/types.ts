@@ -19,6 +19,8 @@ export interface ActionConfiguration {
   actualCostsGroupBy: string;
   /** Path to a Terraform state file for cost projected (mutually exclusive with the Pulumi plan) */
   terraformStatePath?: string;
+  /** Path to `terraform show -json` (or `tofu show -json`) output for a saved plan */
+  terraformPlanJsonPath?: string;
   includeSustainability: boolean;
   utilizationRate: string;
   sustainabilityEquivalents: boolean;
@@ -140,6 +142,8 @@ export interface FinfocusResource {
   monthly: number;
   hourly: number;
   notes?: string;
+  /** finfocus plan operation for a Terraform plan: create, update, delete, replace, or same */
+  operation?: string;
   /** Pulumi plan op joined by resource urn. Set only for comment display. */
   change?: string;
   /** Pulumi plan tags joined by resource urn. Set only for comment display. */
@@ -293,7 +297,8 @@ export interface Recommendation {
   resource_id: string;
   action_type: string;
   description: string;
-  estimated_savings: number;
+  /** Monthly savings. finfocus omits the field when the savings are zero. */
+  estimated_savings?: number;
   currency: string;
   /** finfocus recommendation id, used by dismiss and snooze. */
   id?: string;

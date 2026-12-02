@@ -12,8 +12,17 @@ import {
   isV041Diff,
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
-import { Installer, getFinfocusVersion } from './install.js';
-import { resolveProjectedInput } from './projected-input.js';
+import {
+  Installer,
+  getFinfocusVersion,
+  supportsTerraformPlan,
+  terraformPlanVersionError,
+} from './install.js';
+import {
+  actualCostsSkipReason,
+  dismissalPlanPath,
+  prepareProjectedInput,
+} from './projected-input.js';
 import { forecastedAlertWarning, parseBudgetAlerts } from './budget-alerts.js';
 import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
@@ -24,7 +33,7 @@ import { calculateAchievableSavings } from './formatter.js';
 import { Commenter } from './comment.js';
 import { ConfigManager } from './config.js';
 import {
-  annotateReportFromPlan,
+  annotateReportForComment,
   parseGroupBy,
   parseMaxResourcesDisplayed,
   parseMinCostThreshold,
@@ -84,6 +93,8 @@ function logInputs(): void {
   core.info('=== Action Inputs (raw) ===');
   const inputs = [
     'pulumi_plan_json',
+    'terraform_plan_json',
+    'terraform_state',
     'github_token',
     'finfocus_version',
     'install_plugins',
@@ -169,6 +180,7 @@ async function run(): Promise<void> {
     const actualCostsPeriod = core.getInput('actual_costs_period') || '7d';
     const pulumiStateJsonPath = core.getInput('pulumi_state_json') || '';
     const terraformStatePath = core.getInput('terraform_state') || '';
+    const terraformPlanJsonPath = core.getInput('terraform_plan_json') || '';
     const actualCostsGroupBy = core.getInput('actual_costs_group_by') || 'provider';
 
     const includeSustainabilityRaw = core.getInput('include_sustainability');
@@ -237,6 +249,7 @@ async function run(): Promise<void> {
       actualCostsPeriod,
       pulumiStateJsonPath,
       terraformStatePath,
+      terraformPlanJsonPath,
       actualCostsGroupBy,
       includeSustainability,
       utilizationRate,
@@ -329,6 +342,10 @@ async function run(): Promise<void> {
       }
     }
 
+    const prepared = prepareProjectedInput(config, fs.existsSync(config.pulumiPlanJsonPath));
+    config.groupBy = prepared.groupBy;
+    const projectedInput = prepared.input;
+
     const installer = new Installer();
     const pluginManager = new PluginManager();
     const analyzer = new Analyzer();
@@ -343,6 +360,13 @@ async function run(): Promise<void> {
       core.info(`Installation took: ${Date.now() - installStartTime}ms`);
     }
     core.endGroup();
+
+    if (projectedInput.kind === 'terraform-plan') {
+      const installedVersion = await getFinfocusVersion();
+      if (!supportsTerraformPlan(installedVersion)) {
+        throw new Error(terraformPlanVersionError(installedVersion));
+      }
+    }
 
     if (config.installPlugins.length > 0) {
       core.info('');
@@ -409,7 +433,8 @@ async function run(): Promise<void> {
     }
 
     const planFileExists = fs.existsSync(config.pulumiPlanJsonPath);
-    const runProjected = Boolean(config.terraformStatePath) || planFileExists || !config.stateOnly;
+    const runProjected =
+      projectedInput.kind !== 'pulumi-plan' || planFileExists || !config.stateOnly;
 
     core.info('');
     core.startGroup('💰 Running cost analysis');
@@ -544,16 +569,18 @@ async function run(): Promise<void> {
     if (config.dismissRecommendations || config.snoozeRecommendations) {
       core.info('');
       core.startGroup('🙈 Applying recommendation dismissals');
-      const planForDismissal = planFileExists ? config.pulumiPlanJsonPath : undefined;
+      const planForDismissal = dismissalPlanPath(projectedInput, planFileExists);
       await analyzer.applyRecommendationLifecycle(planForDismissal, config);
       core.endGroup();
     }
-    const terraformStateInput = resolveProjectedInput(config).kind === 'terraform-state';
-    if (config.includeRecommendations && terraformStateInput) {
+    if (config.includeRecommendations && projectedInput.kind === 'terraform-state') {
       core.info(
         'Skipping cost recommendations: the action runs them on a Pulumi plan, and terraform-state is the priced input.',
       );
-    } else if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
+    } else if (
+      config.includeRecommendations &&
+      (projectedInput.kind === 'terraform-plan' || planFileExists || !config.stateOnly)
+    ) {
       core.info('');
       core.startGroup('💡 Running cost recommendations');
       const recommendationsStartTime = Date.now();
@@ -597,7 +624,10 @@ async function run(): Promise<void> {
     }
 
     let actualCostReport: ActualCostReport | undefined;
-    if (config.includeActualCosts) {
+    const actualCostsSkip = actualCostsSkipReason(projectedInput);
+    if (config.includeActualCosts && actualCostsSkip) {
+      core.warning(actualCostsSkip);
+    } else if (config.includeActualCosts) {
       core.info('');
       core.startGroup('📉 Running actual cost analysis');
       const actualStart = Date.now();
@@ -639,11 +669,7 @@ async function run(): Promise<void> {
     const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
     const shouldPost = config.postComment && Boolean(config.githubToken);
     if (commentPath || shouldPost) {
-      const commentReport = annotateReportFromPlan(
-        report,
-        config.pulumiPlanJsonPath,
-        config.showOnlyChanges === true || (config.groupBy ?? '').startsWith('tag:'),
-      );
+      const commentReport = annotateReportForComment(report, projectedInput, config);
       if (commentPath) {
         core.info('');
         core.startGroup('💬 Writing PR comment body');

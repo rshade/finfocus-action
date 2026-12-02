@@ -27,6 +27,16 @@ const EXIT_CODE_MIN_VERSION = '0.2.5';
 const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
 
 /**
+ * Minimum finfocus version for `cost projected --terraform-plan`. The flag exists
+ * from v0.5.2, but v0.5.2 and v0.5.3 print plain text instead of JSON for a plan
+ * with no changes.
+ */
+const TERRAFORM_PLAN_MIN_VERSION = '0.5.4';
+
+/** What `getFinfocusVersion` returns when `finfocus --version` cannot be read. */
+const UNKNOWN_VERSION = '0.0.0';
+
+/**
  * Get the installed finfocus version by running `finfocus --version`.
  * Returns '0.0.0' if version cannot be determined.
  */
@@ -38,9 +48,9 @@ export async function getFinfocusVersion(): Promise<string> {
     });
     // Parse "finfocus v0.2.5" or "finfocus 0.2.5" format
     const match = output.stdout.match(/v?(\d+\.\d+\.\d+)/);
-    return match ? match[1] : '0.0.0';
+    return match ? match[1] : UNKNOWN_VERSION;
   } catch {
-    return '0.0.0';
+    return UNKNOWN_VERSION;
   }
 }
 
@@ -59,6 +69,22 @@ export function supportsExitCodes(version: string): boolean {
  */
 export function supportsLanguageHost(version: string): boolean {
   return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
+}
+
+export function supportsTerraformPlan(version: string): boolean {
+  return isAtLeastVersion(version, TERRAFORM_PLAN_MIN_VERSION);
+}
+
+export function terraformPlanVersionError(version: string): string {
+  const installed = version.replace(/^v/, '');
+  const found =
+    installed === UNKNOWN_VERSION
+      ? ', and the installed finfocus version could not be read.'
+      : ` (installed v${installed}).`;
+  return (
+    `terraform-plan-json needs finfocus v${TERRAFORM_PLAN_MIN_VERSION} or later${found} ` +
+    `Set finfocus-version to latest or v${TERRAFORM_PLAN_MIN_VERSION}+.`
+  );
 }
 
 /**

@@ -63,7 +63,7 @@ async function checkBudgetThresholdWithExitCodes(config) {
         const result = await _actions_exec__WEBPACK_IMPORTED_MODULE_1__/* .getExecOutput */ .H('finfocus', [
             'cost',
             'projected',
-            ...(0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .projectedInputArgs */ .O)((0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .resolveProjectedInput */ .f)(config)),
+            ...(0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .projectedInputArgs */ .O_)((0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .resolveProjectedInput */ .fG)(config)),
             '--exit-on-threshold',
             '--exit-code',
             String(_types_js__WEBPACK_IMPORTED_MODULE_2__/* .BudgetExitCode */ .T.THRESHOLD_BREACH),

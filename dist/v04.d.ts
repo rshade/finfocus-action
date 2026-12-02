@@ -1,4 +1,5 @@
 import { ActionConfiguration, ClusterReport, FinfocusReport, RecommendationsReport, StateOnlyReport } from './types.js';
+import { ProjectedInput } from './projected-input.js';
 export declare const DISMISSAL_REASONS: readonly ["not-applicable", "already-implemented", "business-constraint", "technical-constraint", "deferred", "inaccurate", "other"];
 export interface DismissalRequest {
     id: string;
@@ -19,7 +20,7 @@ export interface DeclineNote {
 export declare function assertClusterGroupBy(groupBy: string): void;
 export declare function parseClusterSelectors(raw: string | undefined): string[];
 export declare function clusterArgs(config: ActionConfiguration): string[];
-export declare function recommendationArgs(planPath: string, config?: ActionConfiguration): string[];
+export declare function recommendationArgs(input: ProjectedInput, config?: ActionConfiguration): string[];
 export declare function parseDismissals(raw: string | undefined): DismissalRequest[];
 export declare function parseSnoozes(raw: string | undefined): SnoozeRequest[];
 export declare function dismissArgs(planPath: string | undefined, item: DismissalRequest): string[];

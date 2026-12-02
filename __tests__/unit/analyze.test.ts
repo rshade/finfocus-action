@@ -163,6 +163,92 @@ describe('Analyzer', () => {
     );
   });
 
+  describe('Terraform plan input', () => {
+    const fixture = (name: string): string => {
+      const realFs = jest.requireActual<typeof fs>('fs');
+      return realFs.readFileSync(
+        require('path').join(__dirname, '..', 'fixtures', 'finfocus-v0.5.11', name),
+        'utf8',
+      );
+    };
+
+    it('prices it with --terraform-plan, filters and utilization', async () => {
+      (exec.getExecOutput as jest.Mock).mockResolvedValue({
+        exitCode: 0,
+        stdout: fixture('cost-projected-terraform-plan.json'),
+        stderr: '',
+      });
+
+      const report = await analyzer.runAnalysis('plan.json', {
+        terraformPlanJsonPath: 'tfplan.json',
+        resourceFilters: ['type=aws_instance'],
+        utilizationRate: '0.5',
+      } as any);
+
+      expect(exec.getExecOutput).toHaveBeenCalledWith(
+        'finfocus',
+        [
+          'cost',
+          'projected',
+          '--terraform-plan',
+          'tfplan.json',
+          '--output',
+          'json',
+          '--filter',
+          'type=aws_instance',
+          '--utilization',
+          '0.5',
+        ],
+        expect.anything(),
+      );
+      expect(report.summary.totalMonthly).toBe(70.08);
+      expect(report.resources?.[0]).toMatchObject({
+        resourceId: 'aws_instance.web',
+        operation: 'create',
+      });
+    });
+
+    it('reads a no-change plan as a zero report', async () => {
+      (exec.getExecOutput as jest.Mock).mockResolvedValue({
+        exitCode: 0,
+        stdout: fixture('cost-projected-terraform-plan-no-changes.json'),
+        stderr: '',
+      });
+
+      const report = await analyzer.runAnalysis('plan.json', {
+        terraformPlanJsonPath: 'tfplan.json',
+      } as any);
+
+      expect(report.summary.totalMonthly).toBe(0);
+    });
+
+    it('fails with a terraform show hint when the plan file is missing', async () => {
+      (fs.existsSync as jest.Mock).mockReturnValue(false);
+
+      await expect(
+        analyzer.runAnalysis('plan.json', { terraformPlanJsonPath: 'tfplan.json' } as any),
+      ).rejects.toThrow('Terraform plan file not found: tfplan.json. Run `terraform show -json');
+    });
+
+    it('rejects a binary plan file and says to run terraform show -json', async () => {
+      (fs.readFileSync as jest.Mock).mockReturnValue('PK\u0003\u0004binary-plan');
+
+      await expect(
+        analyzer.runAnalysis('plan.json', { terraformPlanJsonPath: 'tfplan' } as any),
+      ).rejects.toThrow(/is not JSON\. Pass the output of `terraform show -json/);
+      expect(exec.getExecOutput).not.toHaveBeenCalled();
+    });
+
+    it('rejects a Terraform plan given as pulumi-plan-json instead of pricing it at $0', async () => {
+      (fs.readFileSync as jest.Mock).mockReturnValue(fixture('terraform-plan.json'));
+
+      await expect(analyzer.runAnalysis('plan.json', {} as any)).rejects.toThrow(
+        'plan.json looks like a Terraform plan; use terraform-plan-json',
+      );
+      expect(exec.getExecOutput).not.toHaveBeenCalled();
+    });
+  });
+
   it('should use --terraform-state instead of --pulumi-json when configured', async () => {
     const mockReport = { summary: { totalMonthly: 7.592, totalHourly: 0.0104, currency: 'USD' } };
     (exec.getExecOutput as jest.Mock).mockResolvedValue({
@@ -184,6 +270,7 @@ describe('Analyzer', () => {
 
   it.each([
     ['a Terraform state', { terraformStatePath: 'terraform.tfstate' }],
+    ['a Terraform plan', { terraformPlanJsonPath: 'tfplan.json' }],
     ['a Pulumi plan', {}],
   ])('never logs the content of %s under debug', async (_name, input) => {
     const marker = 'SECRET-MARKER-db-password';

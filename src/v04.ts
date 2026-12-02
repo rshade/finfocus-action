@@ -11,6 +11,7 @@ import {
   StateOnlyReport,
 } from './types.js';
 import { formatEnvelopeError, parseErrorEnvelope } from './errors.js';
+import { ProjectedInput, projectedInputArgs } from './projected-input.js';
 
 const CLUSTER_GROUP_BY = new Set(['namespace', 'controller', 'pod', 'node', 'pulumi-stack']);
 
@@ -93,8 +94,8 @@ export function clusterArgs(config: ActionConfiguration): string[] {
   return args;
 }
 
-export function recommendationArgs(planPath: string, config?: ActionConfiguration): string[] {
-  const args = ['cost', 'recommendations', '--pulumi-json', planPath, '--output', 'json'];
+export function recommendationArgs(input: ProjectedInput, config?: ActionConfiguration): string[] {
+  const args = ['cost', 'recommendations', ...projectedInputArgs(input), '--output', 'json'];
   if (config?.includeDismissedRecommendations) {
     args.push('--include-dismissed');
   }
@@ -224,7 +225,7 @@ export function hideDismissedRecommendations(
     summary: {
       ...report.summary,
       total_count: recommendations.length,
-      total_savings: recommendations.reduce((sum, rec) => sum + rec.estimated_savings, 0),
+      total_savings: recommendations.reduce((sum, rec) => sum + (rec.estimated_savings ?? 0), 0),
       count_by_action_type: countByAction(recommendations),
     },
   };

@@ -179,6 +179,50 @@ modification time, and JSON parse errors leave out the input. With `debug:
 true` it does log the output of finfocus commands, the cost report with
 resource names, types, and prices, as finfocus wrote it.
 
+### Terraform and OpenTofu Plan Input (finfocus v0.5.4)
+
+To price a saved plan rather than deployed state, convert it to JSON in an
+earlier step and pass the JSON file. The action runs `finfocus cost projected
+--terraform-plan`, so the comment shows what the plan adds, changes, or
+removes:
+
+```yaml
+- run: |
+    terraform plan -out tfplan
+    terraform show -json tfplan > tfplan.json
+- uses: rshade/finfocus-action@v3
+  with:
+    terraform-plan-json: tfplan.json
+    fail-on-budget-breach: true
+    budget-amount: 500
+    github-token: ${{ secrets.GITHUB_TOKEN }}
+```
+
+OpenTofu works the same way with `tofu show -json tfplan`. Pass the JSON, not
+the binary `tfplan` file; the action stops with a hint if it gets the binary
+plan. The action never runs Terraform or OpenTofu itself.
+
+- `fail-on-budget-breach`, `fail-on-cost-increase`, `resource-filters` and
+  cost recommendations use the same plan.
+- The change column and `show-only-changes` use the operation finfocus reports
+  for each resource (`create`, `update`, `delete`, `replace`); `same` rows are
+  unchanged.
+- `include-actual-costs` is skipped with a warning (`cost actual` has no
+  Terraform plan input), and `group-by: tag:<key>` falls back to `resource`.
+- `terraform-plan-json` cannot be combined with `terraform-state`,
+  `analyzer-mode`, or `state-only`. With an existing `pulumi-plan-json` file
+  the action warns and uses the Terraform plan.
+- The budget gate and the projected total price what the plan creates or
+  changes. A plan with no changes prices at $0 and passes
+  `fail-on-budget-breach` whatever the stack already costs; use
+  `terraform-state` to gate on the deployed total.
+- `terraform show -json` without the `tfplan` argument prints the state, not
+  a plan. finfocus would price that at $0, so the action fails and says to
+  pass the plan or use `terraform-state`. A Terraform plan or state output
+  passed as `pulumi-plan-json` fails the same way, naming the right input.
+- It needs finfocus v0.5.4 or later. With an older `finfocus-version` the
+  action fails right after install and names the installed version.
+
 ### What-If Cost Estimates
 
 Estimate the cost of a single resource with specific properties — without changing any Pulumi

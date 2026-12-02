@@ -44,8 +44,9 @@ against v0.5.0 and the latest release.
 
 finfocus shipped v0.5.0 through v0.5.11 between 2026-10-19 and 2026-12-01.
 These issues catch the action up with it. A feature newer than v0.5.0 needs
-a version gate. The installer only enforces the v0.5.0 floor, and nothing in
-`src/` calls `getFinfocusVersion()` yet.
+a version gate. The installer only enforces the v0.5.0 floor; newer features
+check the installed binary with `getFinfocusVersion()` and
+`isAtLeastVersion()`, as `terraform-plan-json` does for v0.5.4.
 
 - [ ] #150 Price Terraform and OpenTofu plans (`terraform-plan-json`) [M]
 - [ ] #151 Delegate `include-forecast` to `finfocus cost forecast` [M]
@@ -247,7 +248,8 @@ Use `/roadmap sync` to update labels and detect discrepancies.
 
 ## Differentiation
 
-- Pulumi-native with analyzer integration
+- Pulumi-first with analyzer integration; Terraform and OpenTofu plans and
+  state priced through the same comment and budget gate
 - Sustainability-first (carbon footprint as primary feature)
 - Plugin ecosystem for extensibility
 - Budget tracking and governance controls
