@@ -1,5 +1,10 @@
 import { IInstaller, ActionConfiguration } from './types.js';
 /**
+ * Oldest finfocus release the action installs. v0.5.0 renamed the scoring
+ * plugin to scorer, and the action configures only scorer.
+ */
+export declare const MIN_FINFOCUS_VERSION = "0.5.0";
+/**
  * Get the installed finfocus version by running `finfocus --version`.
  * Returns '0.0.0' if version cannot be determined.
  */
@@ -15,11 +20,6 @@ export declare function supportsExitCodes(version: string): boolean;
  * must not contain the entry for them. Accepts an optional leading "v".
  */
 export declare function supportsLanguageHost(version: string): boolean;
-/**
- * Compare two semantic versions.
- * @returns -1 if a < b, 0 if a == b, 1 if a > b
- */
-export declare function compareVersions(a: string, b: string): number;
 export declare class Installer implements IInstaller {
     install(version: string, config?: ActionConfiguration): Promise<string>;
     private verifyInstallation;

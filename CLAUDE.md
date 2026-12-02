@@ -36,8 +36,8 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 | File | Class | Responsibility |
 |------|-------|----------------|
 | `main.ts` | — | Entry point, config parsing, orchestration |
-| `install.ts` | `Installer` | Downloads finfocus binary from GitHub releases, caches with `@actions/tool-cache` |
-| `plugins.ts` | `PluginManager` | Installs finfocus plugins via CLI. Names are checked against `plugin list --available`; `kubernetes` and `scorer` (v0.5+) are registry names |
+| `install.ts` | `Installer` | Downloads finfocus binary from GitHub releases, caches with `@actions/tool-cache`. Rejects any release before v0.5.0 (`MIN_FINFOCUS_VERSION`) before the cache lookup |
+| `plugins.ts` | `PluginManager` | Installs finfocus plugins via CLI. Names are checked against `plugin list --available`; `kubernetes` and `scorer` are registry names |
 | `plugin-specs.ts` | — | Parses registry and `github.com/owner/repo` plugin specifiers |
 | `v04.ts` | — | `cost cluster`, `--no-scoring`, dismiss/snooze, `overview --state-only`, Supports() decline notes |
 | `config.ts` | `ConfigManager` | Merges the budget and scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
@@ -55,8 +55,7 @@ main.ts
   └─> Installer.install()           # Download/cache finfocus binary
   └─> PluginManager.installPlugins() # Optional plugin installation
   └─> ConfigManager.writeConfig()   # Optional: merge cost.budgets.global into config.hujson
-  └─> getFinfocusVersion() + resolveScoringPlugin() # Optional: scorer on v0.5+, jev below
-  └─> ConfigManager.writeScoringConfig() # Optional: scoring.plugin in config.hujson
+  └─> ConfigManager.writeScoringConfig() # Optional: scoring.plugin scorer in config.hujson
   └─> [Analyzer Mode Branch]
   │     └─> Analyzer.setupAnalyzerMode()  # Creates policy pack, sets PULUMI_POLICY_PACK
   └─> [Standard Mode Branch]
@@ -159,18 +158,21 @@ main.ts
 - **Exit code support**: for budget thresholds the action runs `finfocus cost projected
   --pulumi-json <plan> --exit-on-threshold --exit-code 10`. Exit 10 is action-owned; finfocus v0.4.0
   exits 1 (`internal_error`) or 2 (`validation_error`) on failures, and the action surfaces the
-  error envelope `message` for those. `src/main.ts` always takes the exit-code path, and
-  `supportsExitCodes()` has no callers. Version gates use `getFinfocusVersion()` and
-  `compareVersions()` from `src/install.ts`. Only scoring calls them today, and only when
-  `enable-jev-scoring` is set, after install. Unknown versions come back as `0.0.0`.
+  error envelope `message` for those. `src/main.ts` always takes the exit-code path.
+  `getFinfocusVersion()` and `supportsExitCodes()` have no callers. There are two version
+  checks. `Installer.install` enforces the v0.5.0 floor on the resolved tag, so `latest` and
+  pinned versions are both covered. Analyzer mode's `policyPackEntries()` adds the
+  `pulumi-language-finfocus` entry only from v0.5.4 (`supportsLanguageHost`), using the
+  installed binary's own `finfocus --version`. Any other feature newer than v0.5.0 must wire
+  `getFinfocusVersion()` in.
 - **finfocus v0.5.11** is the latest stable GitHub release (published 2026-12-01 UTC). v0.5.x
   shipped roughly weekly from v0.5.0 (2026-10-19), so re-check `gh release list --repo
   rshade/finfocus` instead of trusting this line. v0.4.3 was the release checked for issue #89.
-  `scripts/contract.sh` passes against the official v0.4.0, v0.4.3, and v0.5.1 binaries, and
-  the contract job's `latest` entry passed against v0.5.9 on `main` (db08af0). With the
-  scoring run added for #149 (check 17: a second action run with `enable-jev-scoring` and no
-  key), it passes against v0.4.0 and v0.5.11. Run it locally with `TMPDIR` on a real disk:
-  each action run installs aws-public into its own HOME. v0.5.0 renamed
+  The action needs v0.5.0 or later. `scripts/contract.sh` passes against v0.5.0 and v0.5.11,
+  including check 17, a second action run with `enable-jev-scoring`, `scorer`, and no key. The
+  contract matrix is `v0.5.0` and `latest`. Against v0.4.x the action now fails at install by
+  design. Run it locally with `TMPDIR` on a real disk: each action run installs aws-public into
+  its own HOME. v0.5.0 renamed
   the `jev` scoring plugin to `scorer` and replaced `TYPESAFE_API_KEY` with `SCORER_API_KEY`.
   Do not verify flags against the sibling finfocus checkout
   when that tree is a dirty feature branch. v0.4.3 `cost projected` JSON adds `diff` and
@@ -180,14 +182,14 @@ main.ts
   `controller`, `pod`, `node`, `pulumi-stack`, and `label:<key>`.
 - Scoring is opt-in. When `enable-jev-scoring` is false, `cost recommendations` runs
   with `--no-scoring`. When it is true, the action writes `scoring.enabled: true` and
-  `scoring.plugin` and omits `--no-scoring`. finfocus matches `scoring.plugin` against the
-  name the plugin reports, with no alias. `src/scoring.ts` picks it: a listed `scorer`, then a
-  listed `jev`, then `scorer` on v0.5.0+ and `jev` below (or on an unknown version). Its
-  environment warnings cover `SCORER_API_KEY` (and `SCORER_CLEF_ACCOUNT_ID` for
-  `SCORER_BACKEND=clef`) for scorer, and `TYPESAFE_API_KEY` plus a deprecation note for jev on
-  v0.5+. An existing scoring section is never rewritten. If it names scorer or jev and differs
-  from the resolved plugin (a runner that kept `plugin: jev` from an older run), the only
-  warning names that stale section. Keys stay environment variables; the action only checks that they are set. When the
+  `scoring.plugin: scorer` and omits `--no-scoring`. finfocus matches `scoring.plugin` against
+  the name the plugin reports, with no alias. The action never configures the deprecated `jev`
+  plugin; it warns when `install-plugins` lists `jev`. Environment warnings in
+  `src/scoring.ts` cover `SCORER_API_KEY`, a `TYPESAFE_API_KEY` that should be renamed, and
+  `SCORER_CLEF_ACCOUNT_ID` for `SCORER_BACKEND=clef`. An existing scoring section is never
+  rewritten. If it names `jev` (a runner that kept it from an older run), the warning names
+  that stale section. Keys stay environment variables; the action only checks that they are
+  set. When the
   CLI scores nothing, its `scoring.warnings` become workflow annotations. Scores do not
   dismiss recommendations.
 - Dismissals: the action does not pass `--include-dismissed` unless asked, and it drops

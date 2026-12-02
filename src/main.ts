@@ -12,8 +12,8 @@ import {
   isV041Diff,
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
-import { Installer, getFinfocusVersion } from './install.js';
-import { resolveScoringPlugin, scoringWarnings } from './scoring.js';
+import { Installer } from './install.js';
+import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
 import { Analyzer } from './analyze.js';
 import { writeReportJson, writeReportNdjson } from './report-output.js';
@@ -372,17 +372,10 @@ async function run(): Promise<void> {
     if (config.enableJevScoring) {
       core.info('');
       core.startGroup('🧮 Enabling recommendation scoring');
-      const version = await getFinfocusVersion();
-      if (version === '0.0.0') {
-        core.info('Could not read the finfocus version; choosing the scoring plugin as for v0.4.');
-      }
-      const resolved = resolveScoringPlugin(config.installPlugins, version);
-      const plugin = await configManager.writeScoringConfig(config, resolved);
+      const plugin = await configManager.writeScoringConfig(config);
       if (plugin) {
         const warnings = scoringWarnings({
           plugin,
-          requested: resolved,
-          version,
           installPlugins: config.installPlugins,
           env: process.env,
         });

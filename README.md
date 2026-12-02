@@ -206,7 +206,7 @@ or `label:<key>`.
 comma-separated list of `key=value` pod selectors. The output `cluster-total-cost`
 is the monthly total.
 
-### Recommendation scoring (finfocus v0.4.0+)
+### Recommendation scoring
 
 `enable-jev-scoring` merges this block into `config.hujson` and leaves
 `--no-scoring` off the recommendations command:
@@ -221,8 +221,8 @@ is the monthly total.
 }
 ```
 
-On finfocus v0.5.0 and later the plugin is `scorer`. Install it and pass
-`SCORER_API_KEY` as an environment variable. The scorer also reads optional
+The plugin is always `scorer`. Install it and pass `SCORER_API_KEY` as an
+environment variable. The scorer also reads optional
 `SCORER_*` variables, such as `SCORER_BACKEND`; the `clef` backend needs
 `SCORER_CLEF_ACCOUNT_ID` as well. The action does not put any key in an input
 or in the config file, and it only checks that the variables are set.
@@ -242,15 +242,9 @@ work for review. They do not dismiss a recommendation. An existing `scoring`
 section in the config file is left as it is. When the CLI scores nothing, the
 action repeats its scoring warnings as workflow annotations.
 
-The plugin name comes from `install-plugins` first: `scorer` if it is listed,
-otherwise `jev` if that is listed. With neither, it is `scorer` on v0.5.0+
-and `jev` on v0.4.x.
-
-**finfocus v0.4.x** has no `scorer`. Use `install-plugins: aws-public,jev` with
-`TYPESAFE_API_KEY`.
-
-**Moving from jev on v0.5+.** finfocus v0.5.0 renamed `jev` to `scorer`, and the
-`jev` registry entry has been deprecated since v0.5.1. To move:
+**Moving from jev.** finfocus v0.5.0 renamed `jev` to `scorer`, and the `jev`
+registry entry has been deprecated since v0.5.1. The action no longer
+configures `jev`, and it warns when `install-plugins` still lists it. To move:
 
 1. Replace `jev` with `scorer` in `install-plugins`.
 2. Rename the `TYPESAFE_API_KEY` secret or variable to `SCORER_API_KEY`.
@@ -351,21 +345,19 @@ Pagination, NDJSON output, and cost forecasting are not part of this action yet.
 
 ## Compatibility
 
-The action is tested against **finfocus v0.4.0** (pinned) and **latest** on
-every pull request and daily via the contract job in
-`.github/workflows/test.yml`, which runs `scripts/contract.sh` against the real
-released binaries. Latest at the time cluster costs, Jev scoring, dismissals,
-and `overview --state-only` were added was **v0.4.3**. Those commands are also
-present on the v0.4.0 release.
+The action needs **finfocus v0.5.0 or later**. An older `finfocus-version`,
+or a `latest` that resolves below v0.5.0, fails the install step. It is tested
+against **finfocus v0.5.0** (pinned) and **latest** on every pull request and
+daily via the contract job in `.github/workflows/test.yml`, which runs
+`scripts/contract.sh` against the real released binaries.
 
 - `finfocus-version: latest` resolves to the newest stable CLI release matching
-  `v<major>.<minor>.<patch>` (e.g., `v0.4.1`), excluding plugin releases
-  (`kubernetes-*`, `jev-*`), prerelease, and draft tags. This may include
-  breaking changes (for example, the v0.4.0 exit-code change where
-  validation errors exit 2). Pin `finfocus-version` (e.g. `v0.4.0`) if you
-  need a stable target.
+  `v<major>.<minor>.<patch>` (e.g., `v0.5.11`), excluding plugin releases
+  (`kubernetes-*`, `scorer-*`), prerelease, and draft tags. This may include
+  breaking changes. Pin `finfocus-version` (e.g. `v0.5.11`) if you need a
+  stable target.
 - `fail-on-budget-breach` requires finfocus `--exit-on-threshold` (verified on
-  v0.4.0 and v0.5.1). `fail-on-cost-increase` uses the cost diff already in
+  v0.5.0 and v0.5.11). `fail-on-cost-increase` uses the cost diff already in
   the report.
 
 ## Outputs
