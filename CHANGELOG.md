@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.0](https://github.com/rshade/finfocus-action/compare/v3.0.0...v3.1.0) (2026-12-02)
+
+
+### Added
+
+* **push:** publish deployed stack costs to Pulumi Cloud with push-costs ([#175](https://github.com/rshade/finfocus-action/issues/175)) ([3acb1ed](https://github.com/rshade/finfocus-action/commit/3acb1ed176b7f6c532b145710a0e3b76a2f65fb7)), closes [#163](https://github.com/rshade/finfocus-action/issues/163)
+* **terraform:** price Terraform and OpenTofu plans with terraform-plan-json ([#172](https://github.com/rshade/finfocus-action/issues/172)) ([647d850](https://github.com/rshade/finfocus-action/commit/647d850a66d0fd64c0cb7beefbcce715a66e2505)), closes [#150](https://github.com/rshade/finfocus-action/issues/150)
+
+
+### Fixed
+
+* **budget:** default to one 100% alert so the budget gate fails only over budget ([#171](https://github.com/rshade/finfocus-action/issues/171)) ([4e9675b](https://github.com/rshade/finfocus-action/commit/4e9675b5fdcc01311fb1597f622775460b89f2ac)), closes [#155](https://github.com/rshade/finfocus-action/issues/155)
+* **terraform-state:** keep state out of debug logs and gate on the state file ([#170](https://github.com/rshade/finfocus-action/issues/170)) ([e924151](https://github.com/rshade/finfocus-action/commit/e924151042f844a4ec5a7a539e3f95a24cb75cdd)), closes [#148](https://github.com/rshade/finfocus-action/issues/148)
+
 ## [3.0.0](https://github.com/rshade/finfocus-action/compare/v2.1.1...v3.0.0) (2026-12-02)
 
 
