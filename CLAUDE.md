@@ -121,6 +121,12 @@ main.ts
 - The `dist/` folder is committed and must be rebuilt with `npm ci` and `npm run build` in that worktree before committing changes. Use the `@vercel/ncc` version in the lockfile (0.45.0). A stale `node_modules` (for example 0.38.4), or a symlink to another checkout's `node_modules`, changes webpack module ids including the async chunk number and fails the Check dist workflow. ncc leaves old chunks in place, so do not delete them unless a following rebuild diff is empty.
 - ESLint 10 recommended rules include `preserve-caught-error` and `no-useless-assignment`. A `new Error` thrown inside `catch` must pass `{ cause }`. Do not take `typescript` 7: that npm package is the native compiler and does not export the JS API that ncc and typescript-eslint use. `typescript-eslint` 8.71 requires `typescript` `<6.1.0`.
 - The finfocus contract job must pass `GITHUB_TOKEN` into `scripts/contract.sh`. `plugin install` reads that variable. `GH_TOKEN` is only for the `gh` CLI download step. Without `GITHUB_TOKEN`, the unauthenticated rate limit fails the v0.4.0 aws-public install and the budget breach check exits 0. The same job runs `dist/index.js` against that release. `FINFOCUS_COMMENT_PATH` writes the PR comment body and skips the GitHub API. `total-monthly-cost` must be greater than zero. finfocus v0.4.0 `plugin install` writes plugins under `$HOME/.finfocus` and ignores `FINFOCUS_HOME`, so the action run in the contract uses `HOME` only. A separate `FINFOCUS_HOME` prices the v0.4.0 plan at $0.
+- Renovate PRs need no review: `main` requires a PR with 0 approvals, and `renovate.json` sets
+  `automerge` with `platformAutomerge: false`, so Renovate merges only after every check on the
+  branch is green, `check-dist` included. No status check is required in branch protection,
+  because `check-dist` skips markdown-only PRs and would strand them. A bump to a bundled runtime
+  dependency changes `dist/` and fails `check-dist`, so it stays open until someone rebuilds
+  `dist/` on that branch.
 - `CONTEXT.md` holds the project boundaries. Its "Arithmetic vs. Cost Logic"
   table is the test for new features: arithmetic on numbers finfocus reported
   is allowed, prices or emission factors are not. `ROADMAP.md` is kept in sync
