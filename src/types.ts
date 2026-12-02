@@ -36,7 +36,11 @@ export interface ActionConfiguration {
   clusterContext?: string;
   /** Comma-separated `key=value` pairs passed as repeatable `--selector`. */
   clusterSelector?: string;
-  /** Opt-in Jev scoring. Writes `scoring.enabled` and `scoring.plugin: jev`. Needs TYPESAFE_API_KEY. */
+  /**
+   * Opt-in recommendation scoring. Writes `scoring.enabled` and `scoring.plugin`:
+   * `scorer` (SCORER_API_KEY) on finfocus v0.5.0+, `jev` (TYPESAFE_API_KEY) before
+   * that or when install-plugins names only jev.
+   */
   enableJevScoring?: boolean;
   /** Pass `cost recommendations --include-dismissed`. Default false, so dismissals stay out of the comment. */
   includeDismissedRecommendations?: boolean;

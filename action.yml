@@ -131,7 +131,7 @@ inputs:
     required: false
     default: ''
   enable-jev-scoring:
-    description: 'Opt in to Jev recommendation scoring (finfocus v0.4.0+). Writes scoring.enabled and scoring.plugin jev. Requires the jev plugin and a TYPESAFE_API_KEY environment variable. Scores are shown in the comment; they do not dismiss recommendations.'
+    description: 'Opt in to recommendation scoring (finfocus v0.4.0+). Writes scoring.enabled and scoring.plugin. On finfocus v0.5.0+ the plugin is scorer, which needs the scorer plugin and a SCORER_API_KEY environment variable. On v0.4.x, or when install-plugins names only jev, it is the deprecated jev plugin with TYPESAFE_API_KEY. Scores are shown in the comment; they do not dismiss recommendations.'
     required: false
     default: 'false'
   include-dismissed-recommendations:

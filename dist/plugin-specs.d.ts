@@ -1,6 +1,6 @@
 /**
  * Plugin specifiers accepted by `finfocus plugin install` (finfocus v0.4.0+).
- * Registry names, including `kubernetes` and `jev`, come from
+ * Registry names, including `kubernetes` and `scorer`, come from
  * `finfocus plugin list --available`. GitHub specifiers are accepted as-is.
  */
 export interface PluginSpec {

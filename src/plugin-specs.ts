@@ -1,6 +1,6 @@
 /**
  * Plugin specifiers accepted by `finfocus plugin install` (finfocus v0.4.0+).
- * Registry names, including `kubernetes` and `jev`, come from
+ * Registry names, including `kubernetes` and `scorer`, come from
  * `finfocus plugin list --available`. GitHub specifiers are accepted as-is.
  */
 
@@ -31,7 +31,7 @@ export function parsePluginSpec(raw: string): PluginSpec {
   if (!REGISTRY_NAME.test(name) || (version !== '' && !VERSION.test(version))) {
     throw new Error(
       `Invalid plugin name "${trimmed}". ` +
-        `Use a registry name such as kubernetes or jev, an optional @version, ` +
+        `Use a registry name such as kubernetes or scorer, an optional @version, ` +
         `or a github.com/owner/repo specifier.`,
     );
   }

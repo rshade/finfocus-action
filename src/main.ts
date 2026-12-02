@@ -12,7 +12,8 @@ import {
   isV041Diff,
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
-import { Installer } from './install.js';
+import { Installer, getFinfocusVersion } from './install.js';
+import { resolveScoringPlugin, scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
 import { Analyzer } from './analyze.js';
 import { writeReportJson, writeReportNdjson } from './report-output.js';
@@ -370,19 +371,24 @@ async function run(): Promise<void> {
 
     if (config.enableJevScoring) {
       core.info('');
-      core.startGroup('🧮 Enabling Jev recommendation scoring');
-      await configManager.writeScoringConfig(config);
-      if (!process.env.TYPESAFE_API_KEY) {
-        core.warning(
-          'enable-jev-scoring is set but TYPESAFE_API_KEY is not in the environment. ' +
-            'The jev plugin returns UNAUTHENTICATED and recommendations stay unscored.',
-        );
+      core.startGroup('🧮 Enabling recommendation scoring');
+      const version = await getFinfocusVersion();
+      if (version === '0.0.0') {
+        core.info('Could not read the finfocus version; choosing the scoring plugin as for v0.4.');
       }
-      const jevRequested = config.installPlugins.some((plugin) => plugin.split('@')[0] === 'jev');
-      if (!jevRequested) {
-        core.warning(
-          'enable-jev-scoring needs the jev plugin. Add jev to install-plugins if it is not already installed.',
-        );
+      const resolved = resolveScoringPlugin(config.installPlugins, version);
+      const plugin = await configManager.writeScoringConfig(config, resolved);
+      if (plugin) {
+        const warnings = scoringWarnings({
+          plugin,
+          requested: resolved,
+          version,
+          installPlugins: config.installPlugins,
+          env: process.env,
+        });
+        for (const warning of warnings) {
+          core.warning(warning);
+        }
       }
       core.endGroup();
     }

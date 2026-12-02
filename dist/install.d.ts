@@ -9,6 +9,11 @@ export declare function getFinfocusVersion(): Promise<string>;
  * Requires finfocus v0.2.5 or higher.
  */
 export declare function supportsExitCodes(version: string): boolean;
+/**
+ * Compare two semantic versions.
+ * @returns -1 if a < b, 0 if a == b, 1 if a > b
+ */
+export declare function compareVersions(a: string, b: string): number;
 export declare class Installer implements IInstaller {
     install(version: string, config?: ActionConfiguration): Promise<string>;
     private verifyInstallation;

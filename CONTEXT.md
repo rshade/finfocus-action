@@ -55,7 +55,7 @@ hide rows from the comment.
 - **Install & Cache**: Downloads the finfocus binary from GitHub releases and
   caches it with `@actions/tool-cache`; installs registry or
   `github.com/owner/repo` plugins through `finfocus plugin install`
-- **Configure**: Merges `cost.budgets.global` and Jev `scoring` keys into
+- **Configure**: Merges `cost.budgets.global` and `scoring` keys into
   finfocus `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`,
   else `~/.finfocus`), preserving every other key, including
   `installed_plugins`
@@ -88,7 +88,8 @@ hide rows from the comment.
 - **Cloud Pricing**: finfocus plugins (aws-public, azure-public, etc.)
 - **Billing Data**: Cloud provider APIs (via finfocus plugin credentials)
 - **Carbon Intensity**: Sustainability metrics from finfocus resource analysis
-- **Recommendation Scores**: The Jev scoring plugin, when enabled
+- **Recommendation Scores**: The scoring plugin (`scorer` on finfocus v0.5+,
+  `jev` on v0.4), when enabled
 
 **Outputs**:
 
@@ -106,7 +107,7 @@ hide rows from the comment.
 GitHub Workflow (YAML)
   └─> finfocus-action (this project)
        ├─ Inputs: plan.json path, state paths, thresholds, features
-       └─ Environment: GITHUB_TOKEN, plugin credentials, TYPESAFE_API_KEY (Jev)
+       └─ Environment: GITHUB_TOKEN, plugin credentials, SCORER_API_KEY
 ```
 
 ### Outbound Interfaces
@@ -249,7 +250,7 @@ durable systems:
 | finfocus-action | finfocus CLI | Key Compatibility Notes |
 | --- | --- | --- |
 | v1.x | v0.1.3+ | Sustainability metrics, recommendations, actual costs |
-| v2.x | v0.4.0+ (contract-tested on v0.4.0, v0.4.3, v0.5.1) | estimate, cluster, Jev, dismissals, Terraform state, state-only overview, `config.hujson` budgets |
+| v2.x | v0.4.0+ (contract-tested on v0.4.0, v0.4.3, v0.5.1) | estimate, cluster, scoring, dismissals, Terraform state, state-only overview, `config.hujson` budgets |
 
 Exit-code budget checks need finfocus v0.2.5+; older versions fall back to
 JSON parsing. finfocus v0.4.0 removed `budget status`, so budget health and

@@ -46,22 +46,29 @@ check_prereqs() {
   done
 }
 
-# Run dist/index.js with the release named by FINFOCUS_BIN.
-run_action() {
+# Version of the release named by FINFOCUS_BIN, as <major>.<minor>.<patch>.
+release_version() {
+  "$BIN" --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1
+}
+
+# Run dist/index.js with the release named by FINFOCUS_BIN in its own HOME
+# under $1. Extra NAME=value arguments override the default inputs.
+invoke_action() {
   local tmp="$1"
+  shift
   local version node_bin
   if [ ! -f "$ROOT/dist/index.js" ]; then
     fail "action: dist/index.js is missing. Commit the ncc build."
-    return
+    return 1
   fi
   if ! node_bin=$(command -v node); then
     fail "action: node is required to run dist/index.js"
-    return
+    return 1
   fi
-  version=$("$BIN" --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1)
+  version=$(release_version)
   if [ -z "$version" ]; then
     fail "action: could not parse a version from $BIN --version"
-    return
+    return 1
   fi
 
   local home="$tmp/action-home"
@@ -74,10 +81,10 @@ run_action() {
 
   # Do not set FINFOCUS_HOME. finfocus v0.4.0 plugin install writes plugins
   # under $HOME/.finfocus and ignores FINFOCUS_HOME, so a separate home would
-  # price the plan at $0.
+  # price the plan at $0. Scoring keys are unset so no run calls a backend.
   if ! (
     cd "$ROOT" || exit 1
-    env -u PULUMI_HOME -u FINFOCUS_HOME \
+    env -u PULUMI_HOME -u FINFOCUS_HOME -u SCORER_API_KEY -u TYPESAFE_API_KEY \
       HOME="$home" \
       RUNNER_TOOL_CACHE="$tool_cache" \
       RUNNER_TEMP="$runner_temp" \
@@ -99,11 +106,17 @@ run_action() {
       INPUT_GENERATE_ARTIFACT="true" \
       INPUT_ARTIFACT_NAME="cost-report" \
       INPUT_OUTPUT_FORMAT="ndjson" \
+      "$@" \
       "$node_bin" "$ROOT/dist/index.js"
   ); then
     fail "action: dist/index.js failed for finfocus $version"
-    return
+    return 1
   fi
+}
+
+run_action() {
+  local tmp="$1"
+  invoke_action "$tmp" || return
 
   local cost currency carbon
   cost=$(output_value "$tmp/github-output" total-monthly-cost)
@@ -151,6 +164,31 @@ run_action() {
     fail "action: src still invokes finfocus budget status"
   else
     pass "action: src does not call finfocus budget status"
+  fi
+}
+
+# Scoring with no key: the plugin starts and every call is unauthenticated,
+# which is enough to show scoring.plugin names an installed plugin. scorer is
+# the plugin from finfocus v0.5.0; v0.4.x only has jev.
+run_scoring_action() {
+  local tmp="$1/scoring"
+  local version plugin
+  version=$(release_version)
+  plugin=scorer
+  if [ "$(printf '%s\n' "$version" 0.5.0 | sort -V | head -n1)" != 0.5.0 ]; then
+    plugin=jev
+  fi
+  mkdir -p "$tmp"
+  invoke_action "$tmp" \
+    INPUT_INSTALL_PLUGINS="aws-public,$plugin" \
+    INPUT_ENABLE_JEV_SCORING="true" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+
+  if grep -q "Scoring ($plugin)" "$tmp/comment.md" \
+    && ! grep -q 'not found' "$tmp/comment.md"; then
+    pass "action: scoring.plugin $plugin resolves on finfocus $version"
+  else
+    fail "action: comment lacks 'Scoring ($plugin)' or says not found: $(grep -m1 'Scoring' "$tmp/comment.md")"
   fi
 }
 
@@ -525,15 +563,16 @@ EOF
     fail "cost projected --help lists --state-only; the action must not pass it there"
   fi
 
-  # 13. kubernetes and jev are registry names the action accepts.
+  # 13. kubernetes and a scoring plugin are registry names the action accepts:
+  # scorer from finfocus v0.5.0, jev before that.
   run_cmd "$tmp/plugins.json" "$tmp/err" "$BIN" plugin list --available --output json
   if [ "$EXIT" -eq 0 ] && jq -e '
       (map(.name) | index("kubernetes")) != null
-      and (map(.name) | index("jev")) != null
+      and ((map(.name) | index("scorer")) != null or (map(.name) | index("jev")) != null)
     ' "$tmp/plugins.json" >/dev/null; then
-    pass "plugin registry: kubernetes and jev are listed"
+    pass "plugin registry: kubernetes and a scoring plugin are listed"
   else
-    fail "plugin list --available missing kubernetes or jev (exit=$EXIT)"
+    fail "plugin list --available missing kubernetes, or both scorer and jev (exit=$EXIT)"
   fi
 
   # 14. break check: an unknown flag must fail. A finfocus release that starts
@@ -581,6 +620,9 @@ EOF
   # that release, installs aws-public, and writes the PR comment body to
   # FINFOCUS_COMMENT_PATH instead of calling GitHub.
   run_action "$tmp"
+
+  # 17. Scoring resolves the plugin the release ships (issue #149).
+  run_scoring_action "$tmp"
 
   echo
   if [ "$failures" -gt 0 ]; then

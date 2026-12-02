@@ -206,7 +206,7 @@ or `label:<key>`.
 comma-separated list of `key=value` pod selectors. The output `cluster-total-cost`
 is the monthly total.
 
-### Jev recommendation scoring (finfocus v0.4.0+)
+### Recommendation scoring (finfocus v0.4.0+)
 
 `enable-jev-scoring` merges this block into `config.hujson` and leaves
 `--no-scoring` off the recommendations command:
@@ -215,27 +215,48 @@ is the monthly total.
 {
   "scoring": {
     "enabled": true,
-    "plugin": "jev",
+    "plugin": "scorer",
     "identifier_mode": "pseudonymized"
   }
 }
 ```
 
-Install the `jev` plugin and pass `TYPESAFE_API_KEY` as an environment variable.
-The action does not put that key in an input or in the config file. Scores
-(risk, worth acting) show up on the recommendation table. They rank work for
-review. They do not dismiss a recommendation. An existing `scoring:` section in
-the config file is left as it is.
+On finfocus v0.5.0 and later the plugin is `scorer`. Install it and pass
+`SCORER_API_KEY` as an environment variable. The scorer also reads optional
+`SCORER_*` variables, such as `SCORER_BACKEND`; the `clef` backend needs
+`SCORER_CLEF_ACCOUNT_ID` as well. The action does not put any key in an input
+or in the config file, and it only checks that the variables are set.
 
 ```yaml
 - uses: rshade/finfocus-action@v2
   env:
-    TYPESAFE_API_KEY: ${{ secrets.TYPESAFE_API_KEY }}
+    SCORER_API_KEY: ${{ secrets.SCORER_API_KEY }}
   with:
     pulumi-plan-json: plan.json
-    install-plugins: aws-public,jev
+    install-plugins: aws-public,scorer
     enable-jev-scoring: true
 ```
+
+Scores (risk, worth acting) show up on the recommendation table. They rank
+work for review. They do not dismiss a recommendation. An existing `scoring`
+section in the config file is left as it is. When the CLI scores nothing, the
+action repeats its scoring warnings as workflow annotations.
+
+The plugin name comes from `install-plugins` first: `scorer` if it is listed,
+otherwise `jev` if that is listed. With neither, it is `scorer` on v0.5.0+
+and `jev` on v0.4.x.
+
+**finfocus v0.4.x** has no `scorer`. Use `install-plugins: aws-public,jev` with
+`TYPESAFE_API_KEY`.
+
+**Moving from jev on v0.5+.** finfocus v0.5.0 renamed `jev` to `scorer`, and the
+`jev` registry entry has been deprecated since v0.5.1. To move:
+
+1. Replace `jev` with `scorer` in `install-plugins`.
+2. Rename the `TYPESAFE_API_KEY` secret or variable to `SCORER_API_KEY`.
+3. If a cached finfocus home already has a `scoring` section with
+   `"plugin": "jev"`, change it to `"scorer"` or delete it. The action leaves
+   an existing section alone.
 
 ### Dismissals and snoozes (finfocus v0.4.0+)
 
@@ -280,8 +301,8 @@ also the comment total. Recommendations are skipped in that case because
 ### Plugin names
 
 `install-plugins` is checked against `finfocus plugin list --available` after
-the CLI is installed. `kubernetes` and `jev` are registry names as of finfocus
-v0.4.0. A plugin that is not in the registry must be a `github.com/owner/repo`
+the CLI is installed. `kubernetes` is a registry name as of finfocus v0.4.0,
+and `scorer` as of v0.5.0. A plugin that is not in the registry must be a `github.com/owner/repo`
 specifier (optional `@version`).
 
 ### Plugin decline reasons (finfocus v0.4.0+)
