@@ -241,6 +241,7 @@ mode.
 - uses: rshade/finfocus-action@v3
   with:
     push-costs: true
+    install-plugins: aws-public
     pulumi-stack: prod
     pulumi-project-dir: infra
   env:
@@ -248,6 +249,10 @@ mode.
 ```
 
 - `push-dry-run: true` reports the tags and annotation without writing them.
+- finfocus prices the stack with the plugins in `install-plugins`. With no
+  pricing plugin it prices nothing, still exits 0, and removes the earlier
+  `finfocus:projected` and `finfocus:mtd` tags; the action warns when no
+  resource was priced.
 - `pulumi-project-dir` is the directory with `Pulumi.yaml`; finfocus runs
   there. Without `pulumi-stack`, finfocus asks the `pulumi` CLI for the
   selected stack, so the CLI must be on `PATH` (`pulumi/actions` installs

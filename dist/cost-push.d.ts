@@ -17,6 +17,11 @@ export declare function costPushArgs(config: PushConfig): string[];
 export declare function parseCostPushResult(stdout: string): CostPushResult | undefined;
 export declare function costPushLines(result: CostPushResult): string[];
 /**
+ * finfocus v0.5.12 exits 0 when it priced nothing, as on a runner with no
+ * pricing plugin, and removes the earlier projected and month-to-date tags.
+ */
+export declare function costPushCoverageWarning(result: CostPushResult): string | undefined;
+/**
  * Runs `finfocus cost push` in the Pulumi project directory. finfocus v0.5.12
  * finds the project in its working directory and ignores `--project-dir`, so
  * the directory is the process working directory. The result is set as the

@@ -102,10 +102,26 @@ export function costPushLines(result: CostPushResult): string[] {
       `month-to-date ${coverage(result.actualCoverage)}`,
     ...result.outcomes.map((outcome) => {
       const detail = outcome.value ?? (outcome.sizeBytes ? `${outcome.sizeBytes} bytes` : '');
-      const reason = outcome.reason ? ` (${outcome.reason})` : '';
-      return `  ${outcome.target} ${outcome.status} ${detail}${reason}`.trimEnd();
+      const reason = outcome.reason ? `(${outcome.reason})` : '';
+      return `  ${[outcome.target, outcome.status, detail, reason].filter(Boolean).join(' ')}`;
     }),
   ];
+}
+
+/**
+ * finfocus v0.5.12 exits 0 when it priced nothing, as on a runner with no
+ * pricing plugin, and removes the earlier projected and month-to-date tags.
+ */
+export function costPushCoverageWarning(result: CostPushResult): string | undefined {
+  const { priced, unpriced } = result.projectedCoverage;
+  if (priced > 0 || unpriced === 0) {
+    return undefined;
+  }
+  return (
+    `finfocus cost push priced none of the ${unpriced} resources in ${result.stack}, so ` +
+    'finfocus:projected and finfocus:mtd hold no total. Check that install-plugins installs ' +
+    'a pricing plugin for this stack, such as aws-public.'
+  );
 }
 
 function failureMessage(
@@ -150,6 +166,10 @@ export async function runCostPush(config: PushConfig): Promise<CostPushResult> {
   if (result) {
     core.setOutput('cost-push-result', JSON.stringify(result));
     costPushLines(result).forEach((line) => core.info(line));
+    const coverageWarning = costPushCoverageWarning(result);
+    if (coverageWarning) {
+      core.warning(coverageWarning);
+    }
   }
   if (exitCode !== 0) {
     throw new Error(failureMessage(result, exitCode, stderr));

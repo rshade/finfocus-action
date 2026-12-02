@@ -3,6 +3,7 @@ import * as exec from '@actions/exec';
 import * as fs from 'fs';
 import {
   costPushArgs,
+  costPushCoverageWarning,
   costPushLines,
   parseCostPushResult,
   runCostPush,
@@ -124,6 +125,7 @@ describe('parseCostPushResult', () => {
     ['empty output', ''],
     ['text output', 'Stack: acme/demo/dev'],
     ['an error envelope', '{"error_code":"validation_error","message":"x"}'],
+    ['a result without outcomes', '{"stack":"acme/demo/dev"}'],
   ])('returns undefined for %s', (_name, stdout) => {
     expect(parseCostPushResult(stdout)).toBeUndefined();
   });
@@ -141,10 +143,56 @@ describe('costPushLines', () => {
     ]);
   });
 
+  it('shows the reason for an outcome without a value', () => {
+    const removal = {
+      target: 'finfocus:mtd',
+      kind: 'tag',
+      status: 'skipped',
+      reason: 'dry-run: earlier tag would be removed if present (total unavailable)',
+    };
+    expect(costPushLines({ ...dryRun, outcomes: [removal] })[2]).toBe(
+      '  finfocus:mtd skipped (dry-run: earlier tag would be removed if present (total unavailable))',
+    );
+  });
+
   it('shows the reason for a failed write', () => {
     expect(costPushLines(partialFailure)[3]).toBe(
       '  finfocus:mtd failed 0.29 USD as of 2026-12-02 (HTTP 403: stack write permission required)',
     );
+  });
+});
+
+// finfocus v0.5.12 with no pricing plugin installed: nothing priced, exit 0,
+// and the earlier projected and month-to-date tags are removed.
+const nothingPriced: CostPushResult = {
+  ...dryRun,
+  dryRun: false,
+  projectedCoverage: { priced: 0, unpriced: 7 },
+  actualCoverage: { priced: 0, unpriced: 7 },
+  tags: { 'finfocus:unpriced': '7' },
+  outcomes: [
+    { target: 'finfocus:projected', kind: 'tag', status: 'removed' },
+    { target: 'finfocus:mtd', kind: 'tag', status: 'removed' },
+    { target: 'finfocus:unpriced', kind: 'tag', status: 'written', value: '7' },
+    { target: 'finfocus-cost', kind: 'annotation', status: 'written', sizeBytes: 512 },
+  ],
+};
+
+describe('costPushCoverageWarning', () => {
+  it('warns when finfocus priced none of the resources', () => {
+    expect(costPushCoverageWarning(nothingPriced)).toBe(
+      'finfocus cost push priced none of the 7 resources in acme/demo/dev, so finfocus:projected ' +
+        'and finfocus:mtd hold no total. Check that install-plugins installs a pricing plugin ' +
+        'for this stack, such as aws-public.',
+    );
+  });
+
+  it.each([
+    ['a priced stack', dryRun],
+    ['a partly priced stack', { ...dryRun, projectedCoverage: { priced: 5, unpriced: 2 } }],
+    ['an empty stack', { ...dryRun, projectedCoverage: { priced: 0, unpriced: 0 }, outcomes: [] }],
+  ])('stays quiet for %s', (_name, result) => {
+    expect(costPushCoverageWarning(result)).toBeUndefined();
   });
 });
 
@@ -210,6 +258,14 @@ describe('runCostPush', () => {
       'finfocus configuration error (exit 2): cost push requires a Pulumi Cloud login',
     );
     expect(core.setOutput).not.toHaveBeenCalled();
+  });
+
+  it('warns when nothing was priced', async () => {
+    execResult(0, JSON.stringify(nothingPriced));
+
+    await runCostPush({ pushCosts: true });
+
+    expect(core.warning).toHaveBeenCalledWith(costPushCoverageWarning(nothingPriced));
   });
 
   it('fails when finfocus exits 0 without a JSON result', async () => {
