@@ -18,6 +18,12 @@ export declare function usesDisplayControls(config?: ActionConfiguration): boole
 export declare function providerOf(resourceType: string): string;
 export declare function serviceOf(resourceType: string): string;
 export declare function resourceName(resourceId: string): string;
+/**
+ * For a Terraform plan input, finfocus reports each resource's plan operation
+ * itself, so the comment's change column comes from that field instead of a
+ * Pulumi plan. `same` is not a change, so show-only-changes hides it.
+ */
+export declare function annotateReportFromOperations(report: FinfocusReport): FinfocusReport;
 export declare function annotateReportFromPlan(report: FinfocusReport, planPath: string | undefined, needed: boolean): FinfocusReport;
 export declare function selectResources(resources: FinfocusResource[], config: ActionConfiguration): DisplaySelection;
 export declare function formatDisplaySections(report: FinfocusReport, config: ActionConfiguration, currency: string): {

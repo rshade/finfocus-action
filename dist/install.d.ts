@@ -20,6 +20,8 @@ export declare function supportsExitCodes(version: string): boolean;
  * must not contain the entry for them. Accepts an optional leading "v".
  */
 export declare function supportsLanguageHost(version: string): boolean;
+export declare function supportsTerraformPlan(version: string): boolean;
+export declare function terraformPlanVersionError(version: string): string;
 /**
  * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
  * leading "v") is `min` or later. A version that does not parse is never at

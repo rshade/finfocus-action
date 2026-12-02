@@ -290,6 +290,69 @@ run_budget_breach_action() {
   fi
 }
 
+# Terraform plan input (issue #150). From v0.5.4 the action prices a committed
+# `terraform show -json` plan, and the budget gate breaches on it with
+# --terraform-plan. Earlier releases must fail with the version-gate message.
+run_terraform_plan_action() {
+  local tmp="$1/terraform-plan"
+  local fixture="$ROOT/__tests__/fixtures/finfocus-v0.5.11/terraform-plan.json"
+  local version
+  version=$(release_version)
+  mkdir -p "$tmp"
+
+  if [ "$(printf '%s\n' "$version" 0.5.4 | sort -V | head -n1)" != 0.5.4 ]; then
+    ACTION_EXPECT_FAIL=1 invoke_action "$tmp" \
+      INPUT_TERRAFORM_PLAN_JSON="$fixture" \
+      INPUT_GENERATE_ARTIFACT="false" || return
+    if grep -q "terraform-plan-json needs finfocus v0.5.4 or later (installed v$version)" \
+      "$tmp/action.log"; then
+      pass "terraform-plan action: finfocus $version fails with the version-gate message"
+    else
+      fail "terraform-plan action: no version-gate message on finfocus $version"
+    fi
+    return
+  fi
+
+  invoke_action "$tmp" \
+    INPUT_TERRAFORM_PLAN_JSON="$fixture" \
+    INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
+    INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+
+  local cost
+  cost=$(output_value "$tmp/github-output" total-monthly-cost)
+  if awk -v c="$cost" 'BEGIN { exit !(c+0 > 0) }' \
+    && grep -q 'finfocus-action-comment' "$tmp/comment.md" \
+    && grep -q 'aws_instance.web' "$tmp/comment.md"; then
+    pass "terraform-plan action: total-monthly-cost=$cost and a comment with the plan's resource"
+  else
+    fail "terraform-plan action: cost='$cost' or the comment lacks aws_instance.web"
+  fi
+  if grep -q 'Budget within the configured amount' "$tmp/action.log"; then
+    pass "terraform-plan action: budget gate priced the plan under the 100 USD budget"
+  else
+    fail "terraform-plan action: budget gate did not report a pass"
+  fi
+
+  local home="$tmp/action-home"
+  if (
+    cd "$ROOT" || exit 1
+    env -u PULUMI_HOME FINFOCUS_HOME="$home/.finfocus" BUDGET_AMOUNT=5 \
+      "$ROOT/node_modules/.bin/tsx" "$ROOT/scripts/write-budget-config.ts"
+  ); then
+    run_cmd "$tmp/breach.txt" "$tmp/err" \
+      env -u FINFOCUS_HOME HOME="$home" "$BIN" cost projected --terraform-plan "$fixture" \
+      --exit-on-threshold --exit-code 10
+    if [ "$EXIT" -eq 10 ] && grep -q 'BUDGET STATUS' "$tmp/breach.txt"; then
+      pass "terraform-plan budget breach: exit 10 with --terraform-plan and a 5 USD budget"
+    else
+      fail "terraform-plan budget breach: exit=$EXIT (want 10) err=$(tail -n1 "$tmp/err")"
+    fi
+  else
+    fail "terraform-plan budget breach: could not write the budget with ConfigManager"
+  fi
+}
+
 # Read one GITHUB_OUTPUT value. @actions/core writes name=value, or
 # name<<DELIM / value / DELIM when the toolkit uses a delimiter.
 output_value() {
@@ -750,6 +813,9 @@ EOF
 
   # 20. Over-budget gate logs why it failed (issue #155).
   run_budget_breach_action "$tmp"
+
+  # 21. Terraform plan input, or its version gate (issue #150).
+  run_terraform_plan_action "$tmp"
 
   echo
   if [ "$failures" -gt 0 ]; then

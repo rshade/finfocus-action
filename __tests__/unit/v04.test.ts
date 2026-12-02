@@ -64,8 +64,19 @@ describe('finfocus v0.4 command shapes', () => {
     expect(() => clusterArgs({ clusterGroupBy: 'service' })).toThrow('Invalid cluster-group-by');
   });
 
+  const pulumiPlan = { kind: 'pulumi-plan', flag: '--pulumi-json', path: 'plan.json' } as const;
+
+  it('passes the Terraform plan to cost recommendations', () => {
+    expect(
+      recommendationArgs(
+        { kind: 'terraform-plan', flag: '--terraform-plan', path: 'tfplan.json' },
+        {},
+      ).slice(0, 4),
+    ).toEqual(['cost', 'recommendations', '--terraform-plan', 'tfplan.json']);
+  });
+
   it('passes --no-scoring unless Jev scoring is enabled, and hides dismissals by default', () => {
-    expect(recommendationArgs('plan.json', {})).toEqual([
+    expect(recommendationArgs(pulumiPlan, {})).toEqual([
       'cost',
       'recommendations',
       '--pulumi-json',
@@ -74,10 +85,10 @@ describe('finfocus v0.4 command shapes', () => {
       'json',
       '--no-scoring',
     ]);
-    expect(recommendationArgs('plan.json', { enableJevScoring: true })).not.toContain(
+    expect(recommendationArgs(pulumiPlan, { enableJevScoring: true })).not.toContain(
       '--no-scoring',
     );
-    expect(recommendationArgs('plan.json', { includeDismissedRecommendations: true })).toContain(
+    expect(recommendationArgs(pulumiPlan, { includeDismissedRecommendations: true })).toContain(
       '--include-dismissed',
     );
   });
@@ -271,6 +282,28 @@ describe('Analyzer v0.4 calls', () => {
     expect(args).toContain('--no-scoring');
     expect(args).not.toContain('--include-dismissed');
     expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('runs recommendations on a Terraform plan with --terraform-plan', async () => {
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    (fs.statSync as jest.Mock).mockReturnValue({ size: 10 });
+    (fs.readFileSync as jest.Mock).mockReturnValue('{}');
+    (exec.getExecOutput as jest.Mock).mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({ finfocus: { summary: baseSummary, recommendations: [] } }),
+      stderr: '',
+    });
+
+    await analyzer.runRecommendations('plan.json', { terraformPlanJsonPath: 'tfplan.json' });
+
+    const args = (exec.getExecOutput as jest.Mock).mock.calls[0][1] as string[];
+    expect(args.slice(0, 4)).toEqual([
+      'cost',
+      'recommendations',
+      '--terraform-plan',
+      'tfplan.json',
+    ]);
+    expect(args).not.toContain('--pulumi-json');
   });
 
   it('raises the CLI scoring warnings when nothing was scored', async () => {

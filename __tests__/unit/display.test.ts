@@ -1,4 +1,5 @@
 import {
+  annotateReportFromOperations,
   annotateReportFromPlan,
   filterArgs,
   formatDisplaySections,
@@ -289,6 +290,28 @@ describe('plan annotations', () => {
     expect(warnings).toContainEqual(expect.stringContaining('Could not read Pulumi plan'));
     expect(warnings.some((line) => line.includes('hunter'))).toBe(false);
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+});
+
+describe('operation annotations for a Terraform plan', () => {
+  it('uses the finfocus operation as the change, so show-only-changes hides same rows', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 80, totalHourly: 0.1, currency: 'USD' },
+      resources: [
+        resource({ resourceId: 'aws_instance.web', monthly: 70, operation: 'create' }),
+        resource({ resourceId: 'aws_instance.old', monthly: 10, operation: 'same' }),
+        resource({ resourceId: 'aws_instance.db', monthly: 0, operation: 'replace' }),
+      ],
+    };
+
+    const annotated = annotateReportFromOperations(report);
+    const selected = selectResources(annotated.resources ?? [], config({ showOnlyChanges: true }));
+
+    expect(selected.shown.map((row) => row.resourceId)).toEqual([
+      'aws_instance.web',
+      'aws_instance.db',
+    ]);
+    expect(annotated.summary.totalMonthly).toBe(80);
   });
 });
 

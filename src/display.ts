@@ -147,6 +147,18 @@ export function resourceName(resourceId: string): string {
   return resourceId.split('::').pop() || resourceId;
 }
 
+/**
+ * For a Terraform plan input, finfocus reports each resource's plan operation
+ * itself, so the comment's change column comes from that field instead of a
+ * Pulumi plan. `same` is not a change, so show-only-changes hides it.
+ */
+export function annotateReportFromOperations(report: FinfocusReport): FinfocusReport {
+  const resources = (report.resources ?? report.summary?.resources ?? []).map((resource) =>
+    resource.operation ? { ...resource, change: resource.operation } : resource,
+  );
+  return { ...report, resources };
+}
+
 export function annotateReportFromPlan(
   report: FinfocusReport,
   planPath: string | undefined,

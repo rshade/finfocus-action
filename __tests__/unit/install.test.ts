@@ -9,6 +9,8 @@ import {
   supportsExitCodes,
   supportsLanguageHost,
   isAtLeastVersion,
+  supportsTerraformPlan,
+  terraformPlanVersionError,
 } from '../../src/install.js';
 
 jest.mock('os');
@@ -284,6 +286,27 @@ describe('supportsExitCodes', () => {
 
   it('should return false for version 0.0.0 (fallback version)', () => {
     expect(supportsExitCodes('0.0.0')).toBe(false);
+  });
+});
+
+describe('supportsTerraformPlan', () => {
+  it.each([
+    ['0.5.0', false],
+    ['0.5.1', false],
+    ['0.5.2', false],
+    ['0.5.3', false],
+    ['0.5.4', true],
+    ['v0.5.11', true],
+    ['0.0.0', false],
+  ])('%s -> %s', (version, expected) => {
+    expect(supportsTerraformPlan(version)).toBe(expected);
+  });
+
+  it('names the input, the installed version and the minimum when the CLI is too old', () => {
+    expect(terraformPlanVersionError('0.5.3')).toBe(
+      'terraform-plan-json needs finfocus v0.5.4 or later (installed v0.5.3). ' +
+        'Set finfocus-version to latest or v0.5.4+.',
+    );
   });
 });
 

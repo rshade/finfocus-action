@@ -1,0 +1,248 @@
+{
+  "finfocus": {
+    "summary": {
+      "totalMonthly": 70.08,
+      "totalHourly": 0.096,
+      "currency": "USD",
+      "byProvider": {
+        "aws": 70.08
+      },
+      "byService": {
+        "ec2": 70.08
+      },
+      "byAdapter": {
+        "aws-public": 70.08
+      },
+      "resources": [
+        {
+          "resourceType": "aws:ec2/instance:Instance",
+          "resourceId": "aws_instance.web",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 70.08,
+          "hourly": 0.096,
+          "notes": "On-demand Linux, Shared tenancy, 730 hrs/month",
+          "breakdown": {
+            "unit_price": 0.096
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 2980.078927,
+              "unit": "gCO2e"
+            }
+          },
+          "recommendations": [
+            {
+              "resourceId": "aws_instance.web",
+              "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+              "description": "Upgrade from m5.large to m6i.large for better performance at same or lower cost",
+              "currency": "USD",
+              "reasoning": [
+                "Newer m6i instances offer better performance",
+                "Drop-in replacement with no architecture changes required",
+                "Alternative: consider m6g.large for ARM compatibility (~20% additional savings)"
+              ],
+              "id": "2626ede8-71b4-5c74-8ce8-0a6d60adc995",
+              "category": "RECOMMENDATION_CATEGORY_COST",
+              "priority": "RECOMMENDATION_PRIORITY_MEDIUM",
+              "confidenceScore": 0.9,
+              "source": "aws-public",
+              "impact": {
+                "projectionPeriod": "monthly",
+                "currentCost": 70.08,
+                "projectedCost": 70.08
+              },
+              "resource": {
+                "provider": "aws",
+                "resourceType": "ec2",
+                "region": "us-west-2",
+                "sku": "m5.large"
+              },
+              "actionDetail": {
+                "modify": {
+                  "modificationType": "generation_upgrade",
+                  "currentConfig": {
+                    "instance_type": "m5.large"
+                  },
+                  "recommendedConfig": {
+                    "instance_type": "m6i.large"
+                  }
+                }
+              }
+            },
+            {
+              "resourceId": "aws_instance.web",
+              "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+              "description": "Migrate from m5.large to m6g.large (Graviton) for ~20% cost savings",
+              "estimatedSavings": 13.869999999999997,
+              "currency": "USD",
+              "reasoning": [
+                "Graviton instances are typically ~20% cheaper with comparable performance",
+                "Requires validation that application supports ARM architecture"
+              ],
+              "id": "99efce2f-bd81-5cb6-bf42-59e29bcd4f95",
+              "category": "RECOMMENDATION_CATEGORY_COST",
+              "priority": "RECOMMENDATION_PRIORITY_LOW",
+              "confidenceScore": 0.7,
+              "source": "aws-public",
+              "metadata": {
+                "architecture_change": "x86_64 -> arm64",
+                "requires_validation": "Application must support ARM architecture"
+              },
+              "impact": {
+                "projectionPeriod": "monthly",
+                "currentCost": 70.08,
+                "projectedCost": 56.21,
+                "savingsPercentage": 19.791666666666664
+              },
+              "resource": {
+                "provider": "aws",
+                "resourceType": "ec2",
+                "region": "us-west-2",
+                "sku": "m5.large"
+              },
+              "actionDetail": {
+                "modify": {
+                  "modificationType": "graviton_migration",
+                  "currentConfig": {
+                    "architecture": "x86_64",
+                    "instance_type": "m5.large"
+                  },
+                  "recommendedConfig": {
+                    "architecture": "arm64",
+                    "instance_type": "m6g.large"
+                  }
+                }
+              }
+            }
+          ],
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        }
+      ]
+    },
+    "resources": [
+      {
+        "resourceType": "aws:ec2/instance:Instance",
+        "resourceId": "aws_instance.web",
+        "adapter": "aws-public",
+        "currency": "USD",
+        "monthly": 70.08,
+        "hourly": 0.096,
+        "notes": "On-demand Linux, Shared tenancy, 730 hrs/month",
+        "breakdown": {
+          "unit_price": 0.096
+        },
+        "sustainability": {
+          "carbon_footprint": {
+            "value": 2980.078927,
+            "unit": "gCO2e"
+          }
+        },
+        "recommendations": [
+          {
+            "resourceId": "aws_instance.web",
+            "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+            "description": "Upgrade from m5.large to m6i.large for better performance at same or lower cost",
+            "currency": "USD",
+            "reasoning": [
+              "Newer m6i instances offer better performance",
+              "Drop-in replacement with no architecture changes required",
+              "Alternative: consider m6g.large for ARM compatibility (~20% additional savings)"
+            ],
+            "id": "2626ede8-71b4-5c74-8ce8-0a6d60adc995",
+            "category": "RECOMMENDATION_CATEGORY_COST",
+            "priority": "RECOMMENDATION_PRIORITY_MEDIUM",
+            "confidenceScore": 0.9,
+            "source": "aws-public",
+            "impact": {
+              "projectionPeriod": "monthly",
+              "currentCost": 70.08,
+              "projectedCost": 70.08
+            },
+            "resource": {
+              "provider": "aws",
+              "resourceType": "ec2",
+              "region": "us-west-2",
+              "sku": "m5.large"
+            },
+            "actionDetail": {
+              "modify": {
+                "modificationType": "generation_upgrade",
+                "currentConfig": {
+                  "instance_type": "m5.large"
+                },
+                "recommendedConfig": {
+                  "instance_type": "m6i.large"
+                }
+              }
+            }
+          },
+          {
+            "resourceId": "aws_instance.web",
+            "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+            "description": "Migrate from m5.large to m6g.large (Graviton) for ~20% cost savings",
+            "estimatedSavings": 13.869999999999997,
+            "currency": "USD",
+            "reasoning": [
+              "Graviton instances are typically ~20% cheaper with comparable performance",
+              "Requires validation that application supports ARM architecture"
+            ],
+            "id": "99efce2f-bd81-5cb6-bf42-59e29bcd4f95",
+            "category": "RECOMMENDATION_CATEGORY_COST",
+            "priority": "RECOMMENDATION_PRIORITY_LOW",
+            "confidenceScore": 0.7,
+            "source": "aws-public",
+            "metadata": {
+              "architecture_change": "x86_64 -> arm64",
+              "requires_validation": "Application must support ARM architecture"
+            },
+            "impact": {
+              "projectionPeriod": "monthly",
+              "currentCost": 70.08,
+              "projectedCost": 56.21,
+              "savingsPercentage": 19.791666666666664
+            },
+            "resource": {
+              "provider": "aws",
+              "resourceType": "ec2",
+              "region": "us-west-2",
+              "sku": "m5.large"
+            },
+            "actionDetail": {
+              "modify": {
+                "modificationType": "graviton_migration",
+                "currentConfig": {
+                  "architecture": "x86_64",
+                  "instance_type": "m5.large"
+                },
+                "recommendedConfig": {
+                  "architecture": "arm64",
+                  "instance_type": "m6g.large"
+                }
+              }
+            }
+          }
+        ],
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z",
+        "growthType": "none",
+        "operation": "create",
+        "beforeMonthly": 0,
+        "deltaMonthly": 70.08
+      }
+    ],
+    "diff": {
+      "totalBefore": 0,
+      "totalAfter": 70.08,
+      "totalDelta": 70.08,
+      "currency": "USD",
+      "creates": 1,
+      "updates": 0,
+      "deletes": 0,
+      "unchanged": 0
+    },
+    "profile": "default"
+  }
+}
