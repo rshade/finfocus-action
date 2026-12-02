@@ -12,7 +12,9 @@ export declare function parseErrorEnvelope(stderr: string): FinfocusErrorEnvelop
  */
 export declare function formatEnvelopeError(envelope: FinfocusErrorEnvelope, exitCode: number): string;
 /**
- * Returns a JSON.parse error message without the input excerpt V8 quotes in
- * it, so a malformed state or plan never reaches the job log.
+ * Returns a JSON.parse error message without the input V8 quotes in it (the
+ * unexpected character and the excerpt), so a malformed state or plan never
+ * reaches the job log. V8 quotes one UTF-16 code unit as the token, which the
+ * non-unicode `[\s\S]` matches even for half of a surrogate pair.
  */
 export declare function jsonErrorWithoutExcerpt(err: unknown): string;

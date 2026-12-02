@@ -88,6 +88,21 @@ describe('jsonErrorWithoutExcerpt', () => {
     expect(reason).toContain('input is not valid JSON');
   });
 
+  it.each([
+    ['a letter', 'hunter2 {}', 'h'],
+    ['a quote', "'secret'", "'"],
+    ['half of a surrogate pair', '\u{1F511}key', '\ud83d'],
+  ])('drops the unexpected token when it is %s', (_kind, input, token) => {
+    let error: unknown;
+    try {
+      JSON.parse(input);
+    } catch (err) {
+      error = err;
+    }
+    expect((error as Error).message).toContain(`Unexpected token '${token}'`);
+    expect(jsonErrorWithoutExcerpt(error)).toBe('Unexpected token (input is not valid JSON)');
+  });
+
   it('keeps a JSON error that quotes no input unchanged', () => {
     expect(jsonErrorWithoutExcerpt(new SyntaxError('Unexpected end of JSON input'))).toBe(
       'Unexpected end of JSON input',

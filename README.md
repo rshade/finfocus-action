@@ -160,9 +160,11 @@ same state file, not `pulumi-plan-json`. Cost recommendations are skipped for
 a Terraform state input, with an info line in the job log.
 
 Terraform state stores resource attributes, including `sensitive` ones, in
-plain text. The action never writes the content of a state file or a plan to
-the job log, even with `debug: true`; it logs only the path, size, and
-modification time.
+plain text. The action never prints a state file or a plan to the job log,
+even with `debug: true`: for the input file it logs only the path, size, and
+modification time, and JSON parse errors leave out the input. With `debug:
+true` it does log the output of finfocus commands, the cost report with
+resource names, types, and prices, as finfocus wrote it.
 
 ### What-If Cost Estimates
 
