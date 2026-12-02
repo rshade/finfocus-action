@@ -195,6 +195,9 @@ run_terraform_state_action() {
   local marker="CONTRACT-STATE-MARKER-7f3c"
   local state="$tmp/marker.tfstate"
   mkdir -p "$tmp"
+  # An explicit "actual" alert keeps the gate independent of the date: the old
+  # default "forecasted" alert extrapolates by the day of the month before
+  # finfocus v0.5.11 (issue #155).
   jq --arg m "$marker" '.resources[0].instances[0].attributes.user_data = $m' \
     "$1/min.tfstate" >"$state"
   invoke_action "$tmp" \
@@ -202,6 +205,7 @@ run_terraform_state_action() {
     INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
     INPUT_DEBUG="true" \
     INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_BUDGET_ALERTS='[{"threshold": 100, "type": "actual"}]' \
     INPUT_GENERATE_ARTIFACT="false" || return
 
   if grep -q 'Skipping cost recommendations' "$tmp/action.log"; then
