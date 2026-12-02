@@ -21,6 +21,14 @@ export interface ActionConfiguration {
   terraformStatePath?: string;
   /** Path to `terraform show -json` (or `tofu show -json`) output for a saved plan */
   terraformPlanJsonPath?: string;
+  /** Run `finfocus cost push` for the deployed Pulumi Cloud stack instead of analyzing a plan */
+  pushCosts?: boolean;
+  /** Pass `--dry-run` to `finfocus cost push`: report the tags without writing them */
+  pushDryRun?: boolean;
+  /** Stack for `finfocus cost push --stack`; empty uses the selected stack */
+  pulumiStack?: string;
+  /** Directory `finfocus cost push` runs in; it must hold the Pulumi project */
+  pulumiProjectDir?: string;
   includeSustainability: boolean;
   utilizationRate: string;
   sustainabilityEquivalents: boolean;
@@ -448,4 +456,29 @@ export interface BudgetThresholdResult {
   message: string;
   /** finfocus output that explains a breach (its BUDGET STATUS block) */
   details?: string;
+}
+
+/** One tag or annotation `finfocus cost push` wrote, removed, skipped, or failed to write. */
+export interface CostPushOutcome {
+  target: string;
+  kind: string;
+  /** written, removed, already_absent, skipped (dry run), or failed */
+  status: string;
+  value?: string;
+  sizeBytes?: number;
+  reason?: string;
+}
+
+/** The `finfocus cost push --output json` result (finfocus v0.5.12). */
+export interface CostPushResult {
+  stack: string;
+  stackUpdateVersion: number;
+  dryRun: boolean;
+  usageProfile?: string;
+  currency: string;
+  annotationBytes: number;
+  projectedCoverage: { priced: number; unpriced: number };
+  actualCoverage: { priced: number; unpriced: number };
+  tags?: Record<string, string>;
+  outcomes: CostPushOutcome[];
 }

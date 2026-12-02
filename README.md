@@ -223,6 +223,53 @@ plan. The action never runs Terraform or OpenTofu itself.
 - It needs finfocus v0.5.4 or later. With an older `finfocus-version` the
   action fails right after install and names the installed version.
 
+### Push Deployed Costs to Pulumi Cloud (finfocus v0.5.12)
+
+After `pulumi up`, or on a schedule, `push-costs: true` runs `finfocus cost
+push` instead of analyzing a plan. finfocus prices the deployed stack and
+writes its projected and month-to-date cost to Pulumi Cloud as stack tags
+(`finfocus:projected`, `finfocus:mtd`, `finfocus:unpriced`) and a
+`finfocus-cost` stack annotation. The action posts no PR comment in this
+mode.
+
+```yaml
+- uses: pulumi/actions@v7
+  with:
+    command: up
+    stack-name: prod
+    work-dir: infra
+- uses: rshade/finfocus-action@v3
+  with:
+    push-costs: true
+    install-plugins: aws-public
+    pulumi-stack: prod
+    pulumi-project-dir: infra
+  env:
+    PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+```
+
+- `push-dry-run: true` reports the tags and annotation without writing them.
+- finfocus prices the stack with the plugins in `install-plugins`. When it
+  prices none of the resources for `finfocus:projected` or for
+  `finfocus:mtd`, as with no pricing plugin, it leaves the stack without
+  that tag (removing an earlier one) and still exits 0. The action warns
+  and names each such tag.
+- `pulumi-project-dir` is the directory with `Pulumi.yaml`; finfocus runs
+  there. Without `pulumi-stack`, finfocus asks the `pulumi` CLI for the
+  selected stack, so the CLI must be on `PATH` (`pulumi/actions` installs
+  it).
+- The token needs write permission on the stack. finfocus reads the deployed
+  state from Pulumi Cloud, so a self-managed backend (`file://`, S3) fails
+  with a message naming the backend.
+- The job log lists each tag and the annotation as `written`, `skipped` (dry
+  run), or `failed` with the reason. A failed write fails the step after the
+  others are attempted, and the `cost-push-result` output still holds every
+  outcome.
+- `push-costs` cannot be combined with `analyzer-mode`, `state-only`,
+  `terraform-plan-json`, `terraform-state`, or `generate-artifact` (push
+  mode writes no report to upload). With an older `finfocus-version` the
+  action fails right after install and names the installed version.
+
 ### What-If Cost Estimates
 
 Estimate the cost of a single resource with specific properties — without changing any Pulumi
@@ -418,13 +465,14 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 `scripts/contract.sh` against the real released binaries.
 
 - `finfocus-version: latest` resolves to the newest stable CLI release matching
-  `v<major>.<minor>.<patch>` (e.g., `v0.5.11`), excluding plugin releases
+  `v<major>.<minor>.<patch>` (e.g., `v0.5.12`), excluding plugin releases
   (`kubernetes-*`, `scorer-*`), prerelease, and draft tags. This may include
-  breaking changes. Pin `finfocus-version` (e.g. `v0.5.11`) if you need a
+  breaking changes. Pin `finfocus-version` (e.g. `v0.5.12`) if you need a
   stable target.
 - `fail-on-budget-breach` requires finfocus `--exit-on-threshold` (verified on
-  v0.5.0 and v0.5.11). `fail-on-cost-increase` uses the cost diff already in
-  the report.
+  v0.5.0 and v0.5.12). `terraform-plan-json` needs v0.5.4 and `push-costs`
+  needs v0.5.12; both fail right after install on an older release.
+  `fail-on-cost-increase` uses the cost diff already in the report.
 
 ## Outputs
 
@@ -443,6 +491,7 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 | `budget-percent-used`     | Percentage of budget used.                                        |
 | `unpriced-resource-count` | Number of resources that could not be priced.                     |
 | `cluster-total-cost`      | Monthly cluster cost when `include-cluster-costs` is true.        |
+| `cost-push-result`        | `finfocus cost push` JSON result when `push-costs` is true.       |
 | `state-projected-monthly` | Projected monthly cost from `overview --state-only`.              |
 
 ### Unpriced Resources in PR Comments

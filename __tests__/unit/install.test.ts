@@ -9,8 +9,8 @@ import {
   supportsExitCodes,
   supportsLanguageHost,
   isAtLeastVersion,
-  supportsTerraformPlan,
-  terraformPlanVersionError,
+  inputVersionError,
+  versionedInputsInUse,
 } from '../../src/install.js';
 
 jest.mock('os');
@@ -289,31 +289,40 @@ describe('supportsExitCodes', () => {
   });
 });
 
-describe('supportsTerraformPlan', () => {
+describe('inputVersionError', () => {
   it.each([
-    ['0.5.0', false],
-    ['0.5.1', false],
-    ['0.5.2', false],
-    ['0.5.3', false],
-    ['0.5.4', true],
-    ['v0.5.11', true],
-    ['0.0.0', false],
-  ])('%s -> %s', (version, expected) => {
-    expect(supportsTerraformPlan(version)).toBe(expected);
+    ['terraform-plan-json', '0.5.3', false],
+    ['terraform-plan-json', '0.5.4', true],
+    ['terraform-plan-json', 'v0.5.11', true],
+    ['push-costs', '0.5.11', false],
+    ['push-costs', '0.5.12', true],
+    ['push-costs', 'v0.6.0', true],
+  ] as const)('%s on finfocus %s passes: %s', (input, version, passes) => {
+    expect(inputVersionError(input, version) === undefined).toBe(passes);
   });
 
   it('says the version is unknown when finfocus --version cannot be read', () => {
-    expect(terraformPlanVersionError('0.0.0')).toBe(
+    expect(inputVersionError('terraform-plan-json', '0.0.0')).toBe(
       'terraform-plan-json needs finfocus v0.5.4 or later, and the installed finfocus ' +
         'version could not be read. Set finfocus-version to latest or v0.5.4+.',
     );
   });
 
   it('names the input, the installed version and the minimum when the CLI is too old', () => {
-    expect(terraformPlanVersionError('0.5.3')).toBe(
-      'terraform-plan-json needs finfocus v0.5.4 or later (installed v0.5.3). ' +
-        'Set finfocus-version to latest or v0.5.4+.',
+    expect(inputVersionError('push-costs', '0.5.11')).toBe(
+      'push-costs needs finfocus v0.5.12 or later (installed v0.5.11). ' +
+        'Set finfocus-version to latest or v0.5.12+.',
     );
+  });
+});
+
+describe('versionedInputsInUse', () => {
+  it.each([
+    ['no newer input', {}, []],
+    ['a Terraform plan', { terraformPlanJsonPath: 'tf.json' }, ['terraform-plan-json']],
+    ['cost push', { pushCosts: true }, ['push-costs']],
+  ])('lists %s', (_name, config, expected) => {
+    expect(versionedInputsInUse(config)).toEqual(expected);
   });
 });
 

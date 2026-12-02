@@ -42,11 +42,12 @@ against v0.5.0 and the latest release.
 
 ## Near-Term Vision
 
-finfocus shipped v0.5.0 through v0.5.11 between 2026-10-19 and 2026-12-01.
+finfocus shipped v0.5.0 through v0.5.12 between 2026-10-19 and 2026-12-02.
 These issues catch the action up with it. A feature newer than v0.5.0 needs
 a version gate. The installer only enforces the v0.5.0 floor; newer features
 check the installed binary with `getFinfocusVersion()` and
-`isAtLeastVersion()`, as `terraform-plan-json` does for v0.5.4.
+`isAtLeastVersion()`, as `terraform-plan-json` does for v0.5.4 and
+`push-costs` for v0.5.12.
 
 - [ ] #150 Price Terraform and OpenTofu plans (`terraform-plan-json`) [M]
 - [ ] #151 Delegate `include-forecast` to `finfocus cost forecast` [M]

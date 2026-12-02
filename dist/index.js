@@ -37264,12 +37264,16 @@ const EXIT_CODE_MIN_VERSION = '0.2.5';
  * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
  */
 const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
-/**
- * Minimum finfocus version for `cost projected --terraform-plan`. The flag exists
- * from v0.5.2, but v0.5.2 and v0.5.3 print plain text instead of JSON for a plan
- * with no changes.
- */
-const TERRAFORM_PLAN_MIN_VERSION = '0.5.4';
+/** finfocus versions that inputs newer than the v0.5.0 floor need. */
+const INPUT_MIN_VERSIONS = {
+    /**
+     * `cost projected --terraform-plan`. The flag exists from v0.5.2, but v0.5.2 and
+     * v0.5.3 print plain text instead of JSON for a plan with no changes.
+     */
+    'terraform-plan-json': '0.5.4',
+    /** `cost push` (rshade/finfocus#2360). */
+    'push-costs': '0.5.12',
+};
 /** What `getFinfocusVersion` returns when `finfocus --version` cannot be read. */
 const UNKNOWN_VERSION = '0.0.0';
 /**
@@ -37305,16 +37309,29 @@ function supportsExitCodes(version) {
 function supportsLanguageHost(version) {
     return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
 }
-function supportsTerraformPlan(version) {
-    return isAtLeastVersion(version, TERRAFORM_PLAN_MIN_VERSION);
+/** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
+function versionedInputsInUse(config) {
+    const inputs = [];
+    if (config.terraformPlanJsonPath) {
+        inputs.push('terraform-plan-json');
+    }
+    if (config.pushCosts) {
+        inputs.push('push-costs');
+    }
+    return inputs;
 }
-function terraformPlanVersionError(version) {
+/** The error for an input the installed finfocus is too old for, or undefined. */
+function inputVersionError(input, version) {
+    const minimum = INPUT_MIN_VERSIONS[input];
+    if (isAtLeastVersion(version, minimum)) {
+        return undefined;
+    }
     const installed = version.replace(/^v/, '');
     const found = installed === UNKNOWN_VERSION
         ? ', and the installed finfocus version could not be read.'
         : ` (installed v${installed}).`;
-    return (`terraform-plan-json needs finfocus v${TERRAFORM_PLAN_MIN_VERSION} or later${found} ` +
-        `Set finfocus-version to latest or v${TERRAFORM_PLAN_MIN_VERSION}+.`);
+    return (`${input} needs finfocus v${minimum} or later${found} ` +
+        `Set finfocus-version to latest or v${minimum}+.`);
 }
 /**
  * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
@@ -37555,6 +37572,165 @@ class Installer {
     getBinaryName() {
         return external_os_.platform() === 'win32' ? 'finfocus.exe' : 'finfocus';
     }
+}
+
+;// CONCATENATED MODULE: ./src/cost-push.ts
+
+
+
+
+/**
+ * Checks the push inputs before anything is installed. `finfocus cost push`
+ * reads a deployed Pulumi Cloud stack, so push mode replaces the plan analysis
+ * and cannot run with the inputs that pick another mode or input, or with
+ * generate-artifact, whose upload step needs the report push mode never writes.
+ */
+function validateCostPushInputs(config) {
+    if (!config.pushCosts) {
+        const unused = [
+            config.pushDryRun && 'push-dry-run',
+            config.pulumiStack && 'pulumi-stack',
+            config.pulumiProjectDir && 'pulumi-project-dir',
+        ].filter((input) => Boolean(input));
+        return {
+            warnings: unused.map((input) => `${input} has no effect unless push-costs is true.`),
+        };
+    }
+    const conflicts = [
+        config.analyzerMode && 'analyzer-mode',
+        config.stateOnly && 'state-only',
+        config.terraformPlanJsonPath && 'terraform-plan-json',
+        config.terraformStatePath && 'terraform-state',
+        config.generateArtifact && 'generate-artifact',
+    ].filter((input) => Boolean(input));
+    if (conflicts.length > 0) {
+        return {
+            error: 'push-costs publishes a deployed Pulumi Cloud stack instead of analyzing a plan; ' +
+                `remove ${conflicts.join(', ')} or push-costs.`,
+            warnings: [],
+        };
+    }
+    return { warnings: [] };
+}
+function costPushArgs(config) {
+    const args = ['cost', 'push', '--output', 'json'];
+    if (config.pushDryRun) {
+        args.push('--dry-run');
+    }
+    if (config.pulumiStack) {
+        args.push('--stack', config.pulumiStack);
+    }
+    return args;
+}
+/** Reads the JSON result, wrapped in a `finfocus` key or not; undefined for anything else. */
+function parseCostPushResult(stdout) {
+    const trimmed = stdout.trim();
+    if (!trimmed) {
+        return undefined;
+    }
+    let document;
+    try {
+        document = JSON.parse(trimmed);
+    }
+    catch {
+        return undefined;
+    }
+    const record = document;
+    const result = (record?.finfocus ?? record);
+    if (typeof result?.stack !== 'string' || !Array.isArray(result.outcomes)) {
+        return undefined;
+    }
+    return result;
+}
+function costPushLines(result) {
+    const mode = result.dryRun ? 'dry run: nothing written' : 'live';
+    const coverage = (c) => `${c.priced} priced, ${c.unpriced} unpriced`;
+    return [
+        `Stack: ${result.stack} (update version ${result.stackUpdateVersion}, ${result.currency}, ${mode})`,
+        `Coverage: projected ${coverage(result.projectedCoverage)}; ` +
+            `month-to-date ${coverage(result.actualCoverage)}`,
+        ...result.outcomes.map((outcome) => {
+            const detail = outcome.value ?? (outcome.sizeBytes ? `${outcome.sizeBytes} bytes` : '');
+            const reason = outcome.reason ? `(${outcome.reason})` : '';
+            return `  ${[outcome.target, outcome.status, detail, reason].filter(Boolean).join(' ')}`;
+        }),
+    ];
+}
+/**
+ * finfocus v0.5.12 decides each cost tag from its own coverage: a basis with
+ * no priced resource and at least one unpriced one has no total, and a live
+ * push leaves the stack without that tag (removed or already absent) and still
+ * exits 0, as on a runner with no pricing plugin. A tag whose removal failed is
+ * left out: the step fails with its reason.
+ */
+function costPushCoverageWarning(result) {
+    const bases = [
+        { tag: 'finfocus:projected', coverage: result.projectedCoverage },
+        { tag: 'finfocus:mtd', coverage: result.actualCoverage },
+    ];
+    const missing = bases.filter(({ tag, coverage }) => coverage.priced === 0 &&
+        coverage.unpriced > 0 &&
+        !result.outcomes.some((outcome) => outcome.target === tag && outcome.status === 'failed'));
+    if (missing.length === 0) {
+        return undefined;
+    }
+    const totals = missing
+        .map(({ tag, coverage }) => `${tag} (none of ${coverage.unpriced} resources priced)`)
+        .join(' and ');
+    const tags = missing.length === 1 ? 'that tag' : 'those tags';
+    const outcome = result.dryRun
+        ? `a live push would leave the stack without ${tags}`
+        : `the stack is left without ${tags}`;
+    return (`finfocus cost push has no total for ${totals} in ${result.stack}, so ${outcome}. ` +
+        'Check that install-plugins installs a plugin that prices this stack, such as aws-public.');
+}
+function failureMessage(result, exitCode, stderr) {
+    const failed = result?.outcomes.filter((outcome) => outcome.status === 'failed') ?? [];
+    if (failed.length > 0) {
+        const targets = failed
+            .map((outcome) => `${outcome.target}${outcome.reason ? ` (${outcome.reason})` : ''}`)
+            .join(', ');
+        return `finfocus cost push could not write ${targets}.`;
+    }
+    const envelope = (0,errors/* parseErrorEnvelope */.aL)(stderr);
+    if (envelope) {
+        return (0,errors/* formatEnvelopeError */.uK)(envelope, exitCode);
+    }
+    const firstLine = stderr.trim().split('\n')[0];
+    return `finfocus cost push failed (exit ${exitCode})${firstLine ? `: ${firstLine}` : ''}`;
+}
+/**
+ * Runs `finfocus cost push` in the Pulumi project directory. finfocus v0.5.12
+ * finds the project in its working directory and ignores `--project-dir`, so
+ * the directory is the process working directory. The result is set as the
+ * `cost-push-result` output, also when a write failed.
+ */
+async function runCostPush(config) {
+    const cwd = config.pulumiProjectDir || undefined;
+    if (cwd && !external_fs_.existsSync(cwd)) {
+        throw new Error(`pulumi-project-dir "${cwd}" does not exist.`);
+    }
+    const { exitCode, stdout, stderr } = await lib_exec/* getExecOutput */.H('finfocus', costPushArgs(config), {
+        cwd,
+        ignoreReturnCode: true,
+        silent: !config.debug,
+    });
+    const result = parseCostPushResult(stdout);
+    if (result) {
+        lib_core/* setOutput */.uH('cost-push-result', JSON.stringify(result));
+        costPushLines(result).forEach((line) => lib_core/* info */.pq(line));
+        const coverageWarning = costPushCoverageWarning(result);
+        if (coverageWarning) {
+            lib_core/* warning */.$e(coverageWarning);
+        }
+    }
+    if (exitCode !== 0) {
+        throw new Error(failureMessage(result, exitCode, stderr));
+    }
+    if (!result) {
+        throw new Error('finfocus cost push exited 0 without a JSON result');
+    }
+    return result;
 }
 
 ;// CONCATENATED MODULE: ./src/budget-alerts.ts
@@ -44775,6 +44951,7 @@ function objectField(parent, key) {
 
 
 
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -44825,6 +45002,10 @@ function logInputs() {
     const inputs = [
         'pulumi_plan_json',
         'terraform_plan_json',
+        'push_costs',
+        'push_dry_run',
+        'pulumi_stack',
+        'pulumi_project_dir',
         'terraform_state',
         'github_token',
         'finfocus_version',
@@ -44908,6 +45089,10 @@ async function run() {
         const pulumiStateJsonPath = lib_core/* getInput */.V4('pulumi_state_json') || '';
         const terraformStatePath = lib_core/* getInput */.V4('terraform_state') || '';
         const terraformPlanJsonPath = lib_core/* getInput */.V4('terraform_plan_json') || '';
+        const pushCosts = parseBoolean(lib_core/* getInput */.V4('push_costs'), false);
+        const pushDryRun = parseBoolean(lib_core/* getInput */.V4('push_dry_run'), false);
+        const pulumiStack = lib_core/* getInput */.V4('pulumi_stack') || '';
+        const pulumiProjectDir = lib_core/* getInput */.V4('pulumi_project_dir') || '';
         const actualCostsGroupBy = lib_core/* getInput */.V4('actual_costs_group_by') || 'provider';
         const includeSustainabilityRaw = lib_core/* getInput */.V4('include_sustainability');
         const includeSustainability = parseBoolean(includeSustainabilityRaw, true);
@@ -44967,6 +45152,10 @@ async function run() {
             pulumiStateJsonPath,
             terraformStatePath,
             terraformPlanJsonPath,
+            pushCosts,
+            pushDryRun,
+            pulumiStack,
+            pulumiProjectDir,
             actualCostsGroupBy,
             includeSustainability,
             utilizationRate,
@@ -45048,6 +45237,11 @@ async function run() {
                 }
             }
         }
+        const pushCheck = validateCostPushInputs(config);
+        if (pushCheck.error) {
+            throw new Error(pushCheck.error);
+        }
+        pushCheck.warnings.forEach((warning) => lib_core/* warning */.$e(warning));
         const prepared = (0,projected_input/* prepareProjectedInput */.kx)(config, external_fs_.existsSync(config.pulumiPlanJsonPath));
         config.groupBy = prepared.groupBy;
         const projectedInput = prepared.input;
@@ -45064,10 +45258,14 @@ async function run() {
             lib_core/* info */.pq(`Installation took: ${Date.now() - installStartTime}ms`);
         }
         lib_core/* endGroup */.N4();
-        if (projectedInput.kind === 'terraform-plan') {
+        const versionedInputs = versionedInputsInUse(config);
+        if (versionedInputs.length > 0) {
             const installedVersion = await getFinfocusVersion();
-            if (!supportsTerraformPlan(installedVersion)) {
-                throw new Error(terraformPlanVersionError(installedVersion));
+            for (const input of versionedInputs) {
+                const versionError = inputVersionError(input, installedVersion);
+                if (versionError) {
+                    throw new Error(versionError);
+                }
             }
         }
         if (config.installPlugins.length > 0) {
@@ -45114,6 +45312,19 @@ async function run() {
             await analyzer.setupAnalyzerMode(config);
             lib_core/* endGroup */.N4();
             lib_core/* info */.pq('✅ Analyzer mode configured. Run "pulumi preview" to see cost estimates.');
+            if (config.debug)
+                lib_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
+            return;
+        }
+        if (config.pushCosts) {
+            lib_core/* info */.pq('');
+            lib_core/* startGroup */.Oh('☁️ Pushing deployed stack costs to Pulumi Cloud');
+            try {
+                await runCostPush(config);
+            }
+            finally {
+                lib_core/* endGroup */.N4();
+            }
             if (config.debug)
                 lib_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
             return;

@@ -83,10 +83,12 @@ invoke_action() {
 
   # Do not set FINFOCUS_HOME. finfocus v0.4.0 plugin install writes plugins
   # under $HOME/.finfocus and ignores FINFOCUS_HOME, so a separate home would
-  # price the plan at $0. Scoring keys are unset so no run calls a backend.
+  # price the plan at $0. Scoring keys and Pulumi Cloud credentials are unset so
+  # no run calls a backend or writes to a stack.
   if ! (
     cd "$ROOT" || exit 1
     env -u PULUMI_HOME -u FINFOCUS_HOME -u SCORER_API_KEY -u TYPESAFE_API_KEY \
+      -u PULUMI_ACCESS_TOKEN -u PULUMI_BACKEND_URL \
       HOME="$home" \
       RUNNER_TOOL_CACHE="$tool_cache" \
       RUNNER_TEMP="$runner_temp" \
@@ -365,6 +367,63 @@ run_terraform_plan_action() {
     fi
   else
     fail "terraform-plan budget breach: could not write the budget with ConfigManager"
+  fi
+}
+
+# Push mode (issue #163). finfocus cost push needs v0.5.12 and a Pulumi Cloud
+# login, which the contract never has. From v0.5.12 the action must run cost
+# push in pulumi-project-dir and surface the not_logged_in error; finfocus only
+# reaches that check when it found the project. Earlier releases must fail with
+# the version-gate message. pulumi-stack keeps the pulumi CLI out of the run.
+run_cost_push_action() {
+  local tmp="$1/cost-push"
+  local project="$tmp/project"
+  local version
+  version=$(release_version)
+  mkdir -p "$project"
+  printf 'name: contract-push\nruntime: yaml\n' >"$project/Pulumi.yaml"
+
+  ACTION_EXPECT_FAIL=1 invoke_action "$tmp/conflict" \
+    INPUT_PUSH_COSTS="true" \
+    INPUT_GENERATE_ARTIFACT="true" || return
+  if grep -q 'remove generate-artifact or push-costs' "$tmp/conflict/action.log" \
+    && ! grep -q 'Installing finfocus' "$tmp/conflict/action.log"; then
+    pass "cost-push action: push-costs with generate-artifact fails before install"
+  else
+    fail "cost-push action: push-costs with generate-artifact did not fail before install"
+  fi
+
+  ACTION_EXPECT_FAIL=1 invoke_action "$tmp" \
+    INPUT_PUSH_COSTS="true" \
+    INPUT_PUSH_DRY_RUN="true" \
+    INPUT_PULUMI_STACK="dev" \
+    INPUT_PULUMI_PROJECT_DIR="$project" \
+    INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
+    INPUT_GENERATE_ARTIFACT="false" \
+    INPUT_DEBUG="true" || return
+
+  if [ "$(printf '%s\n' "$version" 0.5.12 | sort -V | head -n1)" != 0.5.12 ]; then
+    if grep -q "push-costs needs finfocus v0.5.12 or later (installed v$version)" \
+      "$tmp/action.log"; then
+      pass "cost-push action: finfocus $version fails with the version-gate message"
+    else
+      fail "cost-push action: no version-gate message on finfocus $version"
+    fi
+    return
+  fi
+
+  if grep -q 'cost push requires a Pulumi Cloud login' "$tmp/action.log" \
+    && ! grep -q 'Running cost analysis' "$tmp/action.log"; then
+    pass "cost-push action: ran cost push in the project and surfaced the login error"
+  else
+    fail "cost-push action: no Pulumi Cloud login error, or the plan analysis ran"
+  fi
+  # debug makes exec echo the command line, so this proves push-dry-run and
+  # pulumi-stack reach finfocus; a lost --dry-run would write to a real stack.
+  if grep -qF 'cost push --output json --dry-run --stack dev' "$tmp/action.log"; then
+    pass "cost-push action: push-dry-run and pulumi-stack reach finfocus"
+  else
+    fail "cost-push action: finfocus cost push ran without --dry-run --stack dev"
   fi
 }
 
@@ -831,6 +890,9 @@ EOF
 
   # 21. Terraform plan input, or its version gate (issue #150).
   run_terraform_plan_action "$tmp"
+
+  # 22. Push mode reaches Pulumi Cloud login, or its version gate (issue #163).
+  run_cost_push_action "$tmp"
 
   echo
   if [ "$failures" -gt 0 ]; then
