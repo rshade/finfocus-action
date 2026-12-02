@@ -187,6 +187,41 @@ run_scoring_action() {
   fi
 }
 
+# Terraform state with debug and the budget gate (issue #148). No Pulumi plan
+# exists, so the gate must price the state file, and the state's content must
+# never reach the job log.
+run_terraform_state_action() {
+  local tmp="$1/terraform-state"
+  local marker="CONTRACT-STATE-MARKER-7f3c"
+  local state="$tmp/marker.tfstate"
+  mkdir -p "$tmp"
+  jq --arg m "$marker" '.resources[0].instances[0].attributes.user_data = $m' \
+    "$1/min.tfstate" >"$state"
+  invoke_action "$tmp" \
+    INPUT_TERRAFORM_STATE="$state" \
+    INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
+    INPUT_DEBUG="true" \
+    INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_INCLUDE_RECOMMENDATIONS="false" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+
+  if grep -q 'Budget within the configured amount' "$tmp/action.log"; then
+    pass "terraform-state action: budget gate priced the state file"
+  else
+    fail "terraform-state action: budget gate did not report a pass"
+  fi
+  if grep -q -- "--pulumi-json" "$tmp/action.log"; then
+    fail "terraform-state action: a command used --pulumi-json"
+  else
+    pass "terraform-state action: no command used --pulumi-json"
+  fi
+  if grep -q "$marker" "$tmp/action.log"; then
+    fail "terraform-state action: state file content reached the job log"
+  else
+    pass "terraform-state action: debug log has no state file content"
+  fi
+}
+
 # Read one GITHUB_OUTPUT value. @actions/core writes name=value, or
 # name<<DELIM / value / DELIM when the toolkit uses a delimiter.
 output_value() {
@@ -617,6 +652,9 @@ EOF
 
   # 17. Scoring resolves the plugin the release ships (issue #149).
   run_scoring_action "$tmp"
+
+  # 18. Terraform state with debug and fail-on-budget-breach (issue #148).
+  run_terraform_state_action "$tmp"
 
   echo
   if [ "$failures" -gt 0 ]; then

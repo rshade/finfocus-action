@@ -51,7 +51,7 @@ inputs:
     required: false
     default: 'error'
   debug:
-    description: 'If true, enables detailed debug logging for the action itself'
+    description: 'If true, enables detailed debug logging for the action itself. Input file contents (plan or state) are never logged.'
     required: false
     default: 'false'
   include-actual-costs:

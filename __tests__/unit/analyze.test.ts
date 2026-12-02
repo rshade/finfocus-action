@@ -1,7 +1,7 @@
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
 import * as core from '@actions/core';
-import { Analyzer, normalizeCarbonToKg } from '../../src/analyze.js';
+import { Analyzer, jsonErrorWithoutExcerpt, normalizeCarbonToKg } from '../../src/analyze.js';
 
 jest.mock('@actions/exec');
 jest.mock('@actions/core');
@@ -180,6 +180,71 @@ describe('Analyzer', () => {
       expect.objectContaining({ silent: true, ignoreReturnCode: true }),
     );
     expect(report.summary.totalMonthly).toBe(7.592);
+  });
+
+  it.each([
+    ['a Terraform state', { terraformStatePath: 'terraform.tfstate' }],
+    ['a Pulumi plan', {}],
+  ])('never logs the content of %s under debug', async (_name, input) => {
+    const marker = 'SECRET-MARKER-db-password';
+    (fs.readFileSync as jest.Mock).mockReturnValue(JSON.stringify({ password: marker }));
+    (exec.getExecOutput as jest.Mock).mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        finfocus: { summary: { totalMonthly: 1, totalHourly: 0, currency: 'USD' } },
+      }),
+      stderr: '',
+    });
+
+    await analyzer.runAnalysis('plan.json', { ...input, debug: true } as any);
+
+    const logged = [
+      ...(core.info as jest.Mock).mock.calls,
+      ...(core.debug as jest.Mock).mock.calls,
+      ...(core.warning as jest.Mock).mock.calls,
+      ...(core.error as jest.Mock).mock.calls,
+    ].map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes(marker))).toBe(false);
+    expect(logged).toContainEqual(expect.stringContaining('Input file size: 1000 bytes'));
+    expect(logged).toContainEqual(expect.stringContaining('Input file content length:'));
+  });
+
+  it.each([
+    ['the whole input', 'hunter2'],
+    ['a truncated head', 'hunter2-secret-value-that-is-long'],
+    ['a slice from the middle', '{"aaaaaaaaaaaaaaaaaaaaaaa": 1, "b": hunter2-secret}'],
+  ])('jsonErrorWithoutExcerpt drops %s that V8 quotes', (_shape, input) => {
+    let error: unknown;
+    try {
+      JSON.parse(input);
+    } catch (err) {
+      error = err;
+    }
+    expect((error as Error).message).toContain('hunter2'.slice(0, 5));
+    const reason = jsonErrorWithoutExcerpt(error);
+    expect(reason).not.toContain('hunter');
+    expect(reason).toContain('input is not valid JSON');
+  });
+
+  it('keeps a JSON error that quotes no input unchanged', () => {
+    expect(jsonErrorWithoutExcerpt(new SyntaxError('Unexpected end of JSON input'))).toBe(
+      'Unexpected end of JSON input',
+    );
+  });
+
+  it('reports an invalid input file without quoting its content', async () => {
+    const marker = 'hunter2';
+    (fs.readFileSync as jest.Mock).mockReturnValue(`${marker} {}`);
+
+    const run = analyzer.runAnalysis('plan.json', {
+      terraformStatePath: 'terraform.tfstate',
+    } as any);
+
+    await expect(run).rejects.toThrow('Input file is not valid JSON');
+    await expect(run).rejects.not.toThrow(marker);
+    const logged = (core.error as jest.Mock).mock.calls.map((call) => String(call[0]));
+    expect(logged.some((line) => line.includes(marker))).toBe(false);
+    expect(exec.getExecOutput).not.toHaveBeenCalled();
   });
 
   it('should warn when both pulumi plan and terraform state are configured', async () => {

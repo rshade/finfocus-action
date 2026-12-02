@@ -14,8 +14,10 @@ export const modules = {
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(2398);
 /* harmony import */ var _actions_exec__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(5260);
 /* harmony import */ var _types_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(6141);
-/* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(3916);
+/* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(3916);
 /* harmony import */ var _display_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(4857);
+/* harmony import */ var _projected_input_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(7002);
+
 
 
 
@@ -31,11 +33,11 @@ const BudgetThresholdMessages = {
 /**
  * Check budget thresholds using a finfocus exit code the action owns.
  *
- * Runs `finfocus cost projected --pulumi-json <plan> --exit-on-threshold
- * --exit-code 10`. Exit code 10 is owned by this action (it cannot collide
- * with finfocus v0.4.0 codes: 0 = success, 1 = internal_error, 2 =
- * validation_error), so exit 10 unambiguously means "budget threshold
- * breached".
+ * Runs `finfocus cost projected` on the configured input (`--terraform-state
+ * <state>` or `--pulumi-json <plan>`) with `--exit-on-threshold --exit-code
+ * 10`. Exit code 10 is owned by this action (it cannot collide with finfocus
+ * codes: 0 = success, 1 = internal_error, 2 = validation_error), so exit 10
+ * unambiguously means "budget threshold breached".
  *
  * Any other non-zero exit is a command failure, not a budget result: the
  * error envelope on stderr is surfaced as the failure message, and unknown
@@ -49,8 +51,7 @@ async function checkBudgetThresholdWithExitCodes(config) {
         const result = await _actions_exec__WEBPACK_IMPORTED_MODULE_1__/* .getExecOutput */ .H('finfocus', [
             'cost',
             'projected',
-            '--pulumi-json',
-            config.pulumiPlanJsonPath,
+            ...(0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .projectedInputArgs */ .O)((0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .resolveProjectedInput */ .f)(config)),
             '--exit-on-threshold',
             '--exit-code',
             String(_types_js__WEBPACK_IMPORTED_MODULE_2__/* .BudgetExitCode */ .T.THRESHOLD_BREACH),
@@ -81,9 +82,9 @@ async function checkBudgetThresholdWithExitCodes(config) {
         }
         // Not a budget result: the finfocus call itself failed. Surface the error
         // envelope message when present, otherwise the raw stderr.
-        const envelope = (0,_errors_js__WEBPACK_IMPORTED_MODULE_4__/* .parseErrorEnvelope */ .a)(result.stderr);
+        const envelope = (0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .parseErrorEnvelope */ .a)(result.stderr);
         if (envelope) {
-            throw new Error((0,_errors_js__WEBPACK_IMPORTED_MODULE_4__/* .formatEnvelopeError */ .u)(envelope, result.exitCode));
+            throw new Error((0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .formatEnvelopeError */ .u)(envelope, result.exitCode));
         }
         throw new Error(`finfocus cost projected exited with code ${result.exitCode}: ` +
             (result.stderr.trim() || '(no stderr output)'));

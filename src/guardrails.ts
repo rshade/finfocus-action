@@ -9,6 +9,7 @@ import {
 } from './types.js';
 import { parseErrorEnvelope, formatEnvelopeError } from './errors.js';
 import { filterArgs } from './display.js';
+import { projectedInputArgs, resolveProjectedInput } from './projected-input.js';
 
 /**
  * Human-readable messages for each budget threshold result.
@@ -21,11 +22,11 @@ export const BudgetThresholdMessages = {
 /**
  * Check budget thresholds using a finfocus exit code the action owns.
  *
- * Runs `finfocus cost projected --pulumi-json <plan> --exit-on-threshold
- * --exit-code 10`. Exit code 10 is owned by this action (it cannot collide
- * with finfocus v0.4.0 codes: 0 = success, 1 = internal_error, 2 =
- * validation_error), so exit 10 unambiguously means "budget threshold
- * breached".
+ * Runs `finfocus cost projected` on the configured input (`--terraform-state
+ * <state>` or `--pulumi-json <plan>`) with `--exit-on-threshold --exit-code
+ * 10`. Exit code 10 is owned by this action (it cannot collide with finfocus
+ * codes: 0 = success, 1 = internal_error, 2 = validation_error), so exit 10
+ * unambiguously means "budget threshold breached".
  *
  * Any other non-zero exit is a command failure, not a budget result: the
  * error envelope on stderr is surfaced as the failure message, and unknown
@@ -43,8 +44,7 @@ export async function checkBudgetThresholdWithExitCodes(
       [
         'cost',
         'projected',
-        '--pulumi-json',
-        config.pulumiPlanJsonPath,
+        ...projectedInputArgs(resolveProjectedInput(config)),
         '--exit-on-threshold',
         '--exit-code',
         String(BudgetExitCode.THRESHOLD_BREACH),

@@ -26,6 +26,7 @@ import {
   recommendationArgs,
 } from './v04.js';
 import { filterArgs } from './display.js';
+import { projectedInputArgs, resolveProjectedInput } from './projected-input.js';
 import { failedScoringWarnings } from './scoring.js';
 import { supportsLanguageHost } from './install.js';
 
@@ -59,27 +60,35 @@ export function normalizeCarbonToKg(value: number, unit: string | undefined): nu
   return factor === undefined ? undefined : value * factor;
 }
 
+/**
+ * Returns a JSON.parse error message without the input excerpt V8 quotes in
+ * it, so a malformed state or plan never reaches the job log.
+ */
+export function jsonErrorWithoutExcerpt(err: unknown): string {
+  const message = err instanceof Error ? err.message : String(err);
+  return message.replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
+}
+
 export class Analyzer implements IAnalyzer {
   async runAnalysis(planPath: string, config?: ActionConfiguration): Promise<FinfocusReport> {
     const debug = config?.debug === true;
 
-    // finfocus accepts either --pulumi-json or --terraform-state (mutually
-    // exclusive). terraform-state takes precedence when configured; the plan
-    // path input always has a default, so only warn when a plan file actually
-    // exists on disk alongside the state file.
-    const terraformStatePath = config?.terraformStatePath || '';
-    const inputPath = terraformStatePath || planPath;
-    const inputFlag = terraformStatePath ? '--terraform-state' : '--pulumi-json';
-    if (terraformStatePath && fs.existsSync(planPath)) {
+    const input = resolveProjectedInput({
+      pulumiPlanJsonPath: planPath,
+      terraformStatePath: config?.terraformStatePath,
+    });
+    const inputPath = input.path;
+    const isTerraformState = input.kind === 'terraform-state';
+    if (isTerraformState && fs.existsSync(planPath)) {
       core.warning(
-        `Both pulumi-plan-json ("${planPath}") and terraform-state ("${terraformStatePath}") ` +
+        `Both pulumi-plan-json ("${planPath}") and terraform-state ("${inputPath}") ` +
           `are present; finfocus treats them as mutually exclusive. Using --terraform-state.`,
       );
     }
 
     if (debug) {
       core.info(`=== Analyzer: Running cost analysis ===`);
-      core.info(`  Input file path: ${inputPath} (${inputFlag})`);
+      core.info(`  Input file path: ${inputPath} (${input.flag})`);
       core.info(`  Absolute path: ${path.resolve(inputPath)}`);
     }
 
@@ -99,7 +108,7 @@ export class Analyzer implements IAnalyzer {
         }
       }
       throw new Error(
-        terraformStatePath
+        isTerraformState
           ? `Terraform state file not found: ${inputPath}.`
           : `Pulumi plan file not found: ${inputPath}. ` +
               `Make sure to run 'pulumi preview --json > ${inputPath}' first.`,
@@ -115,7 +124,7 @@ export class Analyzer implements IAnalyzer {
     if (planStats.size === 0) {
       core.error(`  Input file is EMPTY`);
       throw new Error(
-        terraformStatePath
+        isTerraformState
           ? `Terraform state file is empty: ${inputPath}`
           : `Pulumi plan file is empty: ${inputPath}`,
       );
@@ -124,30 +133,19 @@ export class Analyzer implements IAnalyzer {
     const planContent = fs.readFileSync(inputPath, 'utf8');
     if (debug) {
       core.info(`  Input file content length: ${planContent.length} chars`);
-
-      if (planContent.length < 5000) {
-        core.info(`  Input file content:\n${planContent}`);
-      } else {
-        core.info(`  Input file first 2000 chars:\n${planContent.substring(0, 2000)}`);
-        core.info(`  ... (truncated, total ${planContent.length} chars)`);
-      }
     }
 
     try {
       JSON.parse(planContent);
       if (debug) core.info(`  Input file is valid JSON`);
     } catch (parseErr) {
+      const reason = jsonErrorWithoutExcerpt(parseErr);
       core.error(`  Input file is NOT valid JSON`);
-      core.error(
-        `  JSON parse error: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
-      );
-      throw new Error(
-        `Input file is not valid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
-        { cause: parseErr },
-      );
+      core.error(`  JSON parse error: ${reason}`);
+      throw new Error(`Input file is not valid JSON: ${reason}`, { cause: parseErr });
     }
 
-    const args = ['cost', 'projected', inputFlag, inputPath, '--output', 'json'];
+    const args = ['cost', 'projected', ...projectedInputArgs(input), '--output', 'json'];
     args.push(...filterArgs(config?.resourceFilters));
 
     // Add utilization flag if provided and different from default
@@ -294,10 +292,9 @@ export class Analyzer implements IAnalyzer {
     try {
       JSON.parse(planContent);
     } catch (parseErr) {
-      throw new Error(
-        `Pulumi plan file is not valid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`,
-        { cause: parseErr },
-      );
+      throw new Error(`Pulumi plan file is not valid JSON: ${jsonErrorWithoutExcerpt(parseErr)}`, {
+        cause: parseErr,
+      });
     }
 
     const args = recommendationArgs(planPath, config);

@@ -313,13 +313,8 @@ async function run(): Promise<void> {
         core.info(`  Plan file exists: ${config.pulumiPlanJsonPath}`);
         core.info(`  Plan file size: ${stats.size} bytes`);
 
-        if (stats.size > 0 && stats.size < 10000) {
-          const content = fs.readFileSync(config.pulumiPlanJsonPath, 'utf8');
-          core.info(`  Plan file content (first 1000 chars):\n${content.substring(0, 1000)}`);
-        } else if (stats.size === 0) {
+        if (stats.size === 0) {
           core.warning('  Plan file is EMPTY!');
-        } else {
-          core.info(`  Plan file too large to display (${stats.size} bytes)`);
         }
       } else {
         core.warning(`  Plan file NOT FOUND: ${config.pulumiPlanJsonPath}`);

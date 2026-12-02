@@ -31638,6 +31638,31 @@ function formatEnvelopeError(envelope, exitCode) {
 
 /***/ }),
 
+/***/ 7002:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   O: () => (/* binding */ projectedInputArgs),
+/* harmony export */   f: () => (/* binding */ resolveProjectedInput)
+/* harmony export */ });
+/**
+ * Chooses the single input finfocus `cost projected` prices. finfocus treats
+ * the input flags as mutually exclusive; a configured Terraform state wins
+ * because the Pulumi plan path always has a default.
+ */
+function resolveProjectedInput(config) {
+    if (config.terraformStatePath) {
+        return { kind: 'terraform-state', flag: '--terraform-state', path: config.terraformStatePath };
+    }
+    return { kind: 'pulumi-plan', flag: '--pulumi-json', path: config.pulumiPlanJsonPath };
+}
+function projectedInputArgs(input) {
+    return [input.flag, input.path];
+}
+
+
+/***/ }),
+
 /***/ 6141:
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
@@ -37597,7 +37622,10 @@ class PluginManager {
 
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
+// EXTERNAL MODULE: ./src/projected-input.ts
+var projected_input = __nccwpck_require__(7002);
 ;// CONCATENATED MODULE: ./src/analyze.ts
+
 
 
 
@@ -37636,23 +37664,30 @@ function normalizeCarbonToKg(value, unit) {
     const factor = CARBON_UNIT_TO_KG.get(key);
     return factor === undefined ? undefined : value * factor;
 }
+/**
+ * Returns a JSON.parse error message without the input excerpt V8 quotes in
+ * it, so a malformed state or plan never reaches the job log.
+ */
+function jsonErrorWithoutExcerpt(err) {
+    const message = err instanceof Error ? err.message : String(err);
+    return message.replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
+}
 class Analyzer {
     async runAnalysis(planPath, config) {
         const debug = config?.debug === true;
-        // finfocus accepts either --pulumi-json or --terraform-state (mutually
-        // exclusive). terraform-state takes precedence when configured; the plan
-        // path input always has a default, so only warn when a plan file actually
-        // exists on disk alongside the state file.
-        const terraformStatePath = config?.terraformStatePath || '';
-        const inputPath = terraformStatePath || planPath;
-        const inputFlag = terraformStatePath ? '--terraform-state' : '--pulumi-json';
-        if (terraformStatePath && external_fs_.existsSync(planPath)) {
-            lib_core/* warning */.$e(`Both pulumi-plan-json ("${planPath}") and terraform-state ("${terraformStatePath}") ` +
+        const input = (0,projected_input/* resolveProjectedInput */.f)({
+            pulumiPlanJsonPath: planPath,
+            terraformStatePath: config?.terraformStatePath,
+        });
+        const inputPath = input.path;
+        const isTerraformState = input.kind === 'terraform-state';
+        if (isTerraformState && external_fs_.existsSync(planPath)) {
+            lib_core/* warning */.$e(`Both pulumi-plan-json ("${planPath}") and terraform-state ("${inputPath}") ` +
                 `are present; finfocus treats them as mutually exclusive. Using --terraform-state.`);
         }
         if (debug) {
             lib_core/* info */.pq(`=== Analyzer: Running cost analysis ===`);
-            lib_core/* info */.pq(`  Input file path: ${inputPath} (${inputFlag})`);
+            lib_core/* info */.pq(`  Input file path: ${inputPath} (${input.flag})`);
             lib_core/* info */.pq(`  Absolute path: ${external_path_.resolve(inputPath)}`);
         }
         if (!external_fs_.existsSync(inputPath)) {
@@ -37671,7 +37706,7 @@ class Analyzer {
                     }
                 }
             }
-            throw new Error(terraformStatePath
+            throw new Error(isTerraformState
                 ? `Terraform state file not found: ${inputPath}.`
                 : `Pulumi plan file not found: ${inputPath}. ` +
                     `Make sure to run 'pulumi preview --json > ${inputPath}' first.`);
@@ -37683,20 +37718,13 @@ class Analyzer {
         }
         if (planStats.size === 0) {
             lib_core/* error */.z3(`  Input file is EMPTY`);
-            throw new Error(terraformStatePath
+            throw new Error(isTerraformState
                 ? `Terraform state file is empty: ${inputPath}`
                 : `Pulumi plan file is empty: ${inputPath}`);
         }
         const planContent = external_fs_.readFileSync(inputPath, 'utf8');
         if (debug) {
             lib_core/* info */.pq(`  Input file content length: ${planContent.length} chars`);
-            if (planContent.length < 5000) {
-                lib_core/* info */.pq(`  Input file content:\n${planContent}`);
-            }
-            else {
-                lib_core/* info */.pq(`  Input file first 2000 chars:\n${planContent.substring(0, 2000)}`);
-                lib_core/* info */.pq(`  ... (truncated, total ${planContent.length} chars)`);
-            }
         }
         try {
             JSON.parse(planContent);
@@ -37704,11 +37732,12 @@ class Analyzer {
                 lib_core/* info */.pq(`  Input file is valid JSON`);
         }
         catch (parseErr) {
+            const reason = jsonErrorWithoutExcerpt(parseErr);
             lib_core/* error */.z3(`  Input file is NOT valid JSON`);
-            lib_core/* error */.z3(`  JSON parse error: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`);
-            throw new Error(`Input file is not valid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`, { cause: parseErr });
+            lib_core/* error */.z3(`  JSON parse error: ${reason}`);
+            throw new Error(`Input file is not valid JSON: ${reason}`, { cause: parseErr });
         }
-        const args = ['cost', 'projected', inputFlag, inputPath, '--output', 'json'];
+        const args = ['cost', 'projected', ...(0,projected_input/* projectedInputArgs */.O)(input), '--output', 'json'];
         args.push(...(0,display/* filterArgs */.et)(config?.resourceFilters));
         // Add utilization flag if provided and different from default
         if (config?.utilizationRate && config.utilizationRate !== '1.0') {
@@ -37827,7 +37856,9 @@ class Analyzer {
             JSON.parse(planContent);
         }
         catch (parseErr) {
-            throw new Error(`Pulumi plan file is not valid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`, { cause: parseErr });
+            throw new Error(`Pulumi plan file is not valid JSON: ${jsonErrorWithoutExcerpt(parseErr)}`, {
+                cause: parseErr,
+            });
         }
         const args = recommendationArgs(planPath, config);
         if (debug) {
@@ -44777,15 +44808,8 @@ async function run() {
                 const stats = external_fs_.statSync(config.pulumiPlanJsonPath);
                 lib_core/* info */.pq(`  Plan file exists: ${config.pulumiPlanJsonPath}`);
                 lib_core/* info */.pq(`  Plan file size: ${stats.size} bytes`);
-                if (stats.size > 0 && stats.size < 10000) {
-                    const content = external_fs_.readFileSync(config.pulumiPlanJsonPath, 'utf8');
-                    lib_core/* info */.pq(`  Plan file content (first 1000 chars):\n${content.substring(0, 1000)}`);
-                }
-                else if (stats.size === 0) {
+                if (stats.size === 0) {
                     lib_core/* warning */.$e('  Plan file is EMPTY!');
-                }
-                else {
-                    lib_core/* info */.pq(`  Plan file too large to display (${stats.size} bytes)`);
                 }
             }
             else {

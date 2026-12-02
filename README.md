@@ -155,7 +155,13 @@ Pulumi plan. The action passes it to `finfocus cost projected
 ```
 
 When both `terraform-state` and an existing Pulumi plan file are present, the
-action warns and uses the Terraform state.
+action warns and uses the Terraform state. `fail-on-budget-breach` checks the
+same state file, not `pulumi-plan-json`.
+
+Terraform state stores resource attributes, including `sensitive` ones, in
+plain text. The action never writes the content of a state file or a plan to
+the job log, even with `debug: true`; it logs only the path, size, and
+modification time.
 
 ### What-If Cost Estimates
 
