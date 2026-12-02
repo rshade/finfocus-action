@@ -17,6 +17,9 @@ export const DEFAULT_BUDGET_ALERTS: readonly BudgetAlert[] = Object.freeze([
  */
 const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
 
+/** finfocus rejects a config whose alert threshold is above 1000 percent. */
+const MAX_THRESHOLD_PERCENT = 1000;
+
 function defaults(): BudgetAlert[] {
   return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
 }
@@ -50,9 +53,21 @@ export function parseBudgetAlerts(
     return defaults();
   }
 
-  const validAlerts = (parsed as Partial<BudgetAlert>[]).filter((alert): alert is BudgetAlert => {
-    if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
-      onWarning(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
+  const validAlerts = (parsed as unknown[]).filter((entry): entry is BudgetAlert => {
+    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+      onWarning(`Budget alert ${JSON.stringify(entry)} is not an alert object. Skipping.`);
+      return false;
+    }
+    const alert = entry as Partial<BudgetAlert>;
+    if (
+      typeof alert.threshold !== 'number' ||
+      !Number.isFinite(alert.threshold) ||
+      alert.threshold <= 0 ||
+      alert.threshold > MAX_THRESHOLD_PERCENT
+    ) {
+      onWarning(
+        `Invalid alert threshold: ${alert.threshold}. Use a percentage above 0 and at most ${MAX_THRESHOLD_PERCENT}. Skipping.`,
+      );
       return false;
     }
     if (alert.type !== 'actual' && alert.type !== 'forecasted') {

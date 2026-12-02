@@ -37414,6 +37414,8 @@ const DEFAULT_BUDGET_ALERTS = Object.freeze([
  * without extrapolating from the day of the month (rshade/finfocus#2271).
  */
 const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
+/** finfocus rejects a config whose alert threshold is above 1000 percent. */
+const MAX_THRESHOLD_PERCENT = 1000;
 function defaults() {
     return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
 }
@@ -37439,9 +37441,17 @@ function parseBudgetAlerts(alertsInput, onWarning = lib_core/* warning */.$e) {
         onWarning('Budget alerts must be an array. Using default alerts.');
         return defaults();
     }
-    const validAlerts = parsed.filter((alert) => {
-        if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
-            onWarning(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
+    const validAlerts = parsed.filter((entry) => {
+        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+            onWarning(`Budget alert ${JSON.stringify(entry)} is not an alert object. Skipping.`);
+            return false;
+        }
+        const alert = entry;
+        if (typeof alert.threshold !== 'number' ||
+            !Number.isFinite(alert.threshold) ||
+            alert.threshold <= 0 ||
+            alert.threshold > MAX_THRESHOLD_PERCENT) {
+            onWarning(`Invalid alert threshold: ${alert.threshold}. Use a percentage above 0 and at most ${MAX_THRESHOLD_PERCENT}. Skipping.`);
             return false;
         }
         if (alert.type !== 'actual' && alert.type !== 'forecasted') {
@@ -38397,7 +38407,8 @@ class Analyzer {
             lib_core/* info */.pq(`  Percent used: ${percentUsed.toFixed(1)}%`);
         }
         // Parse and evaluate alerts
-        const alertsConfig = parseBudgetAlerts(config.budgetAlerts);
+        // ConfigManager already warned about invalid entries when it wrote the budget.
+        const alertsConfig = parseBudgetAlerts(config.budgetAlerts, () => { });
         const alerts = alertsConfig.map((alert) => {
             const triggered = percentUsed >= alert.threshold;
             if (debug && triggered) {

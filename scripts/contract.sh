@@ -257,23 +257,36 @@ run_debug_plan_action() {
   fi
 }
 
-# Over-budget gate with the default alerts (issue #155): the job fails, and the
-# log names the alert finfocus reported even without debug.
+# Over-budget gate with a forecasted alert (issue #155): the job fails, and the
+# log shows the finfocus BUDGET STATUS block even without debug. Releases
+# before v0.5.11 extrapolate forecasted alerts by the day of the month, so the
+# action must warn on those and stay quiet from v0.5.11.
 run_budget_breach_action() {
   local tmp="$1/budget-breach"
+  local version
+  version=$(release_version)
   mkdir -p "$tmp"
   ACTION_EXPECT_FAIL=1 invoke_action "$tmp" \
     INPUT_BUDGET_AMOUNT="1" \
+    INPUT_BUDGET_ALERTS='[{"threshold": 100, "type": "forecasted"}]' \
     INPUT_FAIL_ON_BUDGET_BREACH="true" \
     INPUT_INCLUDE_RECOMMENDATIONS="false" \
     INPUT_GENERATE_ARTIFACT="false" || return
 
   if grep -q 'Budget exceeded' "$tmp/action.log" \
-    && grep -q 'BUDGET STATUS' "$tmp/action.log" \
-    && grep -q 'Exceeds 100% threshold' "$tmp/action.log"; then
+    && grep -q 'BUDGET STATUS' "$tmp/action.log"; then
     pass "budget-breach action: failed and logged the finfocus BUDGET STATUS block"
   else
     fail "budget-breach action: log lacks 'Budget exceeded' or the BUDGET STATUS block"
+  fi
+
+  local warned=0 want=0
+  grep -q 'forecasts a plan.s projected cost from the day of the month' "$tmp/action.log" && warned=1
+  [ "$(printf '%s\n' "$version" 0.5.11 | sort -V | head -n1)" != 0.5.11 ] && want=1
+  if [ "$warned" = "$want" ]; then
+    pass "budget-breach action: forecasted-alert warning matches finfocus $version (warned=$warned)"
+  else
+    fail "budget-breach action: forecasted-alert warning=$warned, want $want on finfocus $version"
   fi
 }
 

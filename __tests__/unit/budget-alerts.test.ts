@@ -53,6 +53,32 @@ describe('parseBudgetAlerts', () => {
     ]);
   });
 
+  it('drops entries that are not alert objects instead of throwing', () => {
+    expect(
+      parseBudgetAlerts(JSON.stringify([null, 'x', [80], { threshold: 80, type: 'actual' }])),
+    ).toEqual([{ threshold: 80, type: 'actual' }]);
+    expect(parseBudgetAlerts('[null]')).toEqual(DEFAULT_BUDGET_ALERTS);
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('not an alert object'));
+  });
+
+  it.each([
+    ['an overflow to Infinity', '1e309'],
+    ['a threshold above 1000, which finfocus rejects', '1001'],
+  ])('drops %s', (_name, threshold) => {
+    expect(
+      parseBudgetAlerts(
+        `[{"threshold": ${threshold}, "type": "actual"}, {"threshold": 90, "type": "actual"}]`,
+      ),
+    ).toEqual([{ threshold: 90, type: 'actual' }]);
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('Invalid alert threshold'));
+  });
+
+  it('keeps a threshold of exactly 1000', () => {
+    expect(parseBudgetAlerts('[{"threshold": 1000, "type": "actual"}]')).toEqual([
+      { threshold: 1000, type: 'actual' },
+    ]);
+  });
+
   it('returns a copy, so callers cannot change the default', () => {
     const alerts = parseBudgetAlerts(undefined);
     alerts.push({ threshold: 50, type: 'actual' });

@@ -84,7 +84,8 @@ optionally fail the job when it goes over.
 ]
 ```
 
-- `threshold`: percentage of the budget (greater than 0).
+- `threshold`: percentage of the budget, above 0 and at most 1000 (the
+  finfocus limit). Other entries are dropped with a warning.
 - `type`: `actual` or `forecasted`. finfocus compares the plan's projected
   monthly cost with the budget for both types.
 

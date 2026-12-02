@@ -804,7 +804,8 @@ export class Analyzer implements IAnalyzer {
     }
 
     // Parse and evaluate alerts
-    const alertsConfig = parseBudgetAlerts(config.budgetAlerts);
+    // ConfigManager already warned about invalid entries when it wrote the budget.
+    const alertsConfig = parseBudgetAlerts(config.budgetAlerts, () => {});
     const alerts = alertsConfig.map((alert) => {
       const triggered = percentUsed >= alert.threshold;
       if (debug && triggered) {
