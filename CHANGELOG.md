@@ -1,5 +1,16 @@
 # Changelog
 
+## [3.0.0](https://github.com/rshade/finfocus-action/compare/v2.1.1...v3.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* require finfocus v0.5.0 and configure only the scorer plugin ([#167](https://github.com/rshade/finfocus-action/issues/167))
+
+### Added
+
+* require finfocus v0.5.0 and configure only the scorer plugin ([#167](https://github.com/rshade/finfocus-action/issues/167)) ([721e63e](https://github.com/rshade/finfocus-action/commit/721e63e900e0b7ab7272829d0d41148883800144))
+
 ## [2.1.1](https://github.com/rshade/finfocus-action/compare/v2.1.0...v2.1.1) (2026-12-02)
 
 
