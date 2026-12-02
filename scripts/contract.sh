@@ -317,21 +317,36 @@ run_terraform_plan_action() {
     INPUT_TERRAFORM_PLAN_JSON="$fixture" \
     INPUT_PULUMI_PLAN_JSON="$tmp/no-such-plan.json" \
     INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_SHOW_ONLY_CHANGES="true" \
     INPUT_GENERATE_ARTIFACT="false" || return
 
   local cost
   cost=$(output_value "$tmp/github-output" total-monthly-cost)
   if awk -v c="$cost" 'BEGIN { exit !(c+0 > 0) }' \
     && grep -q 'finfocus-action-comment' "$tmp/comment.md" \
-    && grep -q 'aws_instance.web' "$tmp/comment.md"; then
-    pass "terraform-plan action: total-monthly-cost=$cost and a comment with the plan's resource"
+    && grep -q 'aws_instance.web.*✨ Create' "$tmp/comment.md"; then
+    pass "terraform-plan action: total-monthly-cost=$cost and a comment row for the created instance"
   else
-    fail "terraform-plan action: cost='$cost' or the comment lacks aws_instance.web"
+    fail "terraform-plan action: cost='$cost' or the comment lacks aws_instance.web as Create"
   fi
   if grep -q 'Budget within the configured amount' "$tmp/action.log"; then
     pass "terraform-plan action: budget gate priced the plan under the 100 USD budget"
   else
     fail "terraform-plan action: budget gate did not report a pass"
+  fi
+
+  # terraform show -json without a plan file prints the state, which finfocus
+  # prices at zero with exit 0 and every gate would pass.
+  local state_tmp="$1/terraform-plan-state-output"
+  mkdir -p "$state_tmp"
+  ACTION_EXPECT_FAIL=1 invoke_action "$state_tmp" \
+    INPUT_TERRAFORM_PLAN_JSON="$ROOT/__tests__/fixtures/finfocus-v0.5.11/terraform-show-state.json" \
+    INPUT_PULUMI_PLAN_JSON="$state_tmp/no-such-plan.json" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+  if grep -q 'is Terraform state output, not a plan' "$state_tmp/action.log"; then
+    pass "terraform-plan action: state output given as a plan fails instead of pricing at zero"
+  else
+    fail "terraform-plan action: state output given as a plan did not fail with the state message"
   fi
 
   local home="$tmp/action-home"

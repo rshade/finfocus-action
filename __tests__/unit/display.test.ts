@@ -1,4 +1,5 @@
 import {
+  annotateReportForComment,
   annotateReportFromOperations,
   annotateReportFromPlan,
   filterArgs,
@@ -312,6 +313,21 @@ describe('operation annotations for a Terraform plan', () => {
       'aws_instance.db',
     ]);
     expect(annotated.summary.totalMonthly).toBe(80);
+  });
+});
+
+describe('annotateReportForComment', () => {
+  it('takes the change column from finfocus operations for a Terraform plan', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 70, totalHourly: 0.1, currency: 'USD' },
+      resources: [resource({ resourceId: 'aws_instance.web', monthly: 70, operation: 'create' })],
+    };
+    const annotated = annotateReportForComment(
+      report,
+      { kind: 'terraform-plan', flag: '--terraform-plan', path: 'tf.json' },
+      config(),
+    );
+    expect(annotated.resources?.[0].change).toBe('create');
   });
 });
 

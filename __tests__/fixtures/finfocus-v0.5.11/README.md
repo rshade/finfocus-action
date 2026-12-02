@@ -14,6 +14,8 @@ run on mock credentials so no account was involved.
 | `terraform-plan-no-changes.json` | input: a configuration with no resources | n/a |
 | `cost-projected-terraform-plan.json` | `finfocus cost projected --terraform-plan terraform-plan.json --output json` | 0 |
 | `cost-projected-terraform-plan-no-changes.json` | `finfocus cost projected --terraform-plan terraform-plan-no-changes.json --output json` | 0 |
+| `terraform-show-state.json` | input: `terraform show -json min.tfstate`, state output instead of a plan | n/a |
+| `cost-projected-terraform-show-state.json` | `finfocus cost projected --terraform-plan terraform-show-state.json --output json` | 0 |
 
 The plan output uses the same `.finfocus` document as a Pulumi plan:
 `summary`, `resources`, `diff`, and `profile`. Each resource has the
@@ -24,3 +26,10 @@ prices at 70.08 USD/month.
 The no-change output has `emptyPlan: true` and a zero `diff`. finfocus writes
 `No changes. Projected monthly cost is zero.` to stderr, not stdout, from
 v0.5.4 on.
+
+`terraform-show-state.json` is what `terraform show -json` prints for a state
+file instead of a saved plan: `values` and no `planned_values`. It comes from
+`scripts/contract.sh`'s minimal state with `schema_version` set to 2 for the
+installed AWS provider. finfocus accepts it as a plan and prices it at zero
+with exit 0 (`emptyPlan: true`), so the action rejects it before calling
+finfocus.

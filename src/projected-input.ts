@@ -1,3 +1,5 @@
+import * as core from '@actions/core';
+import * as path from 'path';
 import { ActionConfiguration } from './types.js';
 
 export type ProjectedInputKind = 'pulumi-plan' | 'terraform-plan' | 'terraform-state';
@@ -79,7 +81,10 @@ export function validateProjectedInputs(
       groupBy,
     };
   }
-  if (pulumiPlanExists) {
+  if (
+    pulumiPlanExists &&
+    path.resolve(config.pulumiPlanJsonPath) !== path.resolve(config.terraformPlanJsonPath)
+  ) {
     warnings.push(
       `Both pulumi-plan-json ("${config.pulumiPlanJsonPath}") and terraform-plan-json ` +
         `("${config.terraformPlanJsonPath}") are present; finfocus treats them as mutually ` +
@@ -94,4 +99,85 @@ export function validateProjectedInputs(
     return { warnings, groupBy: 'resource' };
   }
   return { warnings, groupBy };
+}
+
+/**
+ * Validates the inputs, reports the warnings, and returns the input to price
+ * with the comment grouping to use. Throws when the inputs cannot be combined,
+ * so the action stops before it installs anything.
+ */
+export function prepareProjectedInput(
+  config: Parameters<typeof validateProjectedInputs>[0],
+  pulumiPlanExists: boolean,
+  onWarning: (message: string) => void = core.warning,
+): { input: ProjectedInput; groupBy: string | undefined } {
+  const check = validateProjectedInputs(config, pulumiPlanExists);
+  if (check.error) {
+    throw new Error(check.error);
+  }
+  check.warnings.forEach((warning) => onWarning(warning));
+  return { input: resolveProjectedInput(config), groupBy: check.groupBy };
+}
+
+/**
+ * `terraform show -json` output: a saved plan has `planned_values`, while
+ * `terraform show -json` without a plan file prints the state, which has
+ * `values` instead. OpenTofu writes the same keys.
+ */
+function terraformDocumentKind(document: unknown): 'plan' | 'state' | undefined {
+  if (typeof document !== 'object' || document === null) {
+    return undefined;
+  }
+  const record = document as Record<string, unknown>;
+  if (typeof record.format_version !== 'string' || typeof record.terraform_version !== 'string') {
+    return undefined;
+  }
+  return typeof record.planned_values === 'object' && record.planned_values !== null
+    ? 'plan'
+    : 'state';
+}
+
+/**
+ * The error for an input file whose content does not match its input. finfocus
+ * prices each of these mismatches at a silent $0, which every budget gate passes.
+ */
+export function projectedInputDocumentError(
+  input: ProjectedInput,
+  document: unknown,
+): string | undefined {
+  const kind = terraformDocumentKind(document);
+  if (input.kind === 'terraform-plan' && kind === 'state') {
+    return (
+      `${input.path} is Terraform state output, not a plan: it has no planned_values. Run ` +
+      '`terraform show -json tfplan` on a saved plan, or pass the state with terraform-state.'
+    );
+  }
+  if (input.kind === 'pulumi-plan' && kind === 'plan') {
+    return (
+      `${input.path} looks like a Terraform plan; use terraform-plan-json instead of ` +
+      'pulumi-plan-json. As a Pulumi plan it would price at $0.'
+    );
+  }
+  if (input.kind === 'pulumi-plan' && kind === 'state') {
+    return (
+      `${input.path} looks like Terraform state output; use terraform-state instead of ` +
+      'pulumi-plan-json. As a Pulumi plan it would price at $0.'
+    );
+  }
+  return undefined;
+}
+
+/** The plan file dismiss and snooze may read. finfocus rejects --terraform-plan there. */
+export function dismissalPlanPath(
+  input: ProjectedInput,
+  pulumiPlanExists: boolean,
+): string | undefined {
+  return input.kind === 'pulumi-plan' && pulumiPlanExists ? input.path : undefined;
+}
+
+/** Why `cost actual` cannot run for this input, or undefined when it can. */
+export function actualCostsSkipReason(input: ProjectedInput): string | undefined {
+  return input.kind === 'terraform-plan'
+    ? 'cost actual has no --terraform-plan; actual costs are not available for a Terraform plan input.'
+    : undefined;
 }

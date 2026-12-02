@@ -302,6 +302,13 @@ describe('supportsTerraformPlan', () => {
     expect(supportsTerraformPlan(version)).toBe(expected);
   });
 
+  it('says the version is unknown when finfocus --version cannot be read', () => {
+    expect(terraformPlanVersionError('0.0.0')).toBe(
+      'terraform-plan-json needs finfocus v0.5.4 or later, and the installed finfocus ' +
+        'version could not be read. Set finfocus-version to latest or v0.5.4+.',
+    );
+  });
+
   it('names the input, the installed version and the minimum when the CLI is too old', () => {
     expect(terraformPlanVersionError('0.5.3')).toBe(
       'terraform-plan-json needs finfocus v0.5.4 or later (installed v0.5.3). ' +

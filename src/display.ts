@@ -3,6 +3,7 @@ import * as fs from 'fs';
 
 import { ActionConfiguration, FinfocusReport, FinfocusResource, isV041Diff } from './types.js';
 import { jsonErrorWithoutExcerpt } from './errors.js';
+import { ProjectedInput } from './projected-input.js';
 
 const CHANGE_OPS = new Set([
   'create',
@@ -145,6 +146,25 @@ export function serviceOf(resourceType: string): string {
 
 export function resourceName(resourceId: string): string {
   return resourceId.split('::').pop() || resourceId;
+}
+
+/**
+ * The report the comment shows, with each resource's change: finfocus's own
+ * operation for a Terraform plan, the Pulumi plan op otherwise.
+ */
+export function annotateReportForComment(
+  report: FinfocusReport,
+  input: ProjectedInput,
+  config: ActionConfiguration,
+): FinfocusReport {
+  if (input.kind === 'terraform-plan') {
+    return annotateReportFromOperations(report);
+  }
+  return annotateReportFromPlan(
+    report,
+    config.pulumiPlanJsonPath,
+    config.showOnlyChanges === true || (config.groupBy ?? '').startsWith('tag:'),
+  );
 }
 
 /**

@@ -1,0 +1,26 @@
+{
+  "finfocus": {
+    "summary": {
+      "totalMonthly": 0,
+      "totalHourly": 0,
+      "currency": "USD",
+      "byProvider": {},
+      "byService": {},
+      "byAdapter": {},
+      "resources": []
+    },
+    "resources": [],
+    "diff": {
+      "totalBefore": 0,
+      "totalAfter": 0,
+      "totalDelta": 0,
+      "currency": "USD",
+      "creates": 0,
+      "updates": 0,
+      "deletes": 0,
+      "unchanged": 0
+    },
+    "emptyPlan": true,
+    "profile": "default"
+  }
+}

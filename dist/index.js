@@ -31108,9 +31108,8 @@ module.exports = {
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
-/* harmony export */   HB: () => (/* binding */ annotateReportFromOperations),
 /* harmony export */   Lh: () => (/* binding */ parseSortBy),
-/* harmony export */   MH: () => (/* binding */ annotateReportFromPlan),
+/* harmony export */   NX: () => (/* binding */ annotateReportForComment),
 /* harmony export */   Pq: () => (/* binding */ parseResourceFilters),
 /* harmony export */   Wk: () => (/* binding */ formatDisplaySections),
 /* harmony export */   eh: () => (/* binding */ parseGroupBy),
@@ -31119,7 +31118,7 @@ module.exports = {
 /* harmony export */   qr: () => (/* binding */ parseMaxResourcesDisplayed),
 /* harmony export */   yi: () => (/* binding */ parseMinCostThreshold)
 /* harmony export */ });
-/* unused harmony exports providerOf, serviceOf, resourceName, selectResources */
+/* unused harmony exports providerOf, serviceOf, resourceName, annotateReportFromOperations, annotateReportFromPlan, selectResources */
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2398);
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9896);
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(fs__WEBPACK_IMPORTED_MODULE_1__);
@@ -31239,6 +31238,16 @@ function serviceOf(resourceType) {
 }
 function resourceName(resourceId) {
     return resourceId.split('::').pop() || resourceId;
+}
+/**
+ * The report the comment shows, with each resource's change: finfocus's own
+ * operation for a Terraform plan, the Pulumi plan op otherwise.
+ */
+function annotateReportForComment(report, input, config) {
+    if (input.kind === 'terraform-plan') {
+        return annotateReportFromOperations(report);
+    }
+    return annotateReportFromPlan(report, config.pulumiPlanJsonPath, config.showOnlyChanges === true || (config.groupBy ?? '').startsWith('tag:'));
 }
 /**
  * For a Terraform plan input, finfocus reports each resource's plan operation
@@ -31667,10 +31676,19 @@ function jsonErrorWithoutExcerpt(err) {
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   AM: () => (/* binding */ projectedInputDocumentError),
+/* harmony export */   I: () => (/* binding */ dismissalPlanPath),
 /* harmony export */   O_: () => (/* binding */ projectedInputArgs),
-/* harmony export */   UL: () => (/* binding */ validateProjectedInputs),
-/* harmony export */   fG: () => (/* binding */ resolveProjectedInput)
+/* harmony export */   QP: () => (/* binding */ actualCostsSkipReason),
+/* harmony export */   fG: () => (/* binding */ resolveProjectedInput),
+/* harmony export */   kx: () => (/* binding */ prepareProjectedInput)
 /* harmony export */ });
+/* unused harmony export validateProjectedInputs */
+/* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2398);
+/* harmony import */ var path__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(6928);
+/* harmony import */ var path__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(path__WEBPACK_IMPORTED_MODULE_1__);
+
+
 /**
  * Chooses the single input finfocus `cost projected` prices. finfocus treats
  * the input flags as mutually exclusive. A Terraform plan or state wins over
@@ -31722,7 +31740,8 @@ function validateProjectedInputs(config, pulumiPlanExists) {
             groupBy,
         };
     }
-    if (pulumiPlanExists) {
+    if (pulumiPlanExists &&
+        path__WEBPACK_IMPORTED_MODULE_1__.resolve(config.pulumiPlanJsonPath) !== path__WEBPACK_IMPORTED_MODULE_1__.resolve(config.terraformPlanJsonPath)) {
         warnings.push(`Both pulumi-plan-json ("${config.pulumiPlanJsonPath}") and terraform-plan-json ` +
             `("${config.terraformPlanJsonPath}") are present; finfocus treats them as mutually ` +
             'exclusive. Using --terraform-plan.');
@@ -31733,6 +31752,66 @@ function validateProjectedInputs(config, pulumiPlanExists) {
         return { warnings, groupBy: 'resource' };
     }
     return { warnings, groupBy };
+}
+/**
+ * Validates the inputs, reports the warnings, and returns the input to price
+ * with the comment grouping to use. Throws when the inputs cannot be combined,
+ * so the action stops before it installs anything.
+ */
+function prepareProjectedInput(config, pulumiPlanExists, onWarning = _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e) {
+    const check = validateProjectedInputs(config, pulumiPlanExists);
+    if (check.error) {
+        throw new Error(check.error);
+    }
+    check.warnings.forEach((warning) => onWarning(warning));
+    return { input: resolveProjectedInput(config), groupBy: check.groupBy };
+}
+/**
+ * `terraform show -json` output: a saved plan has `planned_values`, while
+ * `terraform show -json` without a plan file prints the state, which has
+ * `values` instead. OpenTofu writes the same keys.
+ */
+function terraformDocumentKind(document) {
+    if (typeof document !== 'object' || document === null) {
+        return undefined;
+    }
+    const record = document;
+    if (typeof record.format_version !== 'string' || typeof record.terraform_version !== 'string') {
+        return undefined;
+    }
+    return typeof record.planned_values === 'object' && record.planned_values !== null
+        ? 'plan'
+        : 'state';
+}
+/**
+ * The error for an input file whose content does not match its input. finfocus
+ * prices each of these mismatches at a silent $0, which every budget gate passes.
+ */
+function projectedInputDocumentError(input, document) {
+    const kind = terraformDocumentKind(document);
+    if (input.kind === 'terraform-plan' && kind === 'state') {
+        return (`${input.path} is Terraform state output, not a plan: it has no planned_values. Run ` +
+            '`terraform show -json tfplan` on a saved plan, or pass the state with terraform-state.');
+    }
+    if (input.kind === 'pulumi-plan' && kind === 'plan') {
+        return (`${input.path} looks like a Terraform plan; use terraform-plan-json instead of ` +
+            'pulumi-plan-json. As a Pulumi plan it would price at $0.');
+    }
+    if (input.kind === 'pulumi-plan' && kind === 'state') {
+        return (`${input.path} looks like Terraform state output; use terraform-state instead of ` +
+            'pulumi-plan-json. As a Pulumi plan it would price at $0.');
+    }
+    return undefined;
+}
+/** The plan file dismiss and snooze may read. finfocus rejects --terraform-plan there. */
+function dismissalPlanPath(input, pulumiPlanExists) {
+    return input.kind === 'pulumi-plan' && pulumiPlanExists ? input.path : undefined;
+}
+/** Why `cost actual` cannot run for this input, or undefined when it can. */
+function actualCostsSkipReason(input) {
+    return input.kind === 'terraform-plan'
+        ? 'cost actual has no --terraform-plan; actual costs are not available for a Terraform plan input.'
+        : undefined;
 }
 
 
@@ -37191,6 +37270,8 @@ const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
  * with no changes.
  */
 const TERRAFORM_PLAN_MIN_VERSION = '0.5.4';
+/** What `getFinfocusVersion` returns when `finfocus --version` cannot be read. */
+const UNKNOWN_VERSION = '0.0.0';
 /**
  * Get the installed finfocus version by running `finfocus --version`.
  * Returns '0.0.0' if version cannot be determined.
@@ -37203,10 +37284,10 @@ async function getFinfocusVersion() {
         });
         // Parse "finfocus v0.2.5" or "finfocus 0.2.5" format
         const match = output.stdout.match(/v?(\d+\.\d+\.\d+)/);
-        return match ? match[1] : '0.0.0';
+        return match ? match[1] : UNKNOWN_VERSION;
     }
     catch {
-        return '0.0.0';
+        return UNKNOWN_VERSION;
     }
 }
 /**
@@ -37228,8 +37309,11 @@ function supportsTerraformPlan(version) {
     return isAtLeastVersion(version, TERRAFORM_PLAN_MIN_VERSION);
 }
 function terraformPlanVersionError(version) {
-    return (`terraform-plan-json needs finfocus v${TERRAFORM_PLAN_MIN_VERSION} or later ` +
-        `(installed v${version.replace(/^v/, '')}). ` +
+    const installed = version.replace(/^v/, '');
+    const found = installed === UNKNOWN_VERSION
+        ? ', and the installed finfocus version could not be read.'
+        : ` (installed v${installed}).`;
+    return (`terraform-plan-json needs finfocus v${TERRAFORM_PLAN_MIN_VERSION} or later${found} ` +
         `Set finfocus-version to latest or v${TERRAFORM_PLAN_MIN_VERSION}+.`);
 }
 /**
@@ -37864,14 +37948,6 @@ const MISSING_INPUT_HINTS = {
     'terraform-plan': (inputPath) => ` Run \`terraform show -json tfplan > ${inputPath}\` (or \`tofu show -json\`) first.`,
     'terraform-state': () => '',
 };
-/** `terraform show -json` output, which a Pulumi preview never has. */
-function isTerraformPlanDocument(document) {
-    if (typeof document !== 'object' || document === null) {
-        return false;
-    }
-    const record = document;
-    return typeof record.format_version === 'string' && typeof record.terraform_version === 'string';
-}
 class Analyzer {
     async runAnalysis(planPath, config) {
         const debug = config?.debug === true;
@@ -37939,9 +38015,9 @@ class Analyzer {
             }
             throw new Error(`Input file is not valid JSON: ${reason}`, { cause: parseErr });
         }
-        if (input.kind === 'pulumi-plan' && isTerraformPlanDocument(parsedInput)) {
-            throw new Error(`${inputPath} looks like a Terraform plan; use terraform-plan-json instead of ` +
-                'pulumi-plan-json. As a Pulumi plan it would price at $0.');
+        const documentError = (0,projected_input/* projectedInputDocumentError */.AM)(input, parsedInput);
+        if (documentError) {
+            throw new Error(documentError);
         }
         const args = ['cost', 'projected', ...(0,projected_input/* projectedInputArgs */.O_)(input), '--output', 'json'];
         args.push(...(0,display/* filterArgs */.et)(config?.resourceFilters));
@@ -44972,13 +45048,9 @@ async function run() {
                 }
             }
         }
-        const inputCheck = (0,projected_input/* validateProjectedInputs */.UL)(config, external_fs_.existsSync(config.pulumiPlanJsonPath));
-        if (inputCheck.error) {
-            throw new Error(inputCheck.error);
-        }
-        inputCheck.warnings.forEach((warning) => lib_core/* warning */.$e(warning));
-        config.groupBy = inputCheck.groupBy;
-        const projectedInput = (0,projected_input/* resolveProjectedInput */.fG)(config);
+        const prepared = (0,projected_input/* prepareProjectedInput */.kx)(config, external_fs_.existsSync(config.pulumiPlanJsonPath));
+        config.groupBy = prepared.groupBy;
+        const projectedInput = prepared.input;
         const installer = new Installer();
         const pluginManager = new PluginManager();
         const analyzer = new Analyzer();
@@ -45171,9 +45243,7 @@ async function run() {
         if (config.dismissRecommendations || config.snoozeRecommendations) {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('🙈 Applying recommendation dismissals');
-            const planForDismissal = projectedInput.kind === 'pulumi-plan' && planFileExists
-                ? config.pulumiPlanJsonPath
-                : undefined;
+            const planForDismissal = (0,projected_input/* dismissalPlanPath */.I)(projectedInput, planFileExists);
             await analyzer.applyRecommendationLifecycle(planForDismissal, config);
             lib_core/* endGroup */.N4();
         }
@@ -45218,8 +45288,9 @@ async function run() {
             lib_core/* endGroup */.N4();
         }
         let actualCostReport;
-        if (config.includeActualCosts && projectedInput.kind === 'terraform-plan') {
-            lib_core/* warning */.$e('cost actual has no --terraform-plan; actual costs are not available for a Terraform plan input.');
+        const actualCostsSkip = (0,projected_input/* actualCostsSkipReason */.QP)(projectedInput);
+        if (config.includeActualCosts && actualCostsSkip) {
+            lib_core/* warning */.$e(actualCostsSkip);
         }
         else if (config.includeActualCosts) {
             lib_core/* info */.pq('');
@@ -45254,9 +45325,7 @@ async function run() {
         const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
         const shouldPost = config.postComment && Boolean(config.githubToken);
         if (commentPath || shouldPost) {
-            const commentReport = projectedInput.kind === 'terraform-plan'
-                ? (0,display/* annotateReportFromOperations */.HB)(report)
-                : (0,display/* annotateReportFromPlan */.MH)(report, config.pulumiPlanJsonPath, config.showOnlyChanges === true || (config.groupBy ?? '').startsWith('tag:'));
+            const commentReport = (0,display/* annotateReportForComment */.NX)(report, projectedInput, config);
             if (commentPath) {
                 lib_core/* info */.pq('');
                 lib_core/* startGroup */.Oh('💬 Writing PR comment body');

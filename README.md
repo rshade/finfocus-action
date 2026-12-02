@@ -212,8 +212,14 @@ plan. The action never runs Terraform or OpenTofu itself.
 - `terraform-plan-json` cannot be combined with `terraform-state`,
   `analyzer-mode`, or `state-only`. With an existing `pulumi-plan-json` file
   the action warns and uses the Terraform plan.
-- A Terraform plan passed as `pulumi-plan-json` fails with a message naming
-  `terraform-plan-json`, instead of pricing at $0.
+- The budget gate and the projected total price what the plan creates or
+  changes. A plan with no changes prices at $0 and passes
+  `fail-on-budget-breach` whatever the stack already costs; use
+  `terraform-state` to gate on the deployed total.
+- `terraform show -json` without the `tfplan` argument prints the state, not
+  a plan. finfocus would price that at $0, so the action fails and says to
+  pass the plan or use `terraform-state`. A Terraform plan or state output
+  passed as `pulumi-plan-json` fails the same way, naming the right input.
 - It needs finfocus v0.5.4 or later. With an older `finfocus-version` the
   action fails right after install and names the installed version.
 

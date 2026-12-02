@@ -210,13 +210,18 @@ main.ts
   (OpenTofu's `tofu show -json` has the same shape), priced with `cost projected
   --terraform-plan`. It needs finfocus v0.5.4: the flag exists from v0.5.2, but v0.5.2 and
   v0.5.3 print text, not JSON, for a plan with no changes. A Terraform plan passed as
-  `pulumi-plan-json` prices at a silent $0, so `runAnalysis` rejects a document with
-  `format_version` and `terraform_version`. Each resource carries a finfocus `operation`
+  `pulumi-plan-json` prices at a silent $0, and so does `terraform show -json` state output
+  (`values`, no `planned_values`) given as `terraform-plan-json`.
+  `projectedInputDocumentError()` rejects both before finfocus runs. A no-change plan
+  prices at $0, so the budget gate on a Terraform plan only sees what the plan adds. Each resource carries a finfocus `operation`
   (`create`, `update`, `delete`, `replace`, `same`); the comment's change column and
   `show-only-changes` use it. `cost actual` has no `--terraform-plan` and is skipped with a
   warning; dismiss and snooze run without a plan flag. Tag grouping falls back to `resource`.
   Fixtures from Terraform 1.16.1 and finfocus v0.5.11 are in
-  `__tests__/fixtures/finfocus-v0.5.11/`.
+  `__tests__/fixtures/finfocus-v0.5.11/`. `main.ts` keeps only the wiring: the input
+  decisions are pure functions in `projected-input.ts` (`prepareProjectedInput`,
+  `dismissalPlanPath`, `actualCostsSkipReason`) and `display.ts`
+  (`annotateReportForComment`), because no test imports `main.ts`.
 - Supports() decline reasons are the `notes` text `(declined by <plugin>: <reason>)` on a
   resource. They are not the report `errors` array.
 - Resource filters are finfocus `--filter` expressions (`type=ec2` is a case-insensitive

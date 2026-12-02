@@ -18,7 +18,11 @@ import {
   supportsTerraformPlan,
   terraformPlanVersionError,
 } from './install.js';
-import { resolveProjectedInput, validateProjectedInputs } from './projected-input.js';
+import {
+  actualCostsSkipReason,
+  dismissalPlanPath,
+  prepareProjectedInput,
+} from './projected-input.js';
 import { forecastedAlertWarning, parseBudgetAlerts } from './budget-alerts.js';
 import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
@@ -29,8 +33,7 @@ import { calculateAchievableSavings } from './formatter.js';
 import { Commenter } from './comment.js';
 import { ConfigManager } from './config.js';
 import {
-  annotateReportFromOperations,
-  annotateReportFromPlan,
+  annotateReportForComment,
   parseGroupBy,
   parseMaxResourcesDisplayed,
   parseMinCostThreshold,
@@ -339,13 +342,9 @@ async function run(): Promise<void> {
       }
     }
 
-    const inputCheck = validateProjectedInputs(config, fs.existsSync(config.pulumiPlanJsonPath));
-    if (inputCheck.error) {
-      throw new Error(inputCheck.error);
-    }
-    inputCheck.warnings.forEach((warning) => core.warning(warning));
-    config.groupBy = inputCheck.groupBy;
-    const projectedInput = resolveProjectedInput(config);
+    const prepared = prepareProjectedInput(config, fs.existsSync(config.pulumiPlanJsonPath));
+    config.groupBy = prepared.groupBy;
+    const projectedInput = prepared.input;
 
     const installer = new Installer();
     const pluginManager = new PluginManager();
@@ -570,10 +569,7 @@ async function run(): Promise<void> {
     if (config.dismissRecommendations || config.snoozeRecommendations) {
       core.info('');
       core.startGroup('🙈 Applying recommendation dismissals');
-      const planForDismissal =
-        projectedInput.kind === 'pulumi-plan' && planFileExists
-          ? config.pulumiPlanJsonPath
-          : undefined;
+      const planForDismissal = dismissalPlanPath(projectedInput, planFileExists);
       await analyzer.applyRecommendationLifecycle(planForDismissal, config);
       core.endGroup();
     }
@@ -628,10 +624,9 @@ async function run(): Promise<void> {
     }
 
     let actualCostReport: ActualCostReport | undefined;
-    if (config.includeActualCosts && projectedInput.kind === 'terraform-plan') {
-      core.warning(
-        'cost actual has no --terraform-plan; actual costs are not available for a Terraform plan input.',
-      );
+    const actualCostsSkip = actualCostsSkipReason(projectedInput);
+    if (config.includeActualCosts && actualCostsSkip) {
+      core.warning(actualCostsSkip);
     } else if (config.includeActualCosts) {
       core.info('');
       core.startGroup('📉 Running actual cost analysis');
@@ -674,14 +669,7 @@ async function run(): Promise<void> {
     const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
     const shouldPost = config.postComment && Boolean(config.githubToken);
     if (commentPath || shouldPost) {
-      const commentReport =
-        projectedInput.kind === 'terraform-plan'
-          ? annotateReportFromOperations(report)
-          : annotateReportFromPlan(
-              report,
-              config.pulumiPlanJsonPath,
-              config.showOnlyChanges === true || (config.groupBy ?? '').startsWith('tag:'),
-            );
+      const commentReport = annotateReportForComment(report, projectedInput, config);
       if (commentPath) {
         core.info('');
         core.startGroup('💬 Writing PR comment body');

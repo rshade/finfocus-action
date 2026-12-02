@@ -1,8 +1,36 @@
+import * as fs from 'fs';
+import * as path from 'path';
 import {
-  resolveProjectedInput,
+  actualCostsSkipReason,
+  dismissalPlanPath,
+  prepareProjectedInput,
   projectedInputArgs,
+  projectedInputDocumentError,
+  resolveProjectedInput,
   validateProjectedInputs,
 } from '../../src/projected-input.js';
+
+const fixture = (name: string): unknown =>
+  JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'finfocus-v0.5.11', name), 'utf8'),
+  );
+const pulumiPreview = JSON.parse(
+  fs.readFileSync(
+    path.join(__dirname, '..', 'fixtures', 'finfocus-v0.4.1', 'aws-simple-plan-with-region.json'),
+    'utf8',
+  ),
+);
+const terraformPlan = {
+  kind: 'terraform-plan',
+  flag: '--terraform-plan',
+  path: 'tf.json',
+} as const;
+const pulumiPlan = { kind: 'pulumi-plan', flag: '--pulumi-json', path: 'plan.json' } as const;
+const terraformState = {
+  kind: 'terraform-state',
+  flag: '--terraform-state',
+  path: 's.tfstate',
+} as const;
 
 describe('resolveProjectedInput', () => {
   it.each([
@@ -94,5 +122,93 @@ describe('validateProjectedInputs', () => {
 
   it('keeps tag grouping for a Pulumi plan', () => {
     expect(validateProjectedInputs({ ...base, groupBy: 'tag:env' }, true).groupBy).toBe('tag:env');
+  });
+});
+
+describe('projectedInputDocumentError', () => {
+  const plan = fixture('terraform-plan.json');
+  const stateDump = fixture('terraform-show-state.json');
+
+  it.each([
+    ['a Terraform plan as terraform-plan-json', terraformPlan, plan],
+    ['a no-change Terraform plan', terraformPlan, fixture('terraform-plan-no-changes.json')],
+    ['a Pulumi preview as pulumi-plan-json', pulumiPlan, pulumiPreview],
+  ])('accepts %s', (_name, input, document) => {
+    expect(projectedInputDocumentError(input, document)).toBeUndefined();
+  });
+
+  it('rejects terraform show -json state output given as a plan, which prices at $0', () => {
+    expect(projectedInputDocumentError(terraformPlan, stateDump)).toBe(
+      'tf.json is Terraform state output, not a plan: it has no planned_values. Run ' +
+        '`terraform show -json tfplan` on a saved plan, or pass the state with terraform-state.',
+    );
+  });
+
+  it('points a Terraform plan given as pulumi-plan-json at terraform-plan-json', () => {
+    expect(projectedInputDocumentError(pulumiPlan, plan)).toContain(
+      'plan.json looks like a Terraform plan; use terraform-plan-json',
+    );
+  });
+
+  it('points Terraform state output given as pulumi-plan-json at terraform-state', () => {
+    expect(projectedInputDocumentError(pulumiPlan, stateDump)).toContain(
+      'plan.json looks like Terraform state output; use terraform-state',
+    );
+  });
+});
+
+describe('prepareProjectedInput', () => {
+  it('throws the validation error before anything runs', () => {
+    expect(() =>
+      prepareProjectedInput(
+        { pulumiPlanJsonPath: 'plan.json', terraformPlanJsonPath: 't.json', analyzerMode: true },
+        false,
+        jest.fn(),
+      ),
+    ).toThrow('analyzer-mode is Pulumi-only');
+  });
+
+  it('reports warnings and returns the input with the grouping to use', () => {
+    const warn = jest.fn();
+    const prepared = prepareProjectedInput(
+      { pulumiPlanJsonPath: 'plan.json', terraformPlanJsonPath: 't.json', groupBy: 'tag:env' },
+      true,
+      warn,
+    );
+    expect(prepared).toEqual({
+      input: { kind: 'terraform-plan', flag: '--terraform-plan', path: 't.json' },
+      groupBy: 'resource',
+    });
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('validateProjectedInputs with one file for both inputs', () => {
+  it('does not warn when terraform-plan-json is the default plan.json', () => {
+    expect(
+      validateProjectedInputs(
+        { pulumiPlanJsonPath: 'plan.json', terraformPlanJsonPath: './plan.json' },
+        true,
+      ).warnings,
+    ).toEqual([]);
+  });
+});
+
+describe('dismissalPlanPath', () => {
+  it.each([
+    ['a Pulumi plan on disk', pulumiPlan, true, 'plan.json'],
+    ['a missing Pulumi plan', pulumiPlan, false, undefined],
+    ['a Terraform plan, which dismiss rejects', terraformPlan, true, undefined],
+    ['a Terraform state', terraformState, true, undefined],
+  ])('uses %s', (_name, input, exists, expected) => {
+    expect(dismissalPlanPath(input, exists)).toBe(expected);
+  });
+});
+
+describe('actualCostsSkipReason', () => {
+  it('skips cost actual for a Terraform plan only', () => {
+    expect(actualCostsSkipReason(terraformPlan)).toContain('cost actual has no --terraform-plan');
+    expect(actualCostsSkipReason(pulumiPlan)).toBeUndefined();
+    expect(actualCostsSkipReason(terraformState)).toBeUndefined();
   });
 });

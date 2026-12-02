@@ -28,6 +28,7 @@ import {
 import { filterArgs } from './display.js';
 import {
   ProjectedInputKind,
+  projectedInputDocumentError,
   projectedInputArgs,
   resolveProjectedInput,
 } from './projected-input.js';
@@ -77,15 +78,6 @@ const MISSING_INPUT_HINTS: Record<ProjectedInputKind, (inputPath: string) => str
     ` Run \`terraform show -json tfplan > ${inputPath}\` (or \`tofu show -json\`) first.`,
   'terraform-state': () => '',
 };
-
-/** `terraform show -json` output, which a Pulumi preview never has. */
-function isTerraformPlanDocument(document: unknown): boolean {
-  if (typeof document !== 'object' || document === null) {
-    return false;
-  }
-  const record = document as Record<string, unknown>;
-  return typeof record.format_version === 'string' && typeof record.terraform_version === 'string';
-}
 
 export class Analyzer implements IAnalyzer {
   async runAnalysis(planPath: string, config?: ActionConfiguration): Promise<FinfocusReport> {
@@ -166,11 +158,9 @@ export class Analyzer implements IAnalyzer {
       throw new Error(`Input file is not valid JSON: ${reason}`, { cause: parseErr });
     }
 
-    if (input.kind === 'pulumi-plan' && isTerraformPlanDocument(parsedInput)) {
-      throw new Error(
-        `${inputPath} looks like a Terraform plan; use terraform-plan-json instead of ` +
-          'pulumi-plan-json. As a Pulumi plan it would price at $0.',
-      );
+    const documentError = projectedInputDocumentError(input, parsedInput);
+    if (documentError) {
+      throw new Error(documentError);
     }
 
     const args = ['cost', 'projected', ...projectedInputArgs(input), '--output', 'json'];
