@@ -371,3 +371,51 @@ describe('comment sections for v0.4 features', () => {
     ]);
   });
 });
+
+describe('a recommendation without estimated_savings', () => {
+  // finfocus omits estimated_savings when it is zero, as aws-public does for
+  // "Upgrade from m5.large to m6i.large ... at same or lower cost".
+  const zeroSavings = {
+    resource_id: 'aws_instance.web',
+    action_type: 'RECOMMENDATION_ACTION_TYPE_MODIFY',
+    description: 'Upgrade from m5.large to m6i.large for better performance at same or lower cost',
+    currency: 'USD',
+    status: 'Active',
+    id: 'rec-upgrade',
+  };
+  const graviton = {
+    resource_id: 'aws_instance.web',
+    action_type: 'RECOMMENDATION_ACTION_TYPE_MODIFY',
+    description: 'Migrate from m5.large to m6g.large (Graviton) for ~20% cost savings',
+    estimated_savings: 13.87,
+    currency: 'USD',
+    status: 'Active',
+    id: 'rec-graviton',
+  };
+  const recommendationsReport = {
+    summary: { ...baseSummary, total_count: 2, total_savings: 13.87 },
+    recommendations: [zeroSavings, graviton],
+  } as RecommendationsReport;
+
+  it('writes the comment with a dash for the missing savings', () => {
+    const body = formatCommentBody(
+      { summary: { totalMonthly: 70.08, totalHourly: 0.1, currency: 'USD' }, resources: [] },
+      undefined,
+      recommendationsReport,
+    );
+    expect(body).toContain(`| ${zeroSavings.description} | — |`);
+    expect(body).toContain(`| ${graviton.description} | 13.87 USD |`);
+    expect(body).not.toContain('NaN');
+  });
+
+  it('counts it as zero when dismissals change the total', () => {
+    const filtered = hideDismissedRecommendations(
+      {
+        ...recommendationsReport,
+        recommendations: [zeroSavings, graviton, { ...graviton, id: 'gone', status: 'Dismissed' }],
+      },
+      {},
+    );
+    expect(filtered.summary.total_savings).toBe(13.87);
+  });
+});

@@ -35350,7 +35350,7 @@ function hideDismissedRecommendations(report, config) {
         summary: {
             ...report.summary,
             total_count: recommendations.length,
-            total_savings: recommendations.reduce((sum, rec) => sum + rec.estimated_savings, 0),
+            total_savings: recommendations.reduce((sum, rec) => sum + (rec.estimated_savings ?? 0), 0),
             count_by_action_type: countByAction(recommendations),
         },
     };
@@ -38545,7 +38545,7 @@ function calculateAchievableSavings(recommendations) {
     for (const rec of recommendations) {
         const key = `${rec.resource_id}::${rec.action_type}`;
         const current = groups.get(key) ?? 0;
-        groups.set(key, Math.max(current, rec.estimated_savings));
+        groups.set(key, Math.max(current, rec.estimated_savings ?? 0));
     }
     return Array.from(groups.values()).reduce((sum, val) => sum + val, 0);
 }
@@ -38940,7 +38940,9 @@ function formatRecommendationsSection(recommendationsReport) {
     const recRows = recommendationsReport.recommendations
         .map((rec) => {
         const name = rec.resource_id.split('::').pop() || rec.resource_id;
-        const savings = `${rec.estimated_savings.toFixed(2)} ${rec.currency}`;
+        const savings = rec.estimated_savings === undefined
+            ? '—'
+            : `${rec.estimated_savings.toFixed(2)} ${rec.currency}`;
         if (!scored) {
             return `| ${name} | ${rec.description} | ${savings} |`;
         }

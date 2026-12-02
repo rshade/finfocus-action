@@ -53,7 +53,7 @@ export function calculateAchievableSavings(
   for (const rec of recommendations) {
     const key = `${rec.resource_id}::${rec.action_type}`;
     const current = groups.get(key) ?? 0;
-    groups.set(key, Math.max(current, rec.estimated_savings));
+    groups.set(key, Math.max(current, rec.estimated_savings ?? 0));
   }
 
   return Array.from(groups.values()).reduce((sum, val) => sum + val, 0);
@@ -500,7 +500,10 @@ function formatRecommendationsSection(recommendationsReport?: RecommendationsRep
   const recRows = recommendationsReport.recommendations
     .map((rec) => {
       const name = rec.resource_id.split('::').pop() || rec.resource_id;
-      const savings = `${rec.estimated_savings.toFixed(2)} ${rec.currency}`;
+      const savings =
+        rec.estimated_savings === undefined
+          ? '—'
+          : `${rec.estimated_savings.toFixed(2)} ${rec.currency}`;
       if (!scored) {
         return `| ${name} | ${rec.description} | ${savings} |`;
       }

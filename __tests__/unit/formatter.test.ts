@@ -513,6 +513,26 @@ describe('formatCommentBody', () => {
 });
 
 describe('calculateAchievableSavings', () => {
+  it('counts a recommendation without estimated_savings as zero, not NaN', () => {
+    expect(
+      calculateAchievableSavings([
+        {
+          resource_id: 'aws_instance.web',
+          action_type: 'MODIFY',
+          description: 'Upgrade at same or lower cost',
+          currency: 'USD',
+        } as Recommendation,
+        {
+          resource_id: 'aws_instance.web',
+          action_type: 'MODIFY',
+          description: 'Graviton',
+          estimated_savings: 13.87,
+          currency: 'USD',
+        },
+      ]),
+    ).toBe(13.87);
+  });
+
   it('should return 0 for empty recommendations array', () => {
     expect(calculateAchievableSavings([])).toBe(0);
   });

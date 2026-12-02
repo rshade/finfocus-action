@@ -293,7 +293,8 @@ export interface Recommendation {
   resource_id: string;
   action_type: string;
   description: string;
-  estimated_savings: number;
+  /** Monthly savings. finfocus omits the field when the savings are zero. */
+  estimated_savings?: number;
   currency: string;
   /** finfocus recommendation id, used by dismiss and snooze. */
   id?: string;

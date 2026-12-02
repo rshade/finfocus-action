@@ -224,7 +224,7 @@ export function hideDismissedRecommendations(
     summary: {
       ...report.summary,
       total_count: recommendations.length,
-      total_savings: recommendations.reduce((sum, rec) => sum + rec.estimated_savings, 0),
+      total_savings: recommendations.reduce((sum, rec) => sum + (rec.estimated_savings ?? 0), 0),
       count_by_action_type: countByAction(recommendations),
     },
   };
