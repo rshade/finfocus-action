@@ -2,7 +2,8 @@ import * as core from '@actions/core';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { ActionConfiguration, BudgetConfiguration, BudgetAlert } from './types.js';
+import { ActionConfiguration, BudgetConfiguration } from './types.js';
+import { parseBudgetAlerts } from './budget-alerts.js';
 import { parseHujson } from './hujson.js';
 import { SCORING_PLUGIN } from './scoring.js';
 
@@ -175,7 +176,7 @@ export class ConfigManager implements IConfigManager {
     const amount = config.budgetAmount || 0;
     const currency = config.budgetCurrency || 'USD';
     const period = this.validatePeriod(config.budgetPeriod || 'monthly');
-    const alerts = this.parseAlerts(config.budgetAlerts);
+    const alerts = parseBudgetAlerts(config.budgetAlerts);
 
     return {
       amount,
@@ -194,52 +195,6 @@ export class ConfigManager implements IConfigManager {
       return 'monthly';
     }
     return period as 'monthly' | 'quarterly' | 'yearly';
-  }
-
-  private parseAlerts(alertsInput?: string): BudgetAlert[] {
-    const defaultAlerts: BudgetAlert[] = [
-      { threshold: 80, type: 'actual' },
-      { threshold: 100, type: 'forecasted' },
-    ];
-
-    if (!alertsInput || alertsInput.trim() === '') {
-      return defaultAlerts;
-    }
-
-    try {
-      const parsed = JSON.parse(alertsInput) as BudgetAlert[];
-
-      if (!Array.isArray(parsed)) {
-        core.warning('Budget alerts must be an array. Using default alerts.');
-        return defaultAlerts;
-      }
-
-      const validAlerts = parsed.filter((alert) => {
-        if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
-          core.warning(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
-          return false;
-        }
-        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
-          core.warning(
-            `Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`,
-          );
-          return false;
-        }
-        return true;
-      });
-
-      if (validAlerts.length === 0) {
-        core.warning('No valid alerts found. Using default alerts.');
-        return defaultAlerts;
-      }
-
-      return validAlerts;
-    } catch (err) {
-      core.warning(
-        `Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`,
-      );
-      return defaultAlerts;
-    }
   }
 }
 

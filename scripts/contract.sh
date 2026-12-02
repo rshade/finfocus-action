@@ -53,9 +53,10 @@ release_version() {
 
 # Run dist/index.js with the release named by FINFOCUS_BIN in its own HOME
 # under $1, keeping its output in $1/action.log. Extra NAME=value arguments
-# override the default inputs.
+# override the default inputs. With ACTION_EXPECT_FAIL=1 the run must fail.
 invoke_action() {
   local tmp="$1"
+  local expect_fail="${ACTION_EXPECT_FAIL:-0}"
   shift
   local version node_bin
   if [ ! -f "$ROOT/dist/index.js" ]; then
@@ -110,7 +111,12 @@ invoke_action() {
       "$@" \
       "$node_bin" "$ROOT/dist/index.js" | tee "$tmp/action.log"
   ); then
+    [ "$expect_fail" = 1 ] && return 0
     fail "action: dist/index.js failed for finfocus $version"
+    return 1
+  fi
+  if [ "$expect_fail" = 1 ]; then
+    fail "action: dist/index.js passed for finfocus $version, but a failure was expected"
     return 1
   fi
 }
@@ -248,6 +254,26 @@ run_debug_plan_action() {
     fail "debug plan action: Pulumi plan content reached the job log"
   else
     pass "debug plan action: debug log has no Pulumi plan content"
+  fi
+}
+
+# Over-budget gate with the default alerts (issue #155): the job fails, and the
+# log names the alert finfocus reported even without debug.
+run_budget_breach_action() {
+  local tmp="$1/budget-breach"
+  mkdir -p "$tmp"
+  ACTION_EXPECT_FAIL=1 invoke_action "$tmp" \
+    INPUT_BUDGET_AMOUNT="1" \
+    INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_INCLUDE_RECOMMENDATIONS="false" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+
+  if grep -q 'Budget exceeded' "$tmp/action.log" \
+    && grep -q 'BUDGET STATUS' "$tmp/action.log" \
+    && grep -q 'Exceeds 100% threshold' "$tmp/action.log"; then
+    pass "budget-breach action: failed and logged the finfocus BUDGET STATUS block"
+  else
+    fail "budget-breach action: log lacks 'Budget exceeded' or the BUDGET STATUS block"
   fi
 }
 
@@ -482,6 +508,27 @@ EOF
     fail "budget breach: exit=$EXIT (want 10) out=$(grep -c 'BUDGET STATUS' "$tmp/breach.txt") BUDGET STATUS block(s) err=$(tail -n1 "$tmp/err")"
   fi
 
+  # Issue #155: with no budget-alerts, a plan at 92% of the budget ($23.03
+  # against $25) passes the gate on any date. The old default alerts (80%
+  # actual, 100% forecasted) failed it.
+  if [ -x "$ROOT/node_modules/.bin/tsx" ] && (
+    cd "$ROOT" || exit 1
+    env -u PULUMI_HOME FINFOCUS_HOME="$home" BUDGET_AMOUNT=25 \
+      "$ROOT/node_modules/.bin/tsx" "$ROOT/scripts/write-budget-config.ts"
+  ); then
+    run_cmd "$tmp/under.txt" "$tmp/err" \
+      env FINFOCUS_HOME="$home" "$BIN" cost projected \
+      --pulumi-json "$ROOT/__tests__/fixtures/finfocus-v0.4.1/aws-simple-plan-with-region.json" \
+      --exit-on-threshold --exit-code 10
+    if [ "$EXIT" -eq 0 ] && grep -q 'BUDGET STATUS' "$tmp/under.txt"; then
+      pass "default budget alerts: 92% of the budget passes the gate (exit 0)"
+    else
+      fail "default budget alerts: exit=$EXIT (want 0) $(grep -E 'Projected|Status' "$tmp/under.txt" | tr '\n' ' ')"
+    fi
+  else
+    fail "default budget alerts: could not write the budget with ConfigManager"
+  fi
+
   # v0.4.0 prints the budgets struct with fmt's default format, which does not
   # include the amount. A missing budget is the single token <nil>. Exit 10
   # above is what proves the amount was loaded.
@@ -687,6 +734,9 @@ EOF
 
   # 19. Debug with a Pulumi plan never logs the plan (issue #148).
   run_debug_plan_action "$tmp"
+
+  # 20. Over-budget gate logs why it failed (issue #155).
+  run_budget_breach_action "$tmp"
 
   echo
   if [ "$failures" -gt 0 ]; then

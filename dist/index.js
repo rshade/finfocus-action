@@ -37128,7 +37128,7 @@ const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
  */
 async function getFinfocusVersion() {
     try {
-        const output = await exec.getExecOutput('finfocus', ['--version'], {
+        const output = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
             ignoreReturnCode: true,
             silent: true,
         });
@@ -37153,7 +37153,19 @@ function supportsExitCodes(version) {
  * must not contain the entry for them. Accepts an optional leading "v".
  */
 function supportsLanguageHost(version) {
-    return compareVersions(version.replace(/^v/, ''), LANGUAGE_HOST_MIN_VERSION) >= 0;
+    return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
+}
+/**
+ * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
+ * leading "v") is `min` or later. A version that does not parse is never at
+ * least `min`, so callers treat an unknown binary as the oldest supported one.
+ */
+function isAtLeastVersion(version, min) {
+    const normalized = version.replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(normalized)) {
+        return false;
+    }
+    return compareVersions(normalized, min) >= 0;
 }
 /**
  * Compare two semantic versions.
@@ -37386,6 +37398,83 @@ class Installer {
 
 // EXTERNAL MODULE: ./src/projected-input.ts
 var projected_input = __nccwpck_require__(7002);
+;// CONCATENATED MODULE: ./src/budget-alerts.ts
+
+
+/**
+ * One alert at 100% of the budget. finfocus `cost projected` compares the
+ * plan's projected monthly cost with each alert, so this fails
+ * `fail-on-budget-breach` only when the projected cost reaches `budget-amount`.
+ */
+const DEFAULT_BUDGET_ALERTS = Object.freeze([
+    { threshold: 100, type: 'actual' },
+]);
+/**
+ * First finfocus release that evaluates `forecasted` alerts on a projected plan
+ * without extrapolating from the day of the month (rshade/finfocus#2271).
+ */
+const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
+function defaults() {
+    return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
+}
+/**
+ * Parses the `budget-alerts` input. Empty input gives the default; invalid
+ * entries are dropped with a warning, and input with no valid entry falls back
+ * to the default with a warning. A caller that parses the input again can pass
+ * a no-op `onWarning` so the same warning is not repeated.
+ */
+function parseBudgetAlerts(alertsInput, onWarning = lib_core/* warning */.$e) {
+    if (!alertsInput || alertsInput.trim() === '') {
+        return defaults();
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(alertsInput);
+    }
+    catch (err) {
+        onWarning(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
+        return defaults();
+    }
+    if (!Array.isArray(parsed)) {
+        onWarning('Budget alerts must be an array. Using default alerts.');
+        return defaults();
+    }
+    const validAlerts = parsed.filter((alert) => {
+        if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
+            onWarning(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
+            return false;
+        }
+        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
+            onWarning(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
+            return false;
+        }
+        return true;
+    });
+    if (validAlerts.length === 0) {
+        onWarning('No valid alerts found. Using default alerts.');
+        return defaults();
+    }
+    return validAlerts.map(({ threshold, type }) => ({ threshold, type }));
+}
+/**
+ * The warning for a `forecasted` alert under `fail-on-budget-breach` when the
+ * installed finfocus predates v0.5.11. Those releases treat the projected
+ * monthly cost as month-to-date spend and extrapolate it by the day of the
+ * month, so the gate can fail a plan that is under budget.
+ */
+function forecastedAlertWarning(alerts, failOnBudgetBreach, finfocusVersion) {
+    if (!failOnBudgetBreach || !alerts.some((alert) => alert.type === 'forecasted')) {
+        return undefined;
+    }
+    if (isAtLeastVersion(finfocusVersion, FORECASTED_ALERTS_FIXED_VERSION)) {
+        return undefined;
+    }
+    return (`budget-alerts has a "forecasted" alert and fail-on-budget-breach is on. finfocus ` +
+        `${finfocusVersion} forecasts a plan's projected cost from the day of the month, so the ` +
+        `gate can fail a plan that is under budget. Use finfocus v${FORECASTED_ALERTS_FIXED_VERSION} ` +
+        `or later, or an "actual" alert.`);
+}
+
 ;// CONCATENATED MODULE: ./src/scoring.ts
 /**
  * The only scoring plugin the action configures. finfocus v0.5.0 renamed the
@@ -37640,6 +37729,7 @@ class PluginManager {
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
 ;// CONCATENATED MODULE: ./src/analyze.ts
+
 
 
 
@@ -38307,7 +38397,7 @@ class Analyzer {
             lib_core/* info */.pq(`  Percent used: ${percentUsed.toFixed(1)}%`);
         }
         // Parse and evaluate alerts
-        const alertsConfig = this.parseAlerts(config.budgetAlerts);
+        const alertsConfig = parseBudgetAlerts(config.budgetAlerts);
         const alerts = alertsConfig.map((alert) => {
             const triggered = percentUsed >= alert.threshold;
             if (debug && triggered) {
@@ -38329,43 +38419,6 @@ class Analyzer {
             percentUsed,
             alerts: alerts.length > 0 ? alerts : undefined,
         };
-    }
-    parseAlerts(alertsInput) {
-        // Default alerts if none provided
-        const defaultAlerts = [
-            { threshold: 80, type: 'actual' },
-            { threshold: 100, type: 'forecasted' },
-        ];
-        if (!alertsInput || alertsInput.trim() === '') {
-            return defaultAlerts;
-        }
-        try {
-            const parsed = JSON.parse(alertsInput);
-            if (!Array.isArray(parsed)) {
-                lib_core/* warning */.$e('Budget alerts must be an array. Using default alerts.');
-                return defaultAlerts;
-            }
-            const validAlerts = parsed.filter((alert) => {
-                if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
-                    lib_core/* warning */.$e(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
-                    return false;
-                }
-                if (alert.type !== 'actual' && alert.type !== 'forecasted') {
-                    lib_core/* warning */.$e(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
-                    return false;
-                }
-                return true;
-            });
-            if (validAlerts.length === 0) {
-                lib_core/* warning */.$e('No valid alerts found. Using default alerts.');
-                return defaultAlerts;
-            }
-            return validAlerts;
-        }
-        catch (err) {
-            lib_core/* warning */.$e(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
-            return defaultAlerts;
-        }
     }
     policyPackEntries(version) {
         if (!/^v?\d+\.\d+\.\d+$/.test(version)) {
@@ -38610,7 +38663,9 @@ function getAlertType(status) {
  * Renders budget status using GitHub's native alert syntax for better visual impact.
  *
  * Uses [!CAUTION] for exceeded/critical, [!WARNING] for warning state, [!NOTE] otherwise.
- * Displays budget amount, current spend, progress bar, and any triggered alerts.
+ * Displays budget amount, projected monthly cost, progress bar, and the alert
+ * thresholds the projected cost reaches. Every alert, whatever its type, is a
+ * plain comparison of the projected cost with the budget.
  *
  * @param budgetStatus - Budget status data; returns empty string if not configured
  * @returns Markdown string with GitHub alert syntax, or empty string when budget not configured
@@ -38641,7 +38696,7 @@ function formatBudgetSection(budgetStatus) {
     lines.push(budgetLine);
     if (spent !== undefined && percentUsed !== undefined) {
         const progressBar = generateProgressBar(percentUsed);
-        lines.push(`> **Spent:** ${currencySymbol}${spent.toFixed(2)} (${percentUsed.toFixed(0)}%) ${progressBar}`);
+        lines.push(`> **Projected:** ${currencySymbol}${spent.toFixed(2)} (${percentUsed.toFixed(0)}%) ${progressBar}`);
     }
     // Add triggered alerts
     if (alerts && alerts.length > 0) {
@@ -38649,7 +38704,7 @@ function formatBudgetSection(budgetStatus) {
         if (triggeredAlerts.length > 0) {
             lines.push(`>`);
             triggeredAlerts.forEach((a) => {
-                lines.push(`> - ${a.threshold}% ${a.type} threshold exceeded`);
+                lines.push(`> - Projected cost is at least ${a.threshold}% of the budget`);
             });
         }
     }
@@ -44149,14 +44204,14 @@ paginateRest.VERSION = plugin_paginate_rest_dist_bundle_VERSION;
 
 const context = new Context();
 const baseUrl = getApiBaseUrl();
-const defaults = {
+const utils_defaults = {
     baseUrl,
     request: {
         agent: getProxyAgent(baseUrl),
         fetch: getProxyFetch(baseUrl)
     }
 };
-const GitHub = Octokit.plugin(restEndpointMethods, paginateRest).defaults(defaults);
+const GitHub = Octokit.plugin(restEndpointMethods, paginateRest).defaults(utils_defaults);
 
 /**
  * Convience function to correctly format Octokit Options to pass into the constructor.
@@ -44340,6 +44395,7 @@ function isTrailingComma(input, start) {
 
 
 
+
 const CONFIG_FILE = 'config.hujson';
 class ConfigManager {
     async writeConfig(config) {
@@ -44477,7 +44533,7 @@ class ConfigManager {
         const amount = config.budgetAmount || 0;
         const currency = config.budgetCurrency || 'USD';
         const period = this.validatePeriod(config.budgetPeriod || 'monthly');
-        const alerts = this.parseAlerts(config.budgetAlerts);
+        const alerts = parseBudgetAlerts(config.budgetAlerts);
         return {
             amount,
             currency,
@@ -44492,42 +44548,6 @@ class ConfigManager {
             return 'monthly';
         }
         return period;
-    }
-    parseAlerts(alertsInput) {
-        const defaultAlerts = [
-            { threshold: 80, type: 'actual' },
-            { threshold: 100, type: 'forecasted' },
-        ];
-        if (!alertsInput || alertsInput.trim() === '') {
-            return defaultAlerts;
-        }
-        try {
-            const parsed = JSON.parse(alertsInput);
-            if (!Array.isArray(parsed)) {
-                lib_core/* warning */.$e('Budget alerts must be an array. Using default alerts.');
-                return defaultAlerts;
-            }
-            const validAlerts = parsed.filter((alert) => {
-                if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
-                    lib_core/* warning */.$e(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
-                    return false;
-                }
-                if (alert.type !== 'actual' && alert.type !== 'forecasted') {
-                    lib_core/* warning */.$e(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
-                    return false;
-                }
-                return true;
-            });
-            if (validAlerts.length === 0) {
-                lib_core/* warning */.$e('No valid alerts found. Using default alerts.');
-                return defaultAlerts;
-            }
-            return validAlerts;
-        }
-        catch (err) {
-            lib_core/* warning */.$e(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
-            return defaultAlerts;
-        }
     }
 }
 function isJsonObject(value) {
@@ -44545,6 +44565,7 @@ function objectField(parent, key) {
 }
 
 ;// CONCATENATED MODULE: ./src/main.ts
+
 
 
 
@@ -45139,9 +45160,16 @@ async function run() {
                 lib_core/* warning */.$e('fail-on-budget-breach is set but budget-amount is missing. The budget check was skipped.');
             }
             else {
+                const forecastedWarning = forecastedAlertWarning(parseBudgetAlerts(config.budgetAlerts, () => { }), true, await getFinfocusVersion());
+                if (forecastedWarning) {
+                    lib_core/* warning */.$e(forecastedWarning);
+                }
                 const { checkBudgetThresholdWithExitCodes } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
                 const budgetResult = await checkBudgetThresholdWithExitCodes(config);
                 if (!budgetResult.passed) {
+                    if (budgetResult.details) {
+                        lib_core/* info */.pq(budgetResult.details);
+                    }
                     throw new Error(budgetResult.message);
                 }
                 lib_core/* info */.pq('✅ Budget within the configured amount');

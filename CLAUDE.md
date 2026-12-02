@@ -40,6 +40,7 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 | `plugins.ts` | `PluginManager` | Installs finfocus plugins via CLI. Names are checked against `plugin list --available`; `kubernetes` and `scorer` are registry names |
 | `plugin-specs.ts` | — | Parses registry and `github.com/owner/repo` plugin specifiers |
 | `v04.ts` | — | `cost cluster`, `--no-scoring`, dismiss/snooze, `overview --state-only`, Supports() decline notes |
+| `budget-alerts.ts` | — | `parseBudgetAlerts()` (default `[100% actual]`), used by `ConfigManager` and `calculateBudgetStatus`; the `forecasted` warning for finfocus before v0.5.11 |
 | `config.ts` | `ConfigManager` | Merges the budget and scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
 | `analyze.ts` | `Analyzer` | Runs `finfocus cost projected` (with `--pulumi-json` or `--terraform-state`), `recommendations`, `actual`, `estimate`, `cost cluster`, and `overview --state-only`; calculates sustainability metrics and budget status |
 | `comment.ts` | `Commenter` | Upserts PR comments with marker `<!-- finfocus-action-comment -->` |
@@ -151,7 +152,13 @@ main.ts
   including `installed_plugins`, are preserved. Scoring is the same file: `scoring.enabled`
   and `scoring.plugin`. `fail-on-cost-increase` compares the projected diff locally
   (`100USD` fails a +137 diff and passes a +50 diff). `fail-on-budget-breach` is the
-  only input that runs `--exit-on-threshold --exit-code 10`.
+  only input that runs `--exit-on-threshold --exit-code 10`. Every `budget-alerts` entry is a
+  fail condition for that gate, so the default is one `100% actual` alert. finfocus compares
+  the projected monthly cost with every alert; before v0.5.11 it extrapolated `forecasted`
+  alerts from the day of the month (rshade/finfocus#2271), so the action warns about that
+  combination on older releases. On exit 10 the action logs the finfocus `BUDGET STATUS` block.
+  The comment's alert lines are the action's own comparison of the projected cost with each
+  threshold, whatever the type.
 - finfocus v0.4.0 has no `budget status` command; budget health and scoped-budget features were
   removed. Budget enforcement works via `--exit-on-threshold --exit-code 10` (action-owned)
 - Budget status extraction returns undefined when using `--output json` (forward compatible for

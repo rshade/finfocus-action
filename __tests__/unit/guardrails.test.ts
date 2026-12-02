@@ -183,6 +183,50 @@ describe('Guardrails', () => {
       expect(result.message).toBe(BudgetThresholdMessages.EXCEEDED);
     });
 
+    it('returns the finfocus BUDGET STATUS block that names the breached alert', async () => {
+      (exec.getExecOutput as jest.Mock).mockResolvedValue({
+        exitCode: BudgetExitCode.THRESHOLD_BREACH,
+        stdout: [
+          'COST DIFF',
+          'Change     +23.03 USD',
+          '',
+          'BUDGET STATUS',
+          '=============',
+          'Budget: $20.00/monthly',
+          'Projected: $23.03 (115.2%)',
+          'Status: [WARNING] Exceeds 100% threshold',
+          '',
+        ].join('\n'),
+        stderr: '',
+      });
+
+      const result = await checkBudgetThresholdWithExitCodes(mockConfig);
+
+      expect(result.details).toBe(
+        [
+          'BUDGET STATUS',
+          '=============',
+          'Budget: $20.00/monthly',
+          'Projected: $23.03 (115.2%)',
+          'Status: [WARNING] Exceeds 100% threshold',
+        ].join('\n'),
+      );
+    });
+
+    it('falls back to the last stdout lines when there is no BUDGET STATUS block', async () => {
+      (exec.getExecOutput as jest.Mock).mockResolvedValue({
+        exitCode: BudgetExitCode.THRESHOLD_BREACH,
+        stdout: Array.from({ length: 30 }, (_, i) => `line ${i + 1}`).join('\n'),
+        stderr: '',
+      });
+
+      const result = await checkBudgetThresholdWithExitCodes(mockConfig);
+
+      expect(result.details?.split('\n')).toEqual(
+        Array.from({ length: 10 }, (_, i) => `line ${i + 21}`),
+      );
+    });
+
     it('should fail with stderr for an unknown exit code instead of a generic throw', async () => {
       (exec.getExecOutput as jest.Mock).mockResolvedValue({
         exitCode: 7,

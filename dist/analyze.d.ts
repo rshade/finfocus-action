@@ -23,7 +23,6 @@ export declare class Analyzer implements IAnalyzer {
     private parseAndValidateCustomDate;
     setupAnalyzerMode(config?: ActionConfiguration): Promise<void>;
     calculateBudgetStatus(config: ActionConfiguration, report: FinfocusReport): BudgetStatus | undefined;
-    private parseAlerts;
     private policyPackEntries;
     private findBinary;
 }

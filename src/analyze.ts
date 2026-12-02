@@ -29,6 +29,7 @@ import { filterArgs } from './display.js';
 import { projectedInputArgs, resolveProjectedInput } from './projected-input.js';
 import { failedScoringWarnings } from './scoring.js';
 import { supportsLanguageHost } from './install.js';
+import { parseBudgetAlerts } from './budget-alerts.js';
 
 const LEGACY_POLICY_ENTRY = 'pulumi-analyzer-policy-finfocus';
 const LANGUAGE_HOST_ENTRY = 'pulumi-language-finfocus';
@@ -803,7 +804,7 @@ export class Analyzer implements IAnalyzer {
     }
 
     // Parse and evaluate alerts
-    const alertsConfig = this.parseAlerts(config.budgetAlerts);
+    const alertsConfig = parseBudgetAlerts(config.budgetAlerts);
     const alerts = alertsConfig.map((alert) => {
       const triggered = percentUsed >= alert.threshold;
       if (debug && triggered) {
@@ -826,53 +827,6 @@ export class Analyzer implements IAnalyzer {
       percentUsed,
       alerts: alerts.length > 0 ? alerts : undefined,
     };
-  }
-
-  private parseAlerts(alertsInput?: string): Array<{ threshold: number; type: string }> {
-    // Default alerts if none provided
-    const defaultAlerts = [
-      { threshold: 80, type: 'actual' },
-      { threshold: 100, type: 'forecasted' },
-    ];
-
-    if (!alertsInput || alertsInput.trim() === '') {
-      return defaultAlerts;
-    }
-
-    try {
-      const parsed = JSON.parse(alertsInput) as Array<{ threshold: number; type: string }>;
-
-      if (!Array.isArray(parsed)) {
-        core.warning('Budget alerts must be an array. Using default alerts.');
-        return defaultAlerts;
-      }
-
-      const validAlerts = parsed.filter((alert) => {
-        if (typeof alert.threshold !== 'number' || alert.threshold <= 0) {
-          core.warning(`Invalid alert threshold: ${alert.threshold}. Skipping.`);
-          return false;
-        }
-        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
-          core.warning(
-            `Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`,
-          );
-          return false;
-        }
-        return true;
-      });
-
-      if (validAlerts.length === 0) {
-        core.warning('No valid alerts found. Using default alerts.');
-        return defaultAlerts;
-      }
-
-      return validAlerts;
-    } catch (err) {
-      core.warning(
-        `Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`,
-      );
-      return defaultAlerts;
-    }
   }
 
   private policyPackEntries(version: string): string[] {
