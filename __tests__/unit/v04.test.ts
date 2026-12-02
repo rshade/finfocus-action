@@ -1,3 +1,4 @@
+import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
 import { Analyzer } from '../../src/analyze.js';
@@ -269,6 +270,27 @@ describe('Analyzer v0.4 calls', () => {
     const args = (exec.getExecOutput as jest.Mock).mock.calls[0][1] as string[];
     expect(args).toContain('--no-scoring');
     expect(args).not.toContain('--include-dismissed');
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('raises the CLI scoring warnings when nothing was scored', async () => {
+    (fs.existsSync as jest.Mock).mockReturnValue(true);
+    const notFound = 'scoring plugin "jev" not found; recommendations are unscored';
+    (exec.getExecOutput as jest.Mock).mockResolvedValue({
+      exitCode: 0,
+      stdout: JSON.stringify({
+        finfocus: {
+          summary: baseSummary,
+          recommendations: [],
+          scoring: { scorer: 'jev', requested: 2, scored: 0, unscored: 2, warnings: [notFound] },
+        },
+      }),
+      stderr: '',
+    });
+
+    await analyzer.runRecommendations('plan.json', { enableJevScoring: true });
+
+    expect(core.warning).toHaveBeenCalledWith(`finfocus scoring: ${notFound}`);
   });
 });
 

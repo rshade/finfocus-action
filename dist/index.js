@@ -37078,7 +37078,7 @@ const EXIT_CODE_MIN_VERSION = '0.2.5';
  */
 async function getFinfocusVersion() {
     try {
-        const output = await exec.getExecOutput('finfocus', ['--version'], {
+        const output = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
             ignoreReturnCode: true,
             silent: true,
         });
@@ -37322,10 +37322,83 @@ class Installer {
     }
 }
 
+;// CONCATENATED MODULE: ./src/scoring.ts
+
+/**
+ * finfocus v0.5.0 renamed the scoring plugin from `jev` to `scorer`. The CLI
+ * matches `scoring.plugin` against the name a plugin reports, with no alias.
+ */
+const SCORER_MIN_VERSION = '0.5.0';
+function pluginNames(installPlugins) {
+    return installPlugins.map((plugin) => plugin.split('@')[0]);
+}
+function supportsScorer(version) {
+    return compareVersions(version, SCORER_MIN_VERSION) >= 0;
+}
+/**
+ * The plugin to write as `scoring.plugin`: a listed `scorer` or `jev` wins,
+ * otherwise `scorer` from finfocus v0.5.0 and `jev` below that or when the
+ * version is unknown.
+ */
+function resolveScoringPlugin(installPlugins, version) {
+    const names = pluginNames(installPlugins);
+    if (names.includes('scorer'))
+        return 'scorer';
+    if (names.includes('jev'))
+        return 'jev';
+    return supportsScorer(version) ? 'scorer' : 'jev';
+}
+/**
+ * Setup problems that leave recommendations unscored. Only checks whether
+ * credential variables are present; never reads their values.
+ */
+function scoringWarnings({ plugin, version, installPlugins, env, }) {
+    if (plugin !== 'scorer' && plugin !== 'jev') {
+        return [];
+    }
+    const warnings = [];
+    if (plugin === 'scorer') {
+        if (!env.SCORER_API_KEY) {
+            warnings.push(env.TYPESAFE_API_KEY
+                ? 'Rename TYPESAFE_API_KEY to SCORER_API_KEY. The scorer plugin does not read ' +
+                    'TYPESAFE_API_KEY, so recommendations stay unscored.'
+                : 'enable-jev-scoring uses the scorer plugin, but SCORER_API_KEY is not in the ' +
+                    'environment. The scorer returns UNAUTHENTICATED and recommendations stay unscored.');
+        }
+        if (env.SCORER_BACKEND === 'clef' && !env.SCORER_CLEF_ACCOUNT_ID) {
+            warnings.push('SCORER_BACKEND is clef but SCORER_CLEF_ACCOUNT_ID is not in the environment. ' +
+                'The scorer cannot call the clef backend.');
+        }
+    }
+    else {
+        if (supportsScorer(version)) {
+            warnings.push(`The jev scoring plugin is deprecated on finfocus ${version}. Install scorer instead ` +
+                '(install-plugins: scorer) and set SCORER_API_KEY in place of TYPESAFE_API_KEY.');
+        }
+        if (!env.TYPESAFE_API_KEY) {
+            warnings.push('enable-jev-scoring uses the jev plugin, but TYPESAFE_API_KEY is not in the ' +
+                'environment. The jev plugin returns UNAUTHENTICATED and recommendations stay unscored.');
+        }
+    }
+    if (!pluginNames(installPlugins).includes(plugin)) {
+        warnings.push(`enable-jev-scoring uses the ${plugin} plugin. Add ${plugin} to install-plugins ` +
+            'if it is not already installed.');
+    }
+    return warnings;
+}
+/** finfocus scoring warnings worth an annotation: scoring was requested and nothing was scored. */
+function failedScoringWarnings(report) {
+    const scoring = report.scoring;
+    if (!scoring || scoring.requested <= 0 || scoring.scored !== 0) {
+        return [];
+    }
+    return scoring.warnings ?? [];
+}
+
 ;// CONCATENATED MODULE: ./src/plugin-specs.ts
 /**
  * Plugin specifiers accepted by `finfocus plugin install` (finfocus v0.4.0+).
- * Registry names, including `kubernetes` and `jev`, come from
+ * Registry names, including `kubernetes` and `scorer`, come from
  * `finfocus plugin list --available`. GitHub specifiers are accepted as-is.
  */
 const REGISTRY_NAME = /^[a-z0-9][a-z0-9-]*$/;
@@ -37344,7 +37417,7 @@ function parsePluginSpec(raw) {
     const version = at === -1 ? '' : trimmed.slice(at + 1);
     if (!REGISTRY_NAME.test(name) || (version !== '' && !VERSION.test(version))) {
         throw new Error(`Invalid plugin name "${trimmed}". ` +
-            `Use a registry name such as kubernetes or jev, an optional @version, ` +
+            `Use a registry name such as kubernetes or scorer, an optional @version, ` +
             `or a github.com/owner/repo specifier.`);
     }
     return { raw: trimmed, name, github: false };
@@ -37519,6 +37592,7 @@ class PluginManager {
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
 ;// CONCATENATED MODULE: ./src/analyze.ts
+
 
 
 
@@ -37771,6 +37845,9 @@ class Analyzer {
         try {
             const parsed = JSON.parse(output.stdout);
             const report = hideDismissedRecommendations(parsed.finfocus ?? parsed, config);
+            for (const warning of failedScoringWarnings(report)) {
+                lib_core/* warning */.$e(`finfocus scoring: ${warning}`);
+            }
             if (debug) {
                 lib_core/* info */.pq(`  Parsed recommendations successfully`);
                 lib_core/* info */.pq(`  Total recommendations: ${report.summary.total_count}`);
@@ -44216,27 +44293,34 @@ class ConfigManager {
             lib_core/* info */.pq('Budget configuration created successfully');
     }
     /**
-     * Opt in to Jev recommendation scoring. finfocus reads `scoring.enabled` and
-     * `scoring.plugin` from config.hujson. The action does not write
-     * TYPESAFE_API_KEY; the workflow must pass that secret in the environment.
-     * An existing scoring section is left unchanged.
+     * Opt in to recommendation scoring. finfocus reads `scoring.enabled` and
+     * `scoring.plugin` from config.hujson, and `plugin` must be the name the
+     * installed scoring plugin reports (`scorer` from v0.5.0, `jev` before). The
+     * action does not write SCORER_API_KEY or TYPESAFE_API_KEY; the workflow
+     * passes them in the environment. An existing scoring section is left
+     * unchanged.
+     *
+     * @returns the plugin in effect: the one written, the existing section's
+     *   `plugin`, or undefined when scoring is off or the section names none.
      */
-    async writeScoringConfig(config) {
+    async writeScoringConfig(config, plugin) {
         if (!config.enableJevScoring) {
-            return;
+            return undefined;
         }
         const document = this.readDocument();
         if ('scoring' in document) {
             lib_core/* info */.pq(`scoring section already present in ${CONFIG_FILE}; leaving it unchanged`);
-            return;
+            const existing = isJsonObject(document.scoring) ? document.scoring.plugin : undefined;
+            return typeof existing === 'string' ? existing : undefined;
         }
         document.scoring = {
             enabled: true,
-            plugin: 'jev',
+            plugin,
             identifier_mode: 'pseudonymized',
         };
         this.writeDocument(document);
-        lib_core/* info */.pq('Jev scoring configuration written (scoring.plugin: jev)');
+        lib_core/* info */.pq(`Scoring configuration written (scoring.plugin: ${plugin})`);
+        return plugin;
     }
     /**
      * Directory finfocus reads, in the same order as ResolveConfigDir:
@@ -44393,6 +44477,7 @@ function objectField(parent, key) {
 }
 
 ;// CONCATENATED MODULE: ./src/main.ts
+
 
 
 
@@ -44720,15 +44805,23 @@ async function run() {
         }
         if (config.enableJevScoring) {
             lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🧮 Enabling Jev recommendation scoring');
-            await configManager.writeScoringConfig(config);
-            if (!process.env.TYPESAFE_API_KEY) {
-                lib_core/* warning */.$e('enable-jev-scoring is set but TYPESAFE_API_KEY is not in the environment. ' +
-                    'The jev plugin returns UNAUTHENTICATED and recommendations stay unscored.');
+            lib_core/* startGroup */.Oh('🧮 Enabling recommendation scoring');
+            const version = await getFinfocusVersion();
+            if (version === '0.0.0') {
+                lib_core/* info */.pq('Could not read the finfocus version; choosing the scoring plugin as for v0.4.');
             }
-            const jevRequested = config.installPlugins.some((plugin) => plugin.split('@')[0] === 'jev');
-            if (!jevRequested) {
-                lib_core/* warning */.$e('enable-jev-scoring needs the jev plugin. Add jev to install-plugins if it is not already installed.');
+            const resolved = resolveScoringPlugin(config.installPlugins, version);
+            const plugin = await configManager.writeScoringConfig(config, resolved);
+            if (plugin) {
+                const warnings = scoringWarnings({
+                    plugin,
+                    version,
+                    installPlugins: config.installPlugins,
+                    env: process.env,
+                });
+                for (const warning of warnings) {
+                    lib_core/* warning */.$e(warning);
+                }
             }
             lib_core/* endGroup */.N4();
         }

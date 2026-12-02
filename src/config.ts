@@ -7,7 +7,7 @@ import { parseHujson } from './hujson.js';
 
 export interface IConfigManager {
   writeConfig(config: ActionConfiguration): Promise<void>;
-  writeScoringConfig(config: ActionConfiguration): Promise<void>;
+  writeScoringConfig(config: ActionConfiguration, plugin: string): Promise<string | undefined>;
 }
 
 type JsonObject = Record<string, unknown>;
@@ -39,29 +39,39 @@ export class ConfigManager implements IConfigManager {
   }
 
   /**
-   * Opt in to Jev recommendation scoring. finfocus reads `scoring.enabled` and
-   * `scoring.plugin` from config.hujson. The action does not write
-   * TYPESAFE_API_KEY; the workflow must pass that secret in the environment.
-   * An existing scoring section is left unchanged.
+   * Opt in to recommendation scoring. finfocus reads `scoring.enabled` and
+   * `scoring.plugin` from config.hujson, and `plugin` must be the name the
+   * installed scoring plugin reports (`scorer` from v0.5.0, `jev` before). The
+   * action does not write SCORER_API_KEY or TYPESAFE_API_KEY; the workflow
+   * passes them in the environment. An existing scoring section is left
+   * unchanged.
+   *
+   * @returns the plugin in effect: the one written, the existing section's
+   *   `plugin`, or undefined when scoring is off or the section names none.
    */
-  async writeScoringConfig(config: ActionConfiguration): Promise<void> {
+  async writeScoringConfig(
+    config: ActionConfiguration,
+    plugin: string,
+  ): Promise<string | undefined> {
     if (!config.enableJevScoring) {
-      return;
+      return undefined;
     }
 
     const document = this.readDocument();
     if ('scoring' in document) {
       core.info(`scoring section already present in ${CONFIG_FILE}; leaving it unchanged`);
-      return;
+      const existing = isJsonObject(document.scoring) ? document.scoring.plugin : undefined;
+      return typeof existing === 'string' ? existing : undefined;
     }
 
     document.scoring = {
       enabled: true,
-      plugin: 'jev',
+      plugin,
       identifier_mode: 'pseudonymized',
     };
     this.writeDocument(document);
-    core.info('Jev scoring configuration written (scoring.plugin: jev)');
+    core.info(`Scoring configuration written (scoring.plugin: ${plugin})`);
+    return plugin;
   }
 
   /**

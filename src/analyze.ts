@@ -26,6 +26,7 @@ import {
   recommendationArgs,
 } from './v04.js';
 import { filterArgs } from './display.js';
+import { failedScoringWarnings } from './scoring.js';
 
 const CARBON_UNIT_TO_KG = new Map<string, number>([
   ['g', 0.001],
@@ -327,6 +328,9 @@ export class Analyzer implements IAnalyzer {
         finfocus?: RecommendationsReport;
       };
       const report = hideDismissedRecommendations(parsed.finfocus ?? parsed, config);
+      for (const warning of failedScoringWarnings(report)) {
+        core.warning(`finfocus scoring: ${warning}`);
+      }
       if (debug) {
         core.info(`  Parsed recommendations successfully`);
         core.info(`  Total recommendations: ${report.summary.total_count}`);
