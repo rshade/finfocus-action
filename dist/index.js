@@ -37659,8 +37659,9 @@ function costPushLines(result) {
 /**
  * finfocus v0.5.12 decides each cost tag from its own coverage: a basis with
  * no priced resource and at least one unpriced one has no total, and a live
- * push removes that tag and still exits 0, as on a runner with no pricing
- * plugin. A tag whose removal failed is left out: the step fails with its reason.
+ * push leaves the stack without that tag (removed or already absent) and still
+ * exits 0, as on a runner with no pricing plugin. A tag whose removal failed is
+ * left out: the step fails with its reason.
  */
 function costPushCoverageWarning(result) {
     const bases = [
@@ -37677,8 +37678,10 @@ function costPushCoverageWarning(result) {
         .map(({ tag, coverage }) => `${tag} (none of ${coverage.unpriced} resources priced)`)
         .join(' and ');
     const tags = missing.length === 1 ? 'that tag' : 'those tags';
-    const removal = result.dryRun ? `a live push would remove ${tags}` : `it removes ${tags}`;
-    return (`finfocus cost push has no total for ${totals} in ${result.stack}, so ${removal}. ` +
+    const outcome = result.dryRun
+        ? `a live push would leave the stack without ${tags}`
+        : `the stack is left without ${tags}`;
+    return (`finfocus cost push has no total for ${totals} in ${result.stack}, so ${outcome}. ` +
         'Check that install-plugins installs a plugin that prices this stack, such as aws-public.');
 }
 function failureMessage(result, exitCode, stderr) {

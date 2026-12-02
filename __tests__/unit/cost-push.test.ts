@@ -185,8 +185,8 @@ describe('costPushCoverageWarning', () => {
   it('names both tags when finfocus priced nothing', () => {
     expect(costPushCoverageWarning(nothingPriced)).toBe(
       'finfocus cost push has no total for finfocus:projected (none of 7 resources priced) ' +
-        'and finfocus:mtd (none of 7 resources priced) in acme/demo/dev, so it removes those ' +
-        `tags. ${hint}`,
+        'and finfocus:mtd (none of 7 resources priced) in acme/demo/dev, so the stack is left ' +
+        `without those tags. ${hint}`,
     );
   });
 
@@ -199,21 +199,32 @@ describe('costPushCoverageWarning', () => {
     };
     expect(costPushCoverageWarning(createdOnly)).toBe(
       'finfocus cost push has no total for finfocus:projected (none of 2 resources priced) in ' +
-        `acme/demo/dev, so it removes that tag. ${hint}`,
+        `acme/demo/dev, so the stack is left without that tag. ${hint}`,
     );
   });
 
-  it('names only finfocus:mtd when the projected cost is priced', () => {
-    const noActuals = { ...dryRun, dryRun: false, actualCoverage: { priced: 0, unpriced: 7 } };
+  it('names only finfocus:mtd when the projected cost is priced, even if it was already absent', () => {
+    // A stack that never had finfocus:mtd: finfocus reports already_absent, not removed.
+    const noActuals: CostPushResult = {
+      ...dryRun,
+      dryRun: false,
+      actualCoverage: { priced: 0, unpriced: 7 },
+      outcomes: [
+        { target: 'finfocus:projected', kind: 'tag', status: 'written', value: '21.66 USD' },
+        { target: 'finfocus:mtd', kind: 'tag', status: 'already_absent' },
+        { target: 'finfocus:unpriced', kind: 'tag', status: 'written', value: '0' },
+        { target: 'finfocus-cost', kind: 'annotation', status: 'written', sizeBytes: 1630 },
+      ],
+    };
     expect(costPushCoverageWarning(noActuals)).toBe(
       'finfocus cost push has no total for finfocus:mtd (none of 7 resources priced) in ' +
-        `acme/demo/dev, so it removes that tag. ${hint}`,
+        `acme/demo/dev, so the stack is left without that tag. ${hint}`,
     );
   });
 
-  it('says a live push would remove the tags on a dry run', () => {
+  it('says what a live push would leave on a dry run', () => {
     expect(costPushCoverageWarning({ ...nothingPriced, dryRun: true })).toContain(
-      'in acme/demo/dev, so a live push would remove those tags.',
+      'in acme/demo/dev, so a live push would leave the stack without those tags.',
     );
   });
 
@@ -226,7 +237,7 @@ describe('costPushCoverageWarning', () => {
     };
     expect(costPushCoverageWarning(failedRemoval)).toBe(
       'finfocus cost push has no total for finfocus:projected (none of 7 resources priced) in ' +
-        `acme/demo/dev, so it removes that tag. ${hint}`,
+        `acme/demo/dev, so the stack is left without that tag. ${hint}`,
     );
   });
 

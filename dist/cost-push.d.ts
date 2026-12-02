@@ -19,8 +19,9 @@ export declare function costPushLines(result: CostPushResult): string[];
 /**
  * finfocus v0.5.12 decides each cost tag from its own coverage: a basis with
  * no priced resource and at least one unpriced one has no total, and a live
- * push removes that tag and still exits 0, as on a runner with no pricing
- * plugin. A tag whose removal failed is left out: the step fails with its reason.
+ * push leaves the stack without that tag (removed or already absent) and still
+ * exits 0, as on a runner with no pricing plugin. A tag whose removal failed is
+ * left out: the step fails with its reason.
  */
 export declare function costPushCoverageWarning(result: CostPushResult): string | undefined;
 /**
