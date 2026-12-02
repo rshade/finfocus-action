@@ -3,7 +3,12 @@ import * as tc from '@actions/tool-cache';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
-import { Installer, getFinfocusVersion, supportsExitCodes } from '../../src/install.js';
+import {
+  Installer,
+  getFinfocusVersion,
+  supportsExitCodes,
+  supportsLanguageHost,
+} from '../../src/install.js';
 
 jest.mock('os');
 jest.mock('@actions/tool-cache');
@@ -245,5 +250,20 @@ describe('supportsExitCodes', () => {
 
   it('should return false for version 0.0.0 (fallback version)', () => {
     expect(supportsExitCodes('0.0.0')).toBe(false);
+  });
+});
+
+describe('supportsLanguageHost', () => {
+  it.each([
+    ['0.5.4', true],
+    ['v0.5.4', true],
+    ['0.5.11', true],
+    ['1.0.0', true],
+    ['v1.0.0', true],
+    ['0.5.3', false],
+    ['v0.4.9', false],
+    ['0.0.0', false],
+  ])('returns %s -> %s', (version, expected) => {
+    expect(supportsLanguageHost(version)).toBe(expected);
   });
 });

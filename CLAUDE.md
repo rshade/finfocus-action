@@ -136,6 +136,9 @@ main.ts
 - Sustainability metrics are calculated from resource-level `sustainability.carbon_footprint` data
   in the finfocus report
 - The analyzer mode creates a Pulumi policy pack at `~/.finfocus/analyzer/` with a binary named `pulumi-analyzer-policy-finfocus`
+  (Pulumi before 3.270) and, for finfocus v0.5.4+, a copy named `pulumi-language-finfocus` (the
+  language host Pulumi 3.270+ launches). finfocus before v0.5.4 fails when launched under that name,
+  even on Pulumi 3.268, so the entry is version-gated in `policyPackEntries()`
 - Budget tracking is opt-in: ConfigManager only runs when `budget-amount` is provided
 - Budget configuration is merged as `cost.budgets.global` into `config.hujson` (the file finfocus
   v0.4 and v0.5 read). `$FINFOCUS_HOME` wins, then `$PULUMI_HOME/finfocus`, then `~/.finfocus`. A

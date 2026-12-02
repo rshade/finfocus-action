@@ -12,6 +12,7 @@ jest.mock('fs', () => ({
   copyFileSync: jest.fn(),
   chmodSync: jest.fn(),
   readFileSync: jest.fn(),
+  rmSync: jest.fn(),
 }));
 jest.mock('os');
 jest.mock('@actions/core');
@@ -85,5 +86,67 @@ describe('Analyzer Mode (Policy Pack)', () => {
     } as any);
 
     expect(core.exportVariable).toHaveBeenCalledWith('FINFOCUS_LOG_LEVEL', 'debug');
+  });
+
+  describe('language host entry (Pulumi 3.270+)', () => {
+    const policyDir = '/home/user/.finfocus/analyzer';
+    const legacyEntry = `${policyDir}/pulumi-analyzer-policy-finfocus`;
+    const languageEntry = `${policyDir}/pulumi-language-finfocus`;
+
+    const setup = async (versionStdout: string) => {
+      (fs.existsSync as jest.Mock).mockReturnValue(true);
+      (exec.getExecOutput as jest.Mock)
+        .mockResolvedValueOnce({ exitCode: 0, stdout: versionStdout, stderr: '' })
+        .mockResolvedValueOnce({ exitCode: 0, stdout: '/bin/finfocus\n', stderr: '' });
+      await analyzer.setupAnalyzerMode();
+    };
+
+    it('installs both entries for finfocus v0.5.4 and later', async () => {
+      await setup('finfocus version v0.5.4\n');
+
+      expect(fs.copyFileSync).toHaveBeenCalledWith('/bin/finfocus', legacyEntry);
+      expect(fs.copyFileSync).toHaveBeenCalledWith('/bin/finfocus', languageEntry);
+      expect(fs.chmodSync).toHaveBeenCalledWith(languageEntry, 0o755);
+      expect(core.warning).not.toHaveBeenCalled();
+    });
+
+    it('installs only the legacy entry before finfocus v0.5.4', async () => {
+      await setup('finfocus version 0.5.3\n');
+
+      expect(fs.copyFileSync).toHaveBeenCalledWith('/bin/finfocus', legacyEntry);
+      expect(fs.copyFileSync).not.toHaveBeenCalledWith('/bin/finfocus', languageEntry);
+    });
+
+    it('removes a language host left by a newer finfocus before v0.5.4', async () => {
+      await setup('finfocus version 0.5.3\n');
+
+      expect(fs.rmSync).toHaveBeenCalledWith(languageEntry, { force: true });
+    });
+
+    it('replaces existing entries instead of writing through a symlink', async () => {
+      await setup('finfocus version 0.5.4\n');
+
+      for (const entry of [legacyEntry, languageEntry]) {
+        const rmCall = (fs.rmSync as jest.Mock).mock.calls.findIndex(([p]) => p === entry);
+        const copyCall = (fs.copyFileSync as jest.Mock).mock.calls.findIndex(
+          ([, p]) => p === entry
+        );
+        expect(rmCall).toBeGreaterThanOrEqual(0);
+        expect((fs.rmSync as jest.Mock).mock.calls[rmCall][1]).toEqual({ force: true });
+        expect((fs.rmSync as jest.Mock).mock.invocationCallOrder[rmCall]).toBeLessThan(
+          (fs.copyFileSync as jest.Mock).mock.invocationCallOrder[copyCall]
+        );
+      }
+    });
+
+    it('installs both entries and warns when the version is unknown', async () => {
+      await setup('');
+
+      expect(fs.copyFileSync).toHaveBeenCalledWith('/bin/finfocus', legacyEntry);
+      expect(fs.copyFileSync).toHaveBeenCalledWith('/bin/finfocus', languageEntry);
+      expect(core.warning).toHaveBeenCalledWith(
+        expect.stringContaining('pulumi-language-finfocus')
+      );
+    });
   });
 });

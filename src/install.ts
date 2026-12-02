@@ -15,6 +15,12 @@ const REPO_NAME = 'finfocus';
 const EXIT_CODE_MIN_VERSION = '0.2.5';
 
 /**
+ * Minimum finfocus version that answers as `pulumi-language-finfocus`, the language host
+ * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
+ */
+const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
+
+/**
  * Get the installed finfocus version by running `finfocus --version`.
  * Returns '0.0.0' if version cannot be determined.
  */
@@ -38,6 +44,15 @@ export async function getFinfocusVersion(): Promise<string> {
  */
 export function supportsExitCodes(version: string): boolean {
   return compareVersions(version, EXIT_CODE_MIN_VERSION) >= 0;
+}
+
+/**
+ * Check if the given version can serve as the `pulumi-language-finfocus` language host.
+ * Older binaries fail when Pulumi launches them under that name, so the policy pack
+ * must not contain the entry for them. Accepts an optional leading "v".
+ */
+export function supportsLanguageHost(version: string): boolean {
+  return compareVersions(version.replace(/^v/, ''), LANGUAGE_HOST_MIN_VERSION) >= 0;
 }
 
 /**

@@ -27,6 +27,10 @@ import {
 } from './v04.js';
 import { filterArgs } from './display.js';
 import { failedScoringWarnings } from './scoring.js';
+import { supportsLanguageHost } from './install.js';
+
+const LEGACY_POLICY_ENTRY = 'pulumi-analyzer-policy-finfocus';
+const LANGUAGE_HOST_ENTRY = 'pulumi-language-finfocus';
 
 const CARBON_UNIT_TO_KG = new Map<string, number>([
   ['g', 0.001],
@@ -714,7 +718,7 @@ export class Analyzer implements IAnalyzer {
     // 3. Create PulumiPolicy.yaml
     const policyYamlPath = path.join(policyPackDir, 'PulumiPolicy.yaml');
     if (debug) core.info(`  Writing PulumiPolicy.yaml to: ${policyYamlPath}`);
-    // The runtime 'finfocus' tells Pulumi to look for 'pulumi-analyzer-policy-finfocus'
+    // The runtime 'finfocus' tells Pulumi which binary names to look for (see step 4)
     const policyYamlContent = `runtime: finfocus\nname: finfocus\nversion: ${version}\n`;
     fs.writeFileSync(policyYamlPath, policyYamlContent);
 
@@ -722,15 +726,26 @@ export class Analyzer implements IAnalyzer {
     const finfocusBinary = await this.findBinary('finfocus', debug);
     if (debug) core.info(`  Source binary: ${finfocusBinary}`);
 
-    // The binary MUST be named 'pulumi-analyzer-policy-finfocus' for the 'finfocus' runtime
-    const policyBinaryPath = path.join(policyPackDir, 'pulumi-analyzer-policy-finfocus');
-
-    if (debug) core.info(`  Installing policy binary to: ${policyBinaryPath}`);
-    fs.copyFileSync(finfocusBinary, policyBinaryPath);
-    fs.chmodSync(policyBinaryPath, 0o755);
+    // Pulumi before 3.270 launches 'pulumi-analyzer-policy-finfocus' for the 'finfocus'
+    // runtime; 3.270+ launches the language host 'pulumi-language-finfocus' instead.
+    const entries = this.policyPackEntries(version);
+    for (const entry of entries) {
+      const entryPath = path.join(policyPackDir, entry);
+      if (debug) core.info(`  Installing policy binary to: ${entryPath}`);
+      // copyFileSync writes through an existing symlink (finfocus analyzer install
+      // creates them), which would overwrite the binary it points to.
+      fs.rmSync(entryPath, { force: true });
+      fs.copyFileSync(finfocusBinary, entryPath);
+      fs.chmodSync(entryPath, 0o755);
+    }
+    // A language host left by an earlier run with a newer finfocus would be what Pulumi
+    // 3.270+ launches, so remove it when this version cannot serve as one.
+    if (!entries.includes(LANGUAGE_HOST_ENTRY)) {
+      fs.rmSync(path.join(policyPackDir, LANGUAGE_HOST_ENTRY), { force: true });
+    }
 
     // 5. Configure Environment
-    // - Add to PATH so Pulumi can find the binary named 'pulumi-analyzer-policy-finfocus'
+    // - Add to PATH so Pulumi can find the policy pack binaries
     if (debug) {
       core.info(`  Adding ${policyPackDir} to PATH`);
       core.addPath(policyPackDir);
@@ -870,6 +885,19 @@ export class Analyzer implements IAnalyzer {
       );
       return defaultAlerts;
     }
+  }
+
+  private policyPackEntries(version: string): string[] {
+    if (!/^v?\d+\.\d+\.\d+$/.test(version)) {
+      core.warning(
+        `Could not determine the finfocus version ("${version}"); installing ${LANGUAGE_HOST_ENTRY} ` +
+          `for Pulumi 3.270+. finfocus before v0.5.4 cannot run under that name.`,
+      );
+      return [LEGACY_POLICY_ENTRY, LANGUAGE_HOST_ENTRY];
+    }
+    return supportsLanguageHost(version)
+      ? [LEGACY_POLICY_ENTRY, LANGUAGE_HOST_ENTRY]
+      : [LEGACY_POLICY_ENTRY];
   }
 
   private async findBinary(name: string, debug: boolean): Promise<string> {
