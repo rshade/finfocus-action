@@ -37,10 +37,10 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 |------|-------|----------------|
 | `main.ts` | — | Entry point, config parsing, orchestration |
 | `install.ts` | `Installer` | Downloads finfocus binary from GitHub releases, caches with `@actions/tool-cache` |
-| `plugins.ts` | `PluginManager` | Installs finfocus plugins via CLI. Names are checked against `plugin list --available`; `kubernetes` and `jev` are registry names |
+| `plugins.ts` | `PluginManager` | Installs finfocus plugins via CLI. Names are checked against `plugin list --available`; `kubernetes` and `scorer` (v0.5+) are registry names |
 | `plugin-specs.ts` | — | Parses registry and `github.com/owner/repo` plugin specifiers |
-| `v04.ts` | — | `cost cluster`, Jev scoring flags, dismiss/snooze, `overview --state-only`, Supports() decline notes |
-| `config.ts` | `ConfigManager` | Merges the budget and Jev scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
+| `v04.ts` | — | `cost cluster`, `--no-scoring`, dismiss/snooze, `overview --state-only`, Supports() decline notes |
+| `config.ts` | `ConfigManager` | Merges the budget and scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
 | `analyze.ts` | `Analyzer` | Runs `finfocus cost projected` (with `--pulumi-json` or `--terraform-state`), `recommendations`, `actual`, `estimate`, `cost cluster`, and `overview --state-only`; calculates sustainability metrics and budget status |
 | `comment.ts` | `Commenter` | Upserts PR comments with marker `<!-- finfocus-action-comment -->` |
 | `display.ts` | — | Resource filters (`--filter`), comment grouping, min cost, display cap, change-only rows |
@@ -55,7 +55,8 @@ main.ts
   └─> Installer.install()           # Download/cache finfocus binary
   └─> PluginManager.installPlugins() # Optional plugin installation
   └─> ConfigManager.writeConfig()   # Optional: merge cost.budgets.global into config.hujson
-  └─> ConfigManager.writeScoringConfig() # Optional: scoring.plugin jev in config.hujson
+  └─> getFinfocusVersion() + resolveScoringPlugin() # Optional: scorer on v0.5+, jev below
+  └─> ConfigManager.writeScoringConfig() # Optional: scoring.plugin in config.hujson
   └─> [Analyzer Mode Branch]
   │     └─> Analyzer.setupAnalyzerMode()  # Creates policy pack, sets PULUMI_POLICY_PACK
   └─> [Standard Mode Branch]
@@ -64,7 +65,7 @@ main.ts
         └─> Analyzer.calculateSustainabilityMetrics()
         └─> Analyzer.runCluster()         # optional: finfocus cost cluster (kubernetes plugin)
         └─> Analyzer.applyRecommendationLifecycle() # optional dismiss/snooze
-        └─> Analyzer.runRecommendations() # finfocus cost recommendations (--no-scoring unless Jev is enabled)
+        └─> Analyzer.runRecommendations() # finfocus cost recommendations (--no-scoring unless scoring is enabled)
         └─> Analyzer.runEstimate()        # finfocus cost estimate (opt-in via estimate-spec)
         └─> Analyzer.runActualCosts()     # finfocus cost actual
         └─> Analyzer.calculateBudgetStatus() # Local budget math (no CLI call)
@@ -141,7 +142,7 @@ main.ts
   top-level `budget:` key is ignored. `config.yaml` is ignored once `config.hujson` exists, which
   `plugin install` creates, so writing only the yaml file never arms `--exit-on-threshold`. An
   existing `config.hujson` is parsed as HuJSON (comments and trailing commas) and other keys,
-  including `installed_plugins`, are preserved. Jev scoring is the same file: `scoring.enabled`
+  including `installed_plugins`, are preserved. Scoring is the same file: `scoring.enabled`
   and `scoring.plugin`. `fail-on-cost-increase` compares the projected diff locally
   (`100USD` fails a +137 diff and passes a +50 diff). `fail-on-budget-breach` is the
   only input that runs `--exit-on-threshold --exit-code 10`.
@@ -155,25 +156,36 @@ main.ts
 - **Exit code support**: for budget thresholds the action runs `finfocus cost projected
   --pulumi-json <plan> --exit-on-threshold --exit-code 10`. Exit 10 is action-owned; finfocus v0.4.0
   exits 1 (`internal_error`) or 2 (`validation_error`) on failures, and the action surfaces the
-  error envelope `message` for those. `src/main.ts` always takes the exit-code path:
-  `getFinfocusVersion()` and `supportsExitCodes()` in `src/install.ts` have no callers, so nothing
-  in `src/` detects the CLI version today. Version-gated features must wire that call in first.
-- **finfocus v0.5.9** is the latest stable GitHub release (published 2026-11-19 UTC). v0.5.x
+  error envelope `message` for those. `src/main.ts` always takes the exit-code path, and
+  `supportsExitCodes()` has no callers. Version gates use `getFinfocusVersion()` and
+  `compareVersions()` from `src/install.ts`. Only scoring calls them today, and only when
+  `enable-jev-scoring` is set, after install. Unknown versions come back as `0.0.0`.
+- **finfocus v0.5.11** is the latest stable GitHub release (published 2026-12-01 UTC). v0.5.x
   shipped roughly weekly from v0.5.0 (2026-10-19), so re-check `gh release list --repo
   rshade/finfocus` instead of trusting this line. v0.4.3 was the release checked for issue #89.
   `scripts/contract.sh` passes against the official v0.4.0, v0.4.3, and v0.5.1 binaries, and
-  the contract job's `latest` entry passed against v0.5.9 on `main` (db08af0). v0.5.0 renamed
-  the `jev` scoring plugin to `scorer` and replaced `TYPESAFE_API_KEY` with `SCORER_API_KEY`;
-  the action still writes `scoring.plugin: jev`. The contract job does not exercise scoring. Do not verify flags against the sibling finfocus checkout
+  the contract job's `latest` entry passed against v0.5.9 on `main` (db08af0). With the
+  scoring run added for #149 (check 17: a second action run with `enable-jev-scoring` and no
+  key), it passes against v0.4.0 and v0.5.11. Run it locally with `TMPDIR` on a real disk:
+  each action run installs aws-public into its own HOME. v0.5.0 renamed
+  the `jev` scoring plugin to `scorer` and replaced `TYPESAFE_API_KEY` with `SCORER_API_KEY`.
+  Do not verify flags against the sibling finfocus checkout
   when that tree is a dirty feature branch. v0.4.3 `cost projected` JSON adds `diff` and
   `errors` under `.finfocus`. v0.5.1 adds `diff` and `profile` there. Those keys are additive.
   `--state-only` exists on `finfocus overview` only.
   It is not a `cost projected` flag. `cost cluster --group-by` accepts `namespace`,
   `controller`, `pod`, `node`, `pulumi-stack`, and `label:<key>`.
-- Jev scoring is opt-in. When `enable-jev-scoring` is false, `cost recommendations` runs
+- Scoring is opt-in. When `enable-jev-scoring` is false, `cost recommendations` runs
   with `--no-scoring`. When it is true, the action writes `scoring.enabled: true` and
-  `scoring.plugin: jev` and omits `--no-scoring`. `TYPESAFE_API_KEY` stays an environment
-  variable. Scores do not dismiss recommendations.
+  `scoring.plugin` and omits `--no-scoring`. finfocus matches `scoring.plugin` against the
+  name the plugin reports, with no alias. `src/scoring.ts` picks it: a listed `scorer`, then a
+  listed `jev`, then `scorer` on v0.5.0+ and `jev` below (or on an unknown version). Its
+  environment warnings follow the plugin in effect, which is an existing `scoring.plugin` when
+  the section was already there: `SCORER_API_KEY` (and `SCORER_CLEF_ACCOUNT_ID` for
+  `SCORER_BACKEND=clef`) for scorer, `TYPESAFE_API_KEY` and a deprecation note for jev on
+  v0.5+. Keys stay environment variables; the action only checks that they are set. When the
+  CLI scores nothing, its `scoring.warnings` become workflow annotations. Scores do not
+  dismiss recommendations.
 - Dismissals: the action does not pass `--include-dismissed` unless asked, and it drops
   recommendations with status `Dismissed` or `Snoozed`. `dismiss-recommendations` and
   `snooze-recommendations` run `cost recommendations dismiss|snooze --force` first.

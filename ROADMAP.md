@@ -42,12 +42,11 @@ v0.5.1.
 
 ## Near-Term Vision
 
-finfocus shipped v0.5.0 through v0.5.9 between 2026-10-19 and 2026-11-19.
-These issues catch the action up with it. Each needs a version gate, and none
-of the gates work until #149 wires in CLI version detection, which nothing in
-`src/` calls today.
+finfocus shipped v0.5.0 through v0.5.11 between 2026-10-19 and 2026-12-01.
+These issues catch the action up with it. Each needs a version gate.
+`getFinfocusVersion()` and `compareVersions()` in `src/install.ts` provide it,
+as scoring does since #149.
 
-- [ ] #149 Scoring stays unscored on finfocus v0.5+ with the `scorer` plugin [M]
 - [ ] #150 Price Terraform and OpenTofu plans (`terraform-plan-json`) [M]
 - [ ] #151 Delegate `include-forecast` to `finfocus cost forecast` [M]
 - [ ] #152 Opt-in cost anomalies section via `finfocus cost anomalies` [M]
@@ -110,6 +109,8 @@ upstream finfocus feature first.
 
 ### 2026-Q4
 
+- [x] #149 `scoring`: use the `scorer` plugin on finfocus v0.5+.
+  Closed 2026-12-01. [M]
 - [x] #146 `docs`: README setup examples use registry plugin names.
   Closed 2026-11-19. [S]
 - [x] #112 `docs`: README pins and what-if $0.00 baseline fixed.
