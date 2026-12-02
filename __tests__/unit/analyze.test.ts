@@ -224,6 +224,16 @@ describe('Analyzer', () => {
     expect(exec.getExecOutput).not.toHaveBeenCalled();
   });
 
+  it('reports an invalid plan to recommendations without quoting its content', async () => {
+    (fs.readFileSync as jest.Mock).mockReturnValue('hunter2 {}');
+
+    const run = analyzer.runRecommendations('plan.json', {} as any);
+
+    await expect(run).rejects.toThrow('Pulumi plan file is not valid JSON');
+    await expect(run).rejects.not.toThrow('hunter');
+    expect(exec.getExecOutput).not.toHaveBeenCalled();
+  });
+
   it('should warn when both pulumi plan and terraform state are configured', async () => {
     (exec.getExecOutput as jest.Mock).mockResolvedValue({
       exitCode: 0,

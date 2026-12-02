@@ -45018,7 +45018,7 @@ async function run() {
         }
         const terraformStateInput = (0,projected_input/* resolveProjectedInput */.f)(config).kind === 'terraform-state';
         if (config.includeRecommendations && terraformStateInput) {
-            lib_core/* info */.pq('Skipping cost recommendations: they read a Pulumi plan, and terraform-state is the priced input.');
+            lib_core/* info */.pq('Skipping cost recommendations: the action runs them on a Pulumi plan, and terraform-state is the priced input.');
         }
         else if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
             lib_core/* info */.pq('');

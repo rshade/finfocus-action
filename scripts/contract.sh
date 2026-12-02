@@ -226,6 +226,27 @@ run_terraform_state_action() {
   fi
 }
 
+# Debug with a Pulumi plan (issue #148): the plan's content must never reach
+# the job log. The marker is the first key, so a truncated dump shows it too.
+run_debug_plan_action() {
+  local tmp="$1/debug-plan"
+  local marker="CONTRACT-PLAN-MARKER-41d9"
+  local plan="$tmp/marker-plan.json"
+  mkdir -p "$tmp"
+  jq --arg m "$marker" '{contractMarker: $m} + .' "$PLAN" >"$plan"
+  invoke_action "$tmp" \
+    INPUT_PULUMI_PLAN_JSON="$plan" \
+    INPUT_DEBUG="true" \
+    INPUT_INCLUDE_RECOMMENDATIONS="false" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+
+  if grep -q "$marker" "$tmp/action.log"; then
+    fail "debug plan action: Pulumi plan content reached the job log"
+  else
+    pass "debug plan action: debug log has no Pulumi plan content"
+  fi
+}
+
 # Read one GITHUB_OUTPUT value. @actions/core writes name=value, or
 # name<<DELIM / value / DELIM when the toolkit uses a delimiter.
 output_value() {
@@ -659,6 +680,9 @@ EOF
 
   # 18. Terraform state with debug and fail-on-budget-breach (issue #148).
   run_terraform_state_action "$tmp"
+
+  # 19. Debug with a Pulumi plan never logs the plan (issue #148).
+  run_debug_plan_action "$tmp"
 
   echo
   if [ "$failures" -gt 0 ]; then

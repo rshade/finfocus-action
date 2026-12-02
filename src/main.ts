@@ -550,7 +550,7 @@ async function run(): Promise<void> {
     const terraformStateInput = resolveProjectedInput(config).kind === 'terraform-state';
     if (config.includeRecommendations && terraformStateInput) {
       core.info(
-        'Skipping cost recommendations: they read a Pulumi plan, and terraform-state is the priced input.',
+        'Skipping cost recommendations: the action runs them on a Pulumi plan, and terraform-state is the priced input.',
       );
     } else if (config.includeRecommendations && (planFileExists || !config.stateOnly)) {
       core.info('');
