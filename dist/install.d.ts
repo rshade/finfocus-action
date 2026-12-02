@@ -4,6 +4,17 @@ import { IInstaller, ActionConfiguration } from './types.js';
  * plugin to scorer, and the action configures only scorer.
  */
 export declare const MIN_FINFOCUS_VERSION = "0.5.0";
+/** finfocus versions that inputs newer than the v0.5.0 floor need. */
+declare const INPUT_MIN_VERSIONS: {
+    /**
+     * `cost projected --terraform-plan`. The flag exists from v0.5.2, but v0.5.2 and
+     * v0.5.3 print plain text instead of JSON for a plan with no changes.
+     */
+    readonly 'terraform-plan-json': "0.5.4";
+    /** `cost push` (rshade/finfocus#2360). */
+    readonly 'push-costs': "0.5.12";
+};
+export type VersionedInput = keyof typeof INPUT_MIN_VERSIONS;
 /**
  * Get the installed finfocus version by running `finfocus --version`.
  * Returns '0.0.0' if version cannot be determined.
@@ -20,8 +31,10 @@ export declare function supportsExitCodes(version: string): boolean;
  * must not contain the entry for them. Accepts an optional leading "v".
  */
 export declare function supportsLanguageHost(version: string): boolean;
-export declare function supportsTerraformPlan(version: string): boolean;
-export declare function terraformPlanVersionError(version: string): string;
+/** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
+export declare function versionedInputsInUse(config: Pick<ActionConfiguration, 'terraformPlanJsonPath' | 'pushCosts'>): VersionedInput[];
+/** The error for an input the installed finfocus is too old for, or undefined. */
+export declare function inputVersionError(input: VersionedInput, version: string): string | undefined;
 /**
  * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
  * leading "v") is `min` or later. A version that does not parse is never at
@@ -36,3 +49,4 @@ export declare class Installer implements IInstaller {
     private getArch;
     protected getBinaryName(): string;
 }
+export {};

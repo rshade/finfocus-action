@@ -26,12 +26,18 @@ const EXIT_CODE_MIN_VERSION = '0.2.5';
  */
 const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
 
-/**
- * Minimum finfocus version for `cost projected --terraform-plan`. The flag exists
- * from v0.5.2, but v0.5.2 and v0.5.3 print plain text instead of JSON for a plan
- * with no changes.
- */
-const TERRAFORM_PLAN_MIN_VERSION = '0.5.4';
+/** finfocus versions that inputs newer than the v0.5.0 floor need. */
+const INPUT_MIN_VERSIONS = {
+  /**
+   * `cost projected --terraform-plan`. The flag exists from v0.5.2, but v0.5.2 and
+   * v0.5.3 print plain text instead of JSON for a plan with no changes.
+   */
+  'terraform-plan-json': '0.5.4',
+  /** `cost push` (rshade/finfocus#2360). */
+  'push-costs': '0.5.12',
+} as const;
+
+export type VersionedInput = keyof typeof INPUT_MIN_VERSIONS;
 
 /** What `getFinfocusVersion` returns when `finfocus --version` cannot be read. */
 const UNKNOWN_VERSION = '0.0.0';
@@ -71,19 +77,34 @@ export function supportsLanguageHost(version: string): boolean {
   return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
 }
 
-export function supportsTerraformPlan(version: string): boolean {
-  return isAtLeastVersion(version, TERRAFORM_PLAN_MIN_VERSION);
+/** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
+export function versionedInputsInUse(
+  config: Pick<ActionConfiguration, 'terraformPlanJsonPath' | 'pushCosts'>,
+): VersionedInput[] {
+  const inputs: VersionedInput[] = [];
+  if (config.terraformPlanJsonPath) {
+    inputs.push('terraform-plan-json');
+  }
+  if (config.pushCosts) {
+    inputs.push('push-costs');
+  }
+  return inputs;
 }
 
-export function terraformPlanVersionError(version: string): string {
+/** The error for an input the installed finfocus is too old for, or undefined. */
+export function inputVersionError(input: VersionedInput, version: string): string | undefined {
+  const minimum = INPUT_MIN_VERSIONS[input];
+  if (isAtLeastVersion(version, minimum)) {
+    return undefined;
+  }
   const installed = version.replace(/^v/, '');
   const found =
     installed === UNKNOWN_VERSION
       ? ', and the installed finfocus version could not be read.'
       : ` (installed v${installed}).`;
   return (
-    `terraform-plan-json needs finfocus v${TERRAFORM_PLAN_MIN_VERSION} or later${found} ` +
-    `Set finfocus-version to latest or v${TERRAFORM_PLAN_MIN_VERSION}+.`
+    `${input} needs finfocus v${minimum} or later${found} ` +
+    `Set finfocus-version to latest or v${minimum}+.`
   );
 }
 

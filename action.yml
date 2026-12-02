@@ -70,6 +70,22 @@ inputs:
     description: 'Path to the JSON of a saved Terraform or OpenTofu plan (terraform show -json tfplan, or tofu show -json tfplan), priced with finfocus cost projected --terraform-plan. Not the binary plan file. Needs finfocus v0.5.4 or later. Mutually exclusive with terraform-state; cannot be used with analyzer-mode or state-only.'
     required: false
     default: ''
+  push-costs:
+    description: 'If true, run finfocus cost push instead of analyzing a plan: publish the projected and month-to-date costs of the deployed Pulumi Cloud stack as stack tags (finfocus:projected, finfocus:mtd, finfocus:unpriced) and a finfocus-cost annotation. For post-deploy or scheduled workflows, not pull requests. Needs finfocus v0.5.12 or later, the Pulumi project in pulumi-project-dir, and PULUMI_ACCESS_TOKEN with stack write permission. Cannot be used with analyzer-mode, state-only, terraform-plan-json, terraform-state or generate-artifact.'
+    required: false
+    default: 'false'
+  push-dry-run:
+    description: 'If true, push-costs reports the tags and annotation it would write without writing them (finfocus cost push --dry-run).'
+    required: false
+    default: 'false'
+  pulumi-stack:
+    description: 'Stack for push-costs (finfocus cost push --stack). Empty uses the stack selected in the Pulumi project.'
+    required: false
+    default: ''
+  pulumi-project-dir:
+    description: 'Directory holding the Pulumi project (Pulumi.yaml) for push-costs. finfocus cost push runs there. Empty uses the workspace directory.'
+    required: false
+    default: ''
   terraform-state:
     description: 'Path to a Terraform state file (terraform.tfstate) for cost projection instead of a Pulumi plan; mutually exclusive with pulumi-plan-json (finfocus v0.4.0)'
     required: false
@@ -270,6 +286,9 @@ outputs:
   state-projected-monthly:
     description: 'Projected monthly cost from finfocus overview --state-only, when state-only is true'
     value: ${{ steps.run.outputs.state-projected-monthly }}
+  cost-push-result:
+    description: 'The finfocus cost push JSON result when push-costs is true: stack, dryRun, tags, and each tag and annotation outcome (written, skipped, failed). Set even when a write failed.'
+    value: ${{ steps.run.outputs.cost-push-result }}
 
 runs:
   using: 'composite'
@@ -297,6 +316,10 @@ runs:
         INPUT_PULUMI_STATE_JSON: ${{ inputs.pulumi-state-json }}
         INPUT_TERRAFORM_STATE: ${{ inputs.terraform-state }}
         INPUT_TERRAFORM_PLAN_JSON: ${{ inputs.terraform-plan-json }}
+        INPUT_PUSH_COSTS: ${{ inputs.push-costs }}
+        INPUT_PUSH_DRY_RUN: ${{ inputs.push-dry-run }}
+        INPUT_PULUMI_STACK: ${{ inputs.pulumi-stack }}
+        INPUT_PULUMI_PROJECT_DIR: ${{ inputs.pulumi-project-dir }}
         INPUT_ACTUAL_COSTS_GROUP_BY: ${{ inputs.actual-costs-group-by }}
         INPUT_INCLUDE_SUSTAINABILITY: ${{ inputs.include-sustainability }}
         INPUT_UTILIZATION_RATE: ${{ inputs.utilization-rate }}

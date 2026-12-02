@@ -19,12 +19,14 @@ npm test -- --coverage                      # With coverage report
 finfocus-action is a GitHub Action that integrates [finfocus](https://github.com/rshade/finfocus)
 into CI/CD workflows. It posts cloud cost estimates and carbon footprint metrics to Pull Requests.
 
-### Two Operational Modes
+### Three Operational Modes
 
 1. **Standard Mode** (default): Parses a Pulumi plan JSON, runs cost analysis via finfocus CLI, and
    posts a PR comment
 2. **Analyzer Mode** (`analyzer-mode: true`): Sets up finfocus as a Pulumi policy analyzer for
    `pulumi preview` integration
+3. **Push Mode** (`push-costs: true`): Runs `finfocus cost push` after a deploy or on a schedule,
+   which writes the deployed stack's cost tags and annotation to Pulumi Cloud. No PR comment
 
 ## Architecture
 
@@ -39,6 +41,7 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 | `install.ts` | `Installer` | Downloads finfocus binary from GitHub releases, caches with `@actions/tool-cache`. Rejects any release before v0.5.0 (`MIN_FINFOCUS_VERSION`) before the cache lookup |
 | `plugins.ts` | `PluginManager` | Installs finfocus plugins via CLI. Names are checked against `plugin list --available`; `kubernetes` and `scorer` are registry names |
 | `plugin-specs.ts` | — | Parses registry and `github.com/owner/repo` plugin specifiers |
+| `cost-push.ts` | — | Push mode: `validateCostPushInputs()` (before install), `runCostPush()` runs `cost push --output json` with `pulumi-project-dir` as the working directory and sets `cost-push-result` |
 | `v04.ts` | — | `cost cluster`, `--no-scoring`, dismiss/snooze, `overview --state-only`, Supports() decline notes |
 | `budget-alerts.ts` | — | `parseBudgetAlerts()` (default `[100% actual]`), used by `ConfigManager` and `calculateBudgetStatus`; the `forecasted` warning for finfocus before v0.5.11 |
 | `config.ts` | `ConfigManager` | Merges the budget and scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
@@ -60,6 +63,8 @@ main.ts
   └─> ConfigManager.writeScoringConfig() # Optional: scoring.plugin scorer in config.hujson
   └─> [Analyzer Mode Branch]
   │     └─> Analyzer.setupAnalyzerMode()  # Creates policy pack, sets PULUMI_POLICY_PACK
+  └─> [Push Mode Branch]
+  │     └─> runCostPush()                 # finfocus cost push; no plan, no comment
   └─> [Standard Mode Branch]
         └─> Analyzer.runStateOnly()       # optional: finfocus overview --state-only
         └─> Analyzer.runAnalysis()        # finfocus cost projected (skipped when state-only and no plan)
@@ -174,12 +179,13 @@ main.ts
   resolved tag, so `latest` and pinned versions are both covered. Features newer than v0.5.0
   check the installed binary's `finfocus --version` through `getFinfocusVersion()` and
   `isAtLeastVersion()`: analyzer mode's `pulumi-language-finfocus` entry (v0.5.4,
-  `supportsLanguageHost`), `terraform-plan-json` (v0.5.4, `supportsTerraformPlan`, checked in
-  `main.ts` right after install), and the forecasted-alert warning (v0.5.11).
-- **finfocus v0.5.11** is the latest stable GitHub release (published 2026-12-01 UTC). v0.5.x
+  `supportsLanguageHost`) and the forecasted-alert warning (v0.5.11). Inputs that need a newer
+  finfocus are rows in `INPUT_MIN_VERSIONS` in `install.ts` (`terraform-plan-json` v0.5.4,
+  `push-costs` v0.5.12); `main.ts` checks `versionedInputsInUse()` right after install.
+- **finfocus v0.5.12** is the latest stable GitHub release (published 2026-12-02 UTC). v0.5.x
   shipped roughly weekly from v0.5.0 (2026-10-19), so re-check `gh release list --repo
   rshade/finfocus` instead of trusting this line. v0.4.3 was the release checked for issue #89.
-  The action needs v0.5.0 or later. `scripts/contract.sh` passes against v0.5.0 and v0.5.11,
+  The action needs v0.5.0 or later. `scripts/contract.sh` passes against v0.5.0 and v0.5.12,
   including check 17, a second action run with `enable-jev-scoring`, `scorer`, and no key. The
   contract matrix is `v0.5.0` and `latest`. Against v0.4.x the action now fails at install by
   design. Run it locally with `TMPDIR` on a real disk: each action run installs aws-public into
@@ -222,6 +228,13 @@ main.ts
   decisions are pure functions in `projected-input.ts` (`prepareProjectedInput`,
   `dismissalPlanPath`, `actualCostsSkipReason`) and `display.ts`
   (`annotateReportForComment`), because no test imports `main.ts`.
+- `finfocus cost push` (v0.5.12) prints its JSON result unwrapped (no `finfocus` key); each
+  outcome is `written`, `removed`, `already_absent`, `skipped` (dry run) or `failed`, and a
+  failed write exits 1 with the JSON still on stdout. It finds the Pulumi project in its working
+  directory and ignores the global `--project-dir`, so `runCostPush` sets the process `cwd`.
+  Without `--stack` it runs `pulumi stack ls`, so the contract passes `pulumi-stack` and needs no
+  pulumi CLI; with no login it exits 2 (`not_logged_in`). `scripts/contract.sh` unsets
+  `PULUMI_ACCESS_TOKEN` and `PULUMI_BACKEND_URL` for every action run.
 - Supports() decline reasons are the `notes` text `(declined by <plugin>: <reason>)` on a
   resource. They are not the report `errors` array.
 - Resource filters are finfocus `--filter` expressions (`type=ec2` is a case-insensitive

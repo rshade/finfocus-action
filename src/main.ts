@@ -15,9 +15,10 @@ import { reportFromStateOnly } from './v04.js';
 import {
   Installer,
   getFinfocusVersion,
-  supportsTerraformPlan,
-  terraformPlanVersionError,
+  inputVersionError,
+  versionedInputsInUse,
 } from './install.js';
+import { runCostPush, validateCostPushInputs } from './cost-push.js';
 import {
   actualCostsSkipReason,
   dismissalPlanPath,
@@ -94,6 +95,10 @@ function logInputs(): void {
   const inputs = [
     'pulumi_plan_json',
     'terraform_plan_json',
+    'push_costs',
+    'push_dry_run',
+    'pulumi_stack',
+    'pulumi_project_dir',
     'terraform_state',
     'github_token',
     'finfocus_version',
@@ -181,6 +186,10 @@ async function run(): Promise<void> {
     const pulumiStateJsonPath = core.getInput('pulumi_state_json') || '';
     const terraformStatePath = core.getInput('terraform_state') || '';
     const terraformPlanJsonPath = core.getInput('terraform_plan_json') || '';
+    const pushCosts = parseBoolean(core.getInput('push_costs'), false);
+    const pushDryRun = parseBoolean(core.getInput('push_dry_run'), false);
+    const pulumiStack = core.getInput('pulumi_stack') || '';
+    const pulumiProjectDir = core.getInput('pulumi_project_dir') || '';
     const actualCostsGroupBy = core.getInput('actual_costs_group_by') || 'provider';
 
     const includeSustainabilityRaw = core.getInput('include_sustainability');
@@ -250,6 +259,10 @@ async function run(): Promise<void> {
       pulumiStateJsonPath,
       terraformStatePath,
       terraformPlanJsonPath,
+      pushCosts,
+      pushDryRun,
+      pulumiStack,
+      pulumiProjectDir,
       actualCostsGroupBy,
       includeSustainability,
       utilizationRate,
@@ -342,6 +355,11 @@ async function run(): Promise<void> {
       }
     }
 
+    const pushCheck = validateCostPushInputs(config);
+    if (pushCheck.error) {
+      throw new Error(pushCheck.error);
+    }
+    pushCheck.warnings.forEach((warning) => core.warning(warning));
     const prepared = prepareProjectedInput(config, fs.existsSync(config.pulumiPlanJsonPath));
     config.groupBy = prepared.groupBy;
     const projectedInput = prepared.input;
@@ -361,10 +379,14 @@ async function run(): Promise<void> {
     }
     core.endGroup();
 
-    if (projectedInput.kind === 'terraform-plan') {
+    const versionedInputs = versionedInputsInUse(config);
+    if (versionedInputs.length > 0) {
       const installedVersion = await getFinfocusVersion();
-      if (!supportsTerraformPlan(installedVersion)) {
-        throw new Error(terraformPlanVersionError(installedVersion));
+      for (const input of versionedInputs) {
+        const versionError = inputVersionError(input, installedVersion);
+        if (versionError) {
+          throw new Error(versionError);
+        }
       }
     }
 
@@ -413,6 +435,18 @@ async function run(): Promise<void> {
       await analyzer.setupAnalyzerMode(config);
       core.endGroup();
       core.info('✅ Analyzer mode configured. Run "pulumi preview" to see cost estimates.');
+      if (config.debug) core.info(`Total execution time: ${Date.now() - startTime}ms`);
+      return;
+    }
+
+    if (config.pushCosts) {
+      core.info('');
+      core.startGroup('☁️ Pushing deployed stack costs to Pulumi Cloud');
+      try {
+        await runCostPush(config);
+      } finally {
+        core.endGroup();
+      }
       if (config.debug) core.info(`Total execution time: ${Date.now() - startTime}ms`);
       return;
     }

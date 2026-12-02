@@ -100,6 +100,10 @@ hide rows from the comment.
   carbon, budget, cluster, forecast)
 - **Report Artifact**: JSON or NDJSON report, uploaded by the composite step
 - **Workflow Failure**: `core.setFailed` when a guardrail is exceeded
+- **Pulumi Cloud Stack Tags** (push mode only): finfocus `cost push` writes
+  the deployed stack's cost tags and `finfocus-cost` annotation. finfocus
+  makes the write with the workflow's `PULUMI_ACCESS_TOKEN`; the action only
+  runs the command and reports each outcome
 
 ## Interaction Model
 
@@ -135,7 +139,7 @@ finfocus-action
        └─ Failures: Set exit code for guardrails
 ```
 
-### Two Operational Modes
+### Three Operational Modes
 
 **Standard Mode (default)**:
 
@@ -153,6 +157,18 @@ Analyzer mode integrates finfocus as a Pulumi policy analyzer, running during
 `pulumi preview` instead of as a separate step. The action writes the policy
 pack and exports `PULUMI_POLICY_PACK`; the user's own `pulumi preview` runs it.
 
+**Push Mode** (`push-costs: true`):
+
+```text
+Install finfocus → finfocus cost push (deployed Pulumi Cloud stack) → Skip PR comment
+```
+
+Push mode is for post-deploy and scheduled workflows. It is the one mode that
+changes something outside the runner: finfocus writes stack tags and an
+annotation to Pulumi Cloud. That stays within the boundaries because finfocus
+owns the pricing and the write, the action holds no credentials of its own,
+and it keeps no state between runs. `push-dry-run` makes it read-only.
+
 ## Verification: Does a Feature Violate Boundaries?
 
 Use this checklist to evaluate new feature proposals:
@@ -160,7 +176,9 @@ Use this checklist to evaluate new feature proposals:
 ### ✅ Within Boundaries
 
 - ✅ Adds new PR comment formatting options (still just displaying data)
-- ✅ Integrates new finfocus CLI command (delegates logic to CLI)
+- ✅ Integrates new finfocus CLI command (delegates logic to CLI), including
+  one that writes to a system finfocus supports, such as `cost push` to
+  Pulumi Cloud, when the user opts in
 - ✅ Adds GitHub Actions output for downstream consumption (within GH
   integration)
 - ✅ Installs new finfocus plugin (plugin owns logic, action orchestrates)
@@ -254,7 +272,7 @@ durable systems:
 | --- | --- | --- |
 | v1.x | v0.1.3+ | Sustainability metrics, recommendations, actual costs |
 | v2.x | v0.4.0+ (contract-tested on v0.4.0, v0.4.3, v0.5.1) | estimate, cluster, scoring, dismissals, Terraform state, state-only overview, `config.hujson` budgets |
-| v3.x | v0.5.0+ (contract-tested on v0.5.0 and latest) | Older finfocus releases fail the install step; scoring uses only the scorer plugin; `terraform-plan-json` needs v0.5.4+ and fails with a version message on older releases |
+| v3.x | v0.5.0+ (contract-tested on v0.5.0 and latest) | Older finfocus releases fail the install step; scoring uses only the scorer plugin; `terraform-plan-json` needs v0.5.4+ and `push-costs` v0.5.12+; both fail with a version message on older releases |
 
 Exit-code budget checks need finfocus v0.2.5+; older versions fall back to
 JSON parsing. finfocus v0.4.0 removed `budget status`, so budget health and
