@@ -64,6 +64,16 @@ describe('monthlyTotals', () => {
     expect(monthlyTotals(report).stack).toBeUndefined();
   });
 
+  it('keeps the plan total for a stack in another currency when the plan prices to zero', () => {
+    const report: FinfocusReport = {
+      ...stackChanges,
+      summary: { ...stackChanges.summary, totalMonthly: 0 },
+      stack: { ...stackChanges.stack!, currency: 'EUR' },
+    };
+    expect(monthlyTotals(report).displayed).toBe(0);
+    expect(monthlyTotals(report).currency).toBe('USD');
+  });
+
   it('keeps the plan total for a mixed-currency stack and an empty plan', () => {
     const report: FinfocusReport = {
       ...stackNoChanges,

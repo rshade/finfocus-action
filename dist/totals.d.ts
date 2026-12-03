@@ -19,7 +19,8 @@ export interface MonthlyTotals {
  * Pulumi report carries `stack`: the total of the whole stack after the
  * change, unchanged deployed resources included. It is used when finfocus
  * read the stack state (`complete`) and priced it in one currency, which is
- * the plan's currency or, for a plan with nothing to price, any currency.
+ * the plan's currency or, for a plan with nothing to price (`emptyPlan`), any
+ * currency.
  * finfocus reports an empty stack currency for mixed currencies. Otherwise
  * the total is the plan total, which covers only the changed resources.
  */
