@@ -208,7 +208,7 @@ Expect the month-to-date figure to be near zero on the first of the month.
 
 | Plugin | Credentials | Month-to-date quality |
 | --- | --- | --- |
-| `aws-public` | None | Estimate: on-demand price × hours since the later of the UTC month start and creation. Ignores Reserved Instances, Savings Plans, Spot, stopped instances, and credits |
+| `aws-public` | None | Estimate: on-demand price × hours since the later of the UTC month start and creation (an imported resource from the month start). Ignores Reserved Instances, Savings Plans, Spot, stopped instances, and credits |
 | `aws-ce` | AWS credentials with Cost Explorer read access | Billed cost, 24 to 48 hours behind. Costs $0.01 per Cost Explorer request. Resource-level costs need the Cost Explorer resource-level opt-in in the management account and cover only the last 14 days: the plugin rejects a resource-level query that starts earlier, so from about the 15th of the month those resources can show `no_cost_data:error` for month-to-date. Test it with a dry run late in a month before relying on it |
 
 <!-- markdownlint-enable MD013 -->

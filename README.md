@@ -249,9 +249,13 @@ a scheduled push and explains why once a day is enough.
     pulumi-project-dir: infra
   env:
     PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+    GITHUB_TOKEN: ${{ github.token }}
 ```
 
 - `push-dry-run: true` reports the tags and annotation without writing them.
+- `GITHUB_TOKEN` lets `plugin install` call the GitHub API authenticated.
+  Without it, the unauthenticated rate limit on shared runners can fail the
+  install, and nothing is priced.
 - finfocus prices the stack with the plugins in `install-plugins`. When it
   prices none of the resources for `finfocus:projected` or for
   `finfocus:mtd`, as with no pricing plugin, it leaves the stack without
