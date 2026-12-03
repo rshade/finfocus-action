@@ -235,6 +235,17 @@ main.ts
   Without `--stack` it runs `pulumi stack ls`, so the contract passes `pulumi-stack` and needs no
   pulumi CLI; with no login it exits 2 (`not_logged_in`). `scripts/contract.sh` unsets
   `PULUMI_ACCESS_TOKEN` and `PULUMI_BACKEND_URL` for every action run.
+  A real push needs the `pulumi` CLI on `PATH` even with `--stack`: finfocus
+  reads deployed state through `pulumi stack export` (a v0.5.12 dry run with
+  no `pulumi` fails `pulumi CLI not found in PATH`). The contract never gets
+  that far because it stops at `not_logged_in`. A bare `--stack dev` with a
+  valid token also exits 2 `not_logged_in` when no `pulumi` command has
+  written `credentials.json` (an install-only `pulumi/actions` step); finfocus
+  then has no organization. Use `org/project/stack` by default. A prior
+  `pulumi up` in the job makes a bare name work only when the recorded login
+  names an organization. finfocus checks the stack version once, before its
+  first write, not between the tag and annotation writes.
+  `docs/scheduled-cost-push.md` is the scheduled-push guide.
 - Supports() decline reasons are the `notes` text `(declined by <plugin>: <reason>)` on a
   resource. They are not the report `errors` array.
 - Resource filters are finfocus `--filter` expressions (`type=ec2` is a case-insensitive

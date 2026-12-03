@@ -230,34 +230,46 @@ push` instead of analyzing a plan. finfocus prices the deployed stack and
 writes its projected and month-to-date cost to Pulumi Cloud as stack tags
 (`finfocus:projected`, `finfocus:mtd`, `finfocus:unpriced`) and a
 `finfocus-cost` stack annotation. The action posts no PR comment in this
-mode.
+mode. [Daily Cost Push to Pulumi Cloud](docs/scheduled-cost-push.md) sets up
+a scheduled push and explains why once a day is enough.
 
 ```yaml
 - uses: pulumi/actions@v7
   with:
     command: up
-    stack-name: prod
+    stack-name: my-org/my-project/prod
     work-dir: infra
+  env:
+    PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
 - uses: rshade/finfocus-action@v3
   with:
     push-costs: true
     install-plugins: aws-public
-    pulumi-stack: prod
+    pulumi-stack: my-org/my-project/prod
     pulumi-project-dir: infra
   env:
     PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+    GITHUB_TOKEN: ${{ github.token }}
 ```
 
 - `push-dry-run: true` reports the tags and annotation without writing them.
+- `GITHUB_TOKEN` lets `plugin install` call the GitHub API authenticated.
+  Without it, the unauthenticated rate limit on shared runners can fail the
+  install, and nothing is priced.
 - finfocus prices the stack with the plugins in `install-plugins`. When it
   prices none of the resources for `finfocus:projected` or for
   `finfocus:mtd`, as with no pricing plugin, it leaves the stack without
   that tag (removing an earlier one) and still exits 0. The action warns
   and names each such tag.
 - `pulumi-project-dir` is the directory with `Pulumi.yaml`; finfocus runs
-  there. Without `pulumi-stack`, finfocus asks the `pulumi` CLI for the
-  selected stack, so the CLI must be on `PATH` (`pulumi/actions` installs
-  it).
+  there. The `pulumi` CLI must be on `PATH`, with or without
+  `pulumi-stack`: finfocus reads the deployed state with `pulumi stack
+  export`, and without `pulumi-stack` it also asks the CLI for the selected
+  stack. `pulumi/actions` installs it; with no `command` it installs only the
+  CLI.
+- Give `pulumi-stack` as `<org>/<project>/<stack>`. With a bare name, finfocus
+  takes the organization from the Pulumi login, and a job that has not run
+  `pulumi login` has none, so the push exits 2 with `not_logged_in`.
 - The token needs write permission on the stack. finfocus reads the deployed
   state from Pulumi Cloud, so a self-managed backend (`file://`, S3) fails
   with a message naming the backend.
