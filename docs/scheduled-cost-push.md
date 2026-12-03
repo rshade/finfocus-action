@@ -215,7 +215,8 @@ Your team reads these tags as fact, so state which plugin produced them. For
 ### The scheduled workflow
 
 Save as `.github/workflows/cost-push.yml`. Each run pushes one stack, so list
-your stacks in the matrix.
+your stacks in the matrix. Replace `my-org/my-project` with your Pulumi
+organization and project.
 
 ```yaml
 name: cost-push
@@ -252,7 +253,7 @@ jobs:
           push-costs: true
           finfocus-version: v0.5.12
           install-plugins: aws-public@v0.3.0
-          pulumi-stack: ${{ matrix.stack }}
+          pulumi-stack: my-org/my-project/${{ matrix.stack }}
           pulumi-project-dir: infra
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
@@ -262,6 +263,12 @@ Notes on the choices:
 
 - **Checkout is required.** finfocus finds the Pulumi project
   (`Pulumi.yaml`) in `pulumi-project-dir`.
+- **Name the stack in full** (`<org>/<project>/<stack>`). The install-only
+  `pulumi/actions` step never logs in, so finfocus has no organization for a
+  bare name like `prod` and exits 2 with `not_logged_in`, even with a valid
+  token. After `pulumi up` has run in the same job, the CLI has recorded the
+  login and a bare name works, which is why the post-deploy example below
+  can use one.
 - **`fail-fast: false`** keeps one stack's failure from cancelling the
   others.
 - **Pick any fixed time.** The date on `finfocus:mtd` is the UTC date of the
@@ -351,7 +358,7 @@ full JSON result, including each outcome.
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `pulumi CLI not found in PATH` | No `pulumi` on the runner | Add `pulumi/actions@v7` with no `command` |
-| Exit 2, `not_logged_in` | `PULUMI_ACCESS_TOKEN` missing or empty | Pass the secret in `env` |
+| Exit 2, `not_logged_in` | `PULUMI_ACCESS_TOKEN` missing or empty, or a bare stack name in a job where no `pulumi` command has run | Pass the secret in `env`, and use `<org>/<project>/<stack>` in `pulumi-stack` |
 | Failure naming stack write permission | Token can read but not write the stack | Use a token with stack write access |
 | Fails naming a non-cloud backend | Stack uses `file://` or S3 | Push mode needs Pulumi Cloud |
 | Run fails, nothing written, deployment in progress | Push overlapped a deploy | Nothing; the post-deploy push or the next daily run publishes |
