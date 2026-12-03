@@ -859,7 +859,7 @@ ${actualRows}
 
   const planTotal = `${totals.plan.toFixed(2)} ${currency}`;
   const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
-  // finfocus budget exit codes use the plan total, not the stack total.
+  // Budget exit codes from finfocus use the plan total, not the stack total.
   const gateNote =
     config?.failOnBudgetBreach && stackDiffers
       ? `\`fail-on-budget-breach\` checks the changed resources (${planTotal}), not the whole stack.`
