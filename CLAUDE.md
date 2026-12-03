@@ -243,8 +243,8 @@ main.ts
   written `credentials.json` (an install-only `pulumi/actions` step); finfocus
   then has no organization. Use `org/project/stack` by default. A prior
   `pulumi up` in the job makes a bare name work only when the recorded login
-  names an organization. finfocus checks the stack version once, before its
-  first write, not between the tag and annotation writes.
+  names an organization. finfocus reads the stack version before pricing and
+  again before its first write, not between the tag and annotation writes.
   `docs/scheduled-cost-push.md` is the scheduled-push guide.
 - Supports() decline reasons are the `notes` text `(declined by <plugin>: <reason>)` on a
   resource. They are not the report `errors` array.
