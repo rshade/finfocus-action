@@ -230,7 +230,8 @@ push` instead of analyzing a plan. finfocus prices the deployed stack and
 writes its projected and month-to-date cost to Pulumi Cloud as stack tags
 (`finfocus:projected`, `finfocus:mtd`, `finfocus:unpriced`) and a
 `finfocus-cost` stack annotation. The action posts no PR comment in this
-mode.
+mode. [Daily Cost Push to Pulumi Cloud](docs/scheduled-cost-push.md) sets up
+a scheduled push and explains why once a day is enough.
 
 ```yaml
 - uses: pulumi/actions@v7
@@ -255,9 +256,11 @@ mode.
   that tag (removing an earlier one) and still exits 0. The action warns
   and names each such tag.
 - `pulumi-project-dir` is the directory with `Pulumi.yaml`; finfocus runs
-  there. Without `pulumi-stack`, finfocus asks the `pulumi` CLI for the
-  selected stack, so the CLI must be on `PATH` (`pulumi/actions` installs
-  it).
+  there. The `pulumi` CLI must be on `PATH`, with or without
+  `pulumi-stack`: finfocus reads the deployed state with `pulumi stack
+  export`, and without `pulumi-stack` it also asks the CLI for the selected
+  stack. `pulumi/actions` installs it; with no `command` it installs only the
+  CLI.
 - The token needs write permission on the stack. finfocus reads the deployed
   state from Pulumi Cloud, so a self-managed backend (`file://`, S3) fails
   with a message naming the backend.
