@@ -13,10 +13,11 @@ schedule and why once a day is enough.
   schedule**. The post-deploy push keeps the projected cost current. The daily
   push keeps month-to-date cost current, catches deploys that happen outside
   your workflow, and repairs any push that failed.
-- Daily is enough because the only value that changes without a deploy is
-  month-to-date cost. That tag is stamped with a date, not a time. The billing
-  data behind it refreshes about once a day. Pushing more often republishes
-  the same numbers, costs more, and buys no history.
+- Daily is enough. The projected cost changes only when the stack or its
+  prices change. Month-to-date changes with time, but its tag is stamped with
+  a date, not a time, and the billing data behind it refreshes about once a
+  day. Pushing more often republishes the same numbers, costs more, and buys
+  no history.
 
 ## What a Push Writes
 
@@ -106,7 +107,7 @@ It's not enough on its own, for four reasons.
 
 Ask, for each tag, what new information a more frequent push could carry.
 
-### `finfocus:projected` doesn't need a schedule at all
+### `finfocus:projected` changes only with the stack or its prices
 
 The projected cost changes only when the deployed resources or the price
 source change. The post-deploy push covers the first case immediately. The
@@ -132,8 +133,9 @@ covers it within a day. A more frequent schedule would publish the same number.
   An hourly push against these sources republishes the same figure about 23
   times out of 24.
 - **With `aws-public`, the figure is arithmetic.** That plugin estimates
-  month-to-date cost as `hourly rate × hours since creation`, as if the
-  resource ran the whole time (a stopped instance keeps accruing). Between
+  month-to-date cost as the hourly rate times the hours since the later of
+  the UTC month start and the resource's creation, as if the resource ran the
+  whole time (a stopped instance keeps accruing). Between
   two daily pushes the published figure trails the true estimate by at most
   one day of spend: about 1/30 (3.3%) of the projected monthly cost. For the
   example stack, that is 20.06 × 24 / 730 ≈ $0.66. Nothing is learned by
@@ -205,8 +207,8 @@ Expect the month-to-date figure to be near zero on the first of the month.
 
 | Plugin | Credentials | Month-to-date quality |
 | --- | --- | --- |
-| `aws-public` | None | Estimate: on-demand price × hours since creation. Ignores Reserved Instances, Savings Plans, Spot, stopped instances, and credits. A resource brought in with `pulumi import` shows close to $0, because its creation time is the import time |
-| `aws-ce` | AWS credentials with Cost Explorer read access | Billed cost, 24 to 48 hours behind. Costs $0.01 per Cost Explorer request. Resource-level costs need the Cost Explorer resource-level opt-in in the management account and cover only the last 14 days: the plugin rejects a resource-level query that starts earlier, so from about the 16th of the month those resources can show `no_cost_data:error` for month-to-date. Test it with a dry run late in a month before relying on it |
+| `aws-public` | None | Estimate: on-demand price × hours since the later of the UTC month start and creation. Ignores Reserved Instances, Savings Plans, Spot, stopped instances, and credits |
+| `aws-ce` | AWS credentials with Cost Explorer read access | Billed cost, 24 to 48 hours behind. Costs $0.01 per Cost Explorer request. Resource-level costs need the Cost Explorer resource-level opt-in in the management account and cover only the last 14 days: the plugin rejects a resource-level query that starts earlier, so from about the 15th of the month those resources can show `no_cost_data:error` for month-to-date. Test it with a dry run late in a month before relying on it |
 
 <!-- markdownlint-enable MD013 -->
 
@@ -250,6 +252,7 @@ jobs:
       # With no command, pulumi/actions installs the CLI and stops.
       - uses: pulumi/actions@v7
       - uses: rshade/finfocus-action@v3
+        id: cost-push
         with:
           push-costs: true
           finfocus-version: v0.5.12
@@ -258,6 +261,7 @@ jobs:
           pulumi-project-dir: infra
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
 ```
 
 Notes on the choices:
@@ -267,9 +271,11 @@ Notes on the choices:
 - **Name the stack in full** (`<org>/<project>/<stack>`). The install-only
   `pulumi/actions` step never logs in, so finfocus has no organization for a
   bare name like `prod` and exits 2 with `not_logged_in`, even with a valid
-  token. After `pulumi up` has run in the same job, the CLI has recorded the
-  login and a bare name works, which is why the post-deploy example below
-  can use one.
+  token. After `pulumi up`, a bare name works only when the recorded login
+  names an organization, so the examples use the full name everywhere.
+- **`GITHUB_TOKEN`** lets `plugin install` download the plugin with an
+  authenticated GitHub API call. Without it, the unauthenticated rate limit
+  on shared runner addresses can fail the install, and nothing is priced.
 - **`fail-fast: false`** keeps one stack's failure from cancelling the
   others.
 - **Pick any fixed time.** The date on `finfocus:mtd` is the UTC date of the
@@ -297,14 +303,16 @@ jobs:
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
       - uses: rshade/finfocus-action@v3
+        id: cost-push
         with:
           push-costs: true
           finfocus-version: v0.5.12
           install-plugins: aws-public@v0.3.0
-          pulumi-stack: prod
+          pulumi-stack: my-org/my-project/prod
           pulumi-project-dir: infra
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          GITHUB_TOKEN: ${{ github.token }}
 ```
 
 ### When a scheduled push meets a deploy
@@ -349,8 +357,9 @@ pulumi api -X GET \
   "/api/stacks/<org>/<project>/<stack>/annotations/finfocus-cost?source=finfocus&version=1"
 ```
 
-In a later step of the same job, the `cost-push-result` output holds the
-full JSON result, including each outcome.
+In a later step of the same job, `steps.cost-push.outputs.cost-push-result`
+holds the full JSON result, including each outcome. The examples give the
+action step `id: cost-push` for this.
 
 ### Failures and what they mean
 

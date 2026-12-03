@@ -245,7 +245,7 @@ a scheduled push and explains why once a day is enough.
   with:
     push-costs: true
     install-plugins: aws-public
-    pulumi-stack: prod
+    pulumi-stack: my-org/my-project/prod
     pulumi-project-dir: infra
   env:
     PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
@@ -263,6 +263,9 @@ a scheduled push and explains why once a day is enough.
   export`, and without `pulumi-stack` it also asks the CLI for the selected
   stack. `pulumi/actions` installs it; with no `command` it installs only the
   CLI.
+- Give `pulumi-stack` as `<org>/<project>/<stack>`. With a bare name, finfocus
+  takes the organization from the Pulumi login, and a job that has not run
+  `pulumi login` has none, so the push exits 2 with `not_logged_in`.
 - The token needs write permission on the stack. finfocus reads the deployed
   state from Pulumi Cloud, so a self-managed backend (`file://`, S3) fails
   with a message naming the backend.
