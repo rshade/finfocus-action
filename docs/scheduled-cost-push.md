@@ -133,14 +133,15 @@ covers it within a day. A more frequent schedule would publish the same number.
   An hourly push against these sources republishes the same figure about 23
   times out of 24.
 - **With `aws-public`, the figure is arithmetic.** That plugin estimates
-  month-to-date cost as the hourly rate times the hours since the later of
-  the UTC month start and the resource's creation (an imported resource from
-  the month start), as if the resource ran the whole time (a stopped instance
-  keeps accruing). Between
-  two daily pushes the published figure trails the true estimate by at most
-  one day of spend: about 1/30 (3.3%) of the projected monthly cost. For the
-  example stack, that is 20.06 × 24 / 730 ≈ $0.66. Nothing is learned by
-  pushing more often. The value is predictable from the last push.
+  month-to-date cost as the hourly rate times the hours since the later of the
+  UTC month start and the resource's creation (an imported resource from the
+  month start), as if the resource ran the whole time (a stopped instance
+  keeps accruing). Between two daily pushes the published figure trails the
+  true estimate by at most one day of spend: about 1/30 (3.3%) of the
+  projected monthly cost. For the example stack, that is 20.06 × 24 / 730 ≈
+  $0.66. The bound holds within a month; across a month boundary, see [Month
+  boundaries](#month-boundaries). Nothing is learned by pushing more often.
+  The value is predictable from the last push.
 
 ### More pushes don't build history
 
