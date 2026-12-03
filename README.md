@@ -239,6 +239,8 @@ a scheduled push and explains why once a day is enough.
     command: up
     stack-name: prod
     work-dir: infra
+  env:
+    PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
 - uses: rshade/finfocus-action@v3
   with:
     push-costs: true
