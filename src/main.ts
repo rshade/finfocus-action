@@ -30,6 +30,7 @@ import { PluginManager } from './plugins.js';
 import { Analyzer } from './analyze.js';
 import { writeReportJson, writeReportNdjson } from './report-output.js';
 import { projectMonthlyCost } from './forecast.js';
+import { monthlyTotals, totalOutputs } from './totals.js';
 import { calculateAchievableSavings } from './formatter.js';
 import { Commenter } from './comment.js';
 import { ConfigManager } from './config.js';
@@ -488,14 +489,17 @@ async function run(): Promise<void> {
       core.info(`Analysis took: ${Date.now() - analysisStartTime}ms`);
     }
 
-    // Extract values from report - handle both new and legacy formats
-    const totalMonthlyCost = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
-    const currency = report.summary?.currency ?? report.currency ?? 'USD';
+    const totals = monthlyTotals(report);
+    const totalMonthlyCost = totals.plan;
+    const currency = totals.currency;
 
     if (config.debug) {
       const resourceCount = report.resources?.length ?? report.summary?.resources?.length ?? 0;
       core.info(`Analysis result summary:`);
       core.info(`  totalMonthly: ${totalMonthlyCost}`);
+      core.info(
+        `  stack: ${report.stack ? JSON.stringify({ ...report.stack, unchanged: undefined }) : 'null'}`,
+      );
       core.info(`  currency: ${currency}`);
       core.info(`  resourceCount: ${resourceCount}`);
       if (report.summary?.byProvider) {
@@ -508,12 +512,14 @@ async function run(): Promise<void> {
     }
     core.endGroup();
 
-    core.setOutput('total-monthly-cost', totalMonthlyCost.toString());
+    for (const [name, value] of Object.entries(totalOutputs(totals))) {
+      core.setOutput(name, value);
+    }
     core.setOutput('currency', currency);
     if (config.includeForecast) {
       const months = config.forecastMonths ?? 3;
       const model = config.growthModel ?? 'linear';
-      const projected = projectMonthlyCost(totalMonthlyCost, 0, months, model);
+      const projected = projectMonthlyCost(totals.displayed, 0, months, model);
       config.forecast = { months, model, growthRate: 0, projected };
       core.setOutput('monthly-growth-rate', '0');
       core.setOutput('forecast-monthly', projected.toFixed(2));
@@ -536,10 +542,13 @@ async function run(): Promise<void> {
         core.info(`Wrote cost report NDJSON to ${ndjsonPath}`);
       }
     }
-    core.info(`📊 Projected monthly cost: ${totalMonthlyCost} ${currency}`);
+    core.info(`📊 Projected monthly cost: ${totals.displayed} ${currency}`);
+    if (totals.stack !== undefined) {
+      core.info(`   Whole stack; the changed resources total ${totalMonthlyCost} ${currency}`);
+    }
 
     // Set unpriced resource count (v0.4.1)
-    const unpricedCount = report.errors?.length ?? 0;
+    const unpricedCount = totals.errors.length;
     core.setOutput('unpriced-resource-count', unpricedCount.toString());
     if (unpricedCount > 0) {
       core.info(`⚠️  ${unpricedCount} resource(s) could not be priced`);

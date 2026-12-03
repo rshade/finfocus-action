@@ -1,0 +1,60 @@
+import { FinfocusReport, FinfocusReportError, isV041Diff } from './types.js';
+
+export interface MonthlyTotals {
+  /** finfocus plan total: only the resources the plan changes. Budget exit codes use it. */
+  plan: number;
+  /** The projected monthly cost the comment, budget status and forecast show. */
+  displayed: number;
+  /** The whole stack after the change, set only when finfocus read the stack state. */
+  stack?: number;
+  /** Resources in the stack total. */
+  stackResources?: number;
+  /** The stack before the change: the plan's before total plus the unchanged resources. */
+  stackBefore?: number;
+  /** Resources finfocus could not price, unchanged stack resources included with a stack total. */
+  errors: FinfocusReportError[];
+  currency: string;
+}
+
+/**
+ * Picks the projected monthly totals from a finfocus report. From v0.5.3 a
+ * Pulumi report carries `stack`: the total of the whole stack after the
+ * change, unchanged deployed resources included. It is used when finfocus
+ * read the stack state (`complete`) and priced it in one currency, which is
+ * the plan's currency or, for a plan with nothing to price, any currency.
+ * finfocus reports an empty stack currency for mixed currencies. Otherwise
+ * the total is the plan total, which covers only the changed resources.
+ */
+export function monthlyTotals(report: FinfocusReport): MonthlyTotals {
+  const plan = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+  const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+  const planErrors = report.errors ?? [];
+  const stack = report.stack;
+  if (
+    stack?.complete !== true ||
+    !Number.isFinite(stack.totalMonthly) ||
+    !stack.currency ||
+    (stack.currency !== planCurrency && plan !== 0)
+  ) {
+    return { plan, displayed: plan, errors: planErrors, currency: planCurrency };
+  }
+  const unchanged = (stack.unchanged ?? []).reduce((sum, r) => sum + (r.monthly ?? 0), 0);
+  return {
+    plan,
+    displayed: stack.totalMonthly,
+    stack: stack.totalMonthly,
+    stackResources: stack.resources,
+    stackBefore: isV041Diff(report.diff) ? report.diff.totalBefore + unchanged : undefined,
+    errors: [...planErrors, ...(stack.errors ?? [])],
+    currency: stack.currency,
+  };
+}
+
+/** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
+export function totalOutputs(totals: MonthlyTotals): Record<string, string> {
+  const outputs: Record<string, string> = { 'total-monthly-cost': totals.plan.toString() };
+  if (totals.stack !== undefined) {
+    outputs['stack-monthly-cost'] = totals.stack.toString();
+  }
+  return outputs;
+}

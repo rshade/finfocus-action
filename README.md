@@ -104,6 +104,9 @@ alert threshold the projected cost reaches. The section is titled
 `Budget Warning` from 80% and `Budget Exceeded` from 100%, whatever the alerts
 are.
 
+For a Pulumi stack, the projected monthly cost is the whole stack when finfocus
+can read its state; see [Stack Total](#stack-total).
+
 > **Note:** The budget health and scoped-budget features were removed because finfocus has no
 > `budget status` command in v0.4.0. Budget enforcement works via `--exit-on-threshold` with the
 > action-owned exit code 10. The action merges the budget as `cost.budgets.global` into
@@ -490,7 +493,8 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 
 | Output                    | Description                                                       |
 | :------------------------ | :---------------------------------------------------------------- |
-| `total-monthly-cost`      | The absolute projected monthly cost.                              |
+| `total-monthly-cost`      | The projected monthly cost of the resources the plan changes.     |
+| `stack-monthly-cost`      | The whole Pulumi stack after the change (see below).              |
 | `cost-diff`               | The difference in cost compared to the base state.                |
 | `currency`                | The currency code (e.g., USD).                                    |
 | `report-json-path`        | Path to the generated full JSON report.                           |
@@ -505,6 +509,30 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 | `cluster-total-cost`      | Monthly cluster cost when `include-cluster-costs` is true.        |
 | `cost-push-result`        | `finfocus cost push` JSON result when `push-costs` is true.       |
 | `state-projected-monthly` | Projected monthly cost from `overview --state-only`.              |
+
+### Stack Total
+
+finfocus v0.5.3 and later report two totals for a Pulumi preview when they can
+read the stack state: the plan total, over the resources the preview changes,
+and the stack total, over the whole stack after the change, unchanged deployed
+resources included. Previewing a deployed stack, the plan total leaves out
+everything the change does not touch, and a change with nothing to price
+reports $0.
+
+The comment's monthly cost, its budget section, and `include-forecast` use the
+stack total when finfocus read the state and priced the stack in one currency
+(the plan's, or any currency when the plan has nothing to price), and the plan
+total otherwise. The cost details then add a **Changed Resources** row with
+the plan total. **Cost Diff** stays the change, and **% Change** compares the
+stack total with the stack before it: the plan's before total plus the
+unchanged resources. Unchanged resources finfocus could not price are listed
+under **Resources Not Priced** and counted in `unpriced-resource-count`. The
+`stack-monthly-cost` output is set only in that case. A budget in another
+currency than the stack total is compared with the plan total, with a warning.
+
+`total-monthly-cost` stays the plan total, and so does `fail-on-budget-breach`:
+finfocus budget exit codes use the plan total. When the two totals differ and
+that gate is on, the budget section says which total the gate checks.
 
 ### Unpriced Resources in PR Comments
 
