@@ -237,7 +237,7 @@ a scheduled push and explains why once a day is enough.
 - uses: pulumi/actions@v7
   with:
     command: up
-    stack-name: prod
+    stack-name: my-org/my-project/prod
     work-dir: infra
   env:
     PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}

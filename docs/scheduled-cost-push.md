@@ -195,8 +195,9 @@ Expect the month-to-date figure to be near zero on the first of the month.
   Cloud. A self-managed backend (`file://`, S3) fails with a message naming
   the backend.
 - **A `PULUMI_ACCESS_TOKEN` with write permission on each stack.** Store it as
-  a repository or environment secret. Prefer a team or organization token
-  over a personal one.
+  a repository secret. An environment secret works only in a job that names
+  that environment with `environment:`, which the examples here don't. Prefer
+  a team or organization token over a personal one.
 - **The `pulumi` CLI on the runner**, even when you set `pulumi-stack`.
   finfocus runs `pulumi stack export` to read the deployed state. `pulumi
   stack export` doesn't run your program, so the job doesn't need the
@@ -300,7 +301,7 @@ jobs:
       - uses: pulumi/actions@v7
         with:
           command: up
-          stack-name: prod
+          stack-name: my-org/my-project/prod
           work-dir: infra
         env:
           PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
@@ -327,9 +328,11 @@ another waits would cancel the waiting deploy.
 
 finfocus already handles the overlap, including with deploys from a laptop
 or another repository. It reads the stack's update version before it prices
-and again before it writes, and writes nothing if a deployment is running or
-the stack changed. That run fails with nothing written, and the next push,
-after the deploy or the next day, publishes.
+and again just before its first write, and writes nothing if a deployment is
+running or the stack changed. That run fails with nothing written, and the
+next push, after the deploy or the next day, publishes. finfocus doesn't
+check again between its four writes, but those take seconds. A newer push
+would need a whole deploy and its own pricing to finish inside that window.
 
 ### First run
 
