@@ -226,6 +226,9 @@ outputs:
   total-monthly-cost:
     description: 'The absolute projected monthly cost'
     value: ${{ steps.run.outputs.total-monthly-cost }}
+  stack-monthly-cost:
+    description: 'The projected monthly cost of the whole Pulumi stack after the change, unchanged deployed resources included. Set only when finfocus v0.5.3+ read the stack state'
+    value: ${{ steps.run.outputs.stack-monthly-cost }}
   cost-diff:
     description: 'The difference in cost compared to the base state'
     value: ${{ steps.run.outputs.cost-diff }}

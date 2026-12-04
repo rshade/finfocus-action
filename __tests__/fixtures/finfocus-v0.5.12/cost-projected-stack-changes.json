@@ -1,0 +1,494 @@
+{
+  "finfocus": {
+    "stack": {
+      "totalMonthly": 140.072,
+      "currency": "USD",
+      "resources": 8,
+      "complete": true,
+      "unchanged": [
+        {
+          "resourceType": "aws:ec2/vpc:Vpc",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/vpc:Vpc::demo-vpc",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0,
+          "hourly": 0,
+          "notes": "VPC has no direct hourly or monthly charge. Costs may apply for associated resources (NAT Gateway, VPN, etc.)",
+          "breakdown": {
+            "unit_price": 0
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z"
+        },
+        {
+          "resourceType": "aws:ec2/subnet:Subnet",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/subnet:Subnet::demo-subnet",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0,
+          "hourly": 0,
+          "notes": "Subnets have no direct charge. Costs may apply for data transfer between AZs.",
+          "breakdown": {
+            "unit_price": 0
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z"
+        },
+        {
+          "resourceType": "aws:ec2/securityGroup:SecurityGroup",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/securityGroup:SecurityGroup::demo-sg",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0,
+          "hourly": 0,
+          "notes": "Security Groups have no direct charge. They are a free networking feature.",
+          "breakdown": {
+            "unit_price": 0
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z"
+        },
+        {
+          "resourceType": "aws:ebs/volume:Volume",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ebs/volume:Volume::demo-volume",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 1.6,
+          "hourly": 0.08,
+          "notes": "gp3 volume, 20 GB, $0.0800/GB-month",
+          "breakdown": {
+            "unit_price": 0.08
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 14.719708593750001,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        },
+        {
+          "resourceType": "aws:ebs/volume:Volume",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ebs/volume:Volume::legacy-volume",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0.8,
+          "hourly": 0.1,
+          "notes": "gp2 volume, 8 GB, $0.1000/GB-month",
+          "breakdown": {
+            "unit_price": 0.1
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 5.8878834375,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        },
+        {
+          "resourceType": "aws:ec2/instance:Instance",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 8.392,
+          "hourly": 0.0104,
+          "notes": "On-demand Linux, Shared tenancy, 730 hrs/month + 8GB gp2 root volume ($0.80/mo)",
+          "breakdown": {
+            "unit_price": 0.0104
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 3513.4963099374995,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        }
+      ]
+    },
+    "summary": {
+      "totalMonthly": 129.28,
+      "totalHourly": 0.176,
+      "currency": "USD",
+      "byProvider": {
+        "aws": 129.28
+      },
+      "byService": {
+        "ec2": 129.28
+      },
+      "byAdapter": {
+        "aws-public": 129.28
+      },
+      "resources": [
+        {
+          "resourceType": "aws:ec2/instance:Instance",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::legacy-instance",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 68.544,
+          "hourly": 0.0928,
+          "notes": "On-demand Linux, Shared tenancy, 730 hrs/month + 8GB gp2 root volume ($0.80/mo)",
+          "breakdown": {
+            "unit_price": 0.0928
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 2762.9874344375,
+              "unit": "gCO2e"
+            }
+          },
+          "recommendations": [
+            {
+              "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::legacy-instance",
+              "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+              "description": "Upgrade from t2.large to t3.large for better performance at same or lower cost",
+              "estimatedSavings": 7.008000000000003,
+              "currency": "USD",
+              "reasoning": [
+                "Newer t3 instances offer better performance",
+                "Drop-in replacement with no architecture changes required",
+                "Alternative: consider t4g.large for ARM compatibility (~20% additional savings)"
+              ],
+              "id": "bc4be659-5bc9-5298-bece-80f5a5c5f4f3",
+              "category": "RECOMMENDATION_CATEGORY_COST",
+              "priority": "RECOMMENDATION_PRIORITY_MEDIUM",
+              "confidenceScore": 0.9,
+              "source": "aws-public",
+              "impact": {
+                "projectionPeriod": "monthly",
+                "currentCost": 67.744,
+                "projectedCost": 60.736,
+                "savingsPercentage": 10.3448275862069
+              },
+              "resource": {
+                "provider": "aws",
+                "resourceType": "ec2",
+                "region": "us-east-1",
+                "sku": "t2.large"
+              },
+              "actionDetail": {
+                "modify": {
+                  "modificationType": "generation_upgrade",
+                  "currentConfig": {
+                    "instance_type": "t2.large"
+                  },
+                  "recommendedConfig": {
+                    "instance_type": "t3.large"
+                  }
+                }
+              }
+            }
+          ],
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        },
+        {
+          "resourceType": "aws:ec2/instance:Instance",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance-large",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 60.736,
+          "hourly": 0.0832,
+          "notes": "On-demand Linux, Shared tenancy, 730 hrs/month",
+          "breakdown": {
+            "unit_price": 0.0832
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 3507.6084264999995,
+              "unit": "gCO2e"
+            }
+          },
+          "recommendations": [
+            {
+              "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance-large",
+              "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+              "description": "Migrate from t3.large to t4g.large (Graviton) for ~19% cost savings",
+              "estimatedSavings": 11.68,
+              "currency": "USD",
+              "reasoning": [
+                "Graviton instances are typically ~20% cheaper with comparable performance",
+                "Requires validation that application supports ARM architecture"
+              ],
+              "id": "6448a1ee-ef0b-5cd6-a37d-82b6a794619b",
+              "category": "RECOMMENDATION_CATEGORY_COST",
+              "priority": "RECOMMENDATION_PRIORITY_LOW",
+              "confidenceScore": 0.7,
+              "source": "aws-public",
+              "metadata": {
+                "architecture_change": "x86_64 -\u003e arm64",
+                "requires_validation": "Application must support ARM architecture"
+              },
+              "impact": {
+                "projectionPeriod": "monthly",
+                "currentCost": 60.736,
+                "projectedCost": 49.056,
+                "savingsPercentage": 19.230769230769234
+              },
+              "resource": {
+                "provider": "aws",
+                "resourceType": "ec2",
+                "region": "us-east-1",
+                "sku": "t3.large"
+              },
+              "actionDetail": {
+                "modify": {
+                  "modificationType": "graviton_migration",
+                  "currentConfig": {
+                    "architecture": "x86_64",
+                    "instance_type": "t3.large"
+                  },
+                  "recommendedConfig": {
+                    "architecture": "arm64",
+                    "instance_type": "t4g.large"
+                  }
+                }
+              }
+            },
+            {
+              "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance-large",
+              "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+              "description": "Upgrade from t3.large to t3a.large for better performance at same or lower cost",
+              "estimatedSavings": 5.839999999999996,
+              "currency": "USD",
+              "reasoning": [
+                "Newer t3a instances offer better performance",
+                "Drop-in replacement with no architecture changes required",
+                "Alternative: consider t4g.large for ARM compatibility (~20% additional savings)"
+              ],
+              "id": "050e06d9-a06c-584a-b967-45bd1358ca3e",
+              "category": "RECOMMENDATION_CATEGORY_COST",
+              "priority": "RECOMMENDATION_PRIORITY_MEDIUM",
+              "confidenceScore": 0.9,
+              "source": "aws-public",
+              "impact": {
+                "projectionPeriod": "monthly",
+                "currentCost": 60.736,
+                "projectedCost": 54.896,
+                "savingsPercentage": 9.61538461538461
+              },
+              "resource": {
+                "provider": "aws",
+                "resourceType": "ec2",
+                "region": "us-east-1",
+                "sku": "t3.large"
+              },
+              "actionDetail": {
+                "modify": {
+                  "modificationType": "generation_upgrade",
+                  "currentConfig": {
+                    "instance_type": "t3.large"
+                  },
+                  "recommendedConfig": {
+                    "instance_type": "t3a.large"
+                  }
+                }
+              }
+            }
+          ],
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        }
+      ]
+    },
+    "resources": [
+      {
+        "resourceType": "aws:ec2/instance:Instance",
+        "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::legacy-instance",
+        "adapter": "aws-public",
+        "currency": "USD",
+        "monthly": 68.544,
+        "hourly": 0.0928,
+        "notes": "On-demand Linux, Shared tenancy, 730 hrs/month + 8GB gp2 root volume ($0.80/mo)",
+        "breakdown": {
+          "unit_price": 0.0928
+        },
+        "sustainability": {
+          "carbon_footprint": {
+            "value": 2762.9874344375,
+            "unit": "gCO2e"
+          }
+        },
+        "recommendations": [
+          {
+            "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::legacy-instance",
+            "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+            "description": "Upgrade from t2.large to t3.large for better performance at same or lower cost",
+            "estimatedSavings": 7.008000000000003,
+            "currency": "USD",
+            "reasoning": [
+              "Newer t3 instances offer better performance",
+              "Drop-in replacement with no architecture changes required",
+              "Alternative: consider t4g.large for ARM compatibility (~20% additional savings)"
+            ],
+            "id": "bc4be659-5bc9-5298-bece-80f5a5c5f4f3",
+            "category": "RECOMMENDATION_CATEGORY_COST",
+            "priority": "RECOMMENDATION_PRIORITY_MEDIUM",
+            "confidenceScore": 0.9,
+            "source": "aws-public",
+            "impact": {
+              "projectionPeriod": "monthly",
+              "currentCost": 67.744,
+              "projectedCost": 60.736,
+              "savingsPercentage": 10.3448275862069
+            },
+            "resource": {
+              "provider": "aws",
+              "resourceType": "ec2",
+              "region": "us-east-1",
+              "sku": "t2.large"
+            },
+            "actionDetail": {
+              "modify": {
+                "modificationType": "generation_upgrade",
+                "currentConfig": {
+                  "instance_type": "t2.large"
+                },
+                "recommendedConfig": {
+                  "instance_type": "t3.large"
+                }
+              }
+            }
+          }
+        ],
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z",
+        "growthType": "none",
+        "operation": "update",
+        "beforeMonthly": 9.268,
+        "deltaMonthly": 59.275999999999996
+      },
+      {
+        "resourceType": "aws:ec2/instance:Instance",
+        "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance-large",
+        "adapter": "aws-public",
+        "currency": "USD",
+        "monthly": 60.736,
+        "hourly": 0.0832,
+        "notes": "On-demand Linux, Shared tenancy, 730 hrs/month",
+        "breakdown": {
+          "unit_price": 0.0832
+        },
+        "sustainability": {
+          "carbon_footprint": {
+            "value": 3507.6084264999995,
+            "unit": "gCO2e"
+          }
+        },
+        "recommendations": [
+          {
+            "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance-large",
+            "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+            "description": "Migrate from t3.large to t4g.large (Graviton) for ~19% cost savings",
+            "estimatedSavings": 11.68,
+            "currency": "USD",
+            "reasoning": [
+              "Graviton instances are typically ~20% cheaper with comparable performance",
+              "Requires validation that application supports ARM architecture"
+            ],
+            "id": "6448a1ee-ef0b-5cd6-a37d-82b6a794619b",
+            "category": "RECOMMENDATION_CATEGORY_COST",
+            "priority": "RECOMMENDATION_PRIORITY_LOW",
+            "confidenceScore": 0.7,
+            "source": "aws-public",
+            "metadata": {
+              "architecture_change": "x86_64 -\u003e arm64",
+              "requires_validation": "Application must support ARM architecture"
+            },
+            "impact": {
+              "projectionPeriod": "monthly",
+              "currentCost": 60.736,
+              "projectedCost": 49.056,
+              "savingsPercentage": 19.230769230769234
+            },
+            "resource": {
+              "provider": "aws",
+              "resourceType": "ec2",
+              "region": "us-east-1",
+              "sku": "t3.large"
+            },
+            "actionDetail": {
+              "modify": {
+                "modificationType": "graviton_migration",
+                "currentConfig": {
+                  "architecture": "x86_64",
+                  "instance_type": "t3.large"
+                },
+                "recommendedConfig": {
+                  "architecture": "arm64",
+                  "instance_type": "t4g.large"
+                }
+              }
+            }
+          },
+          {
+            "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance-large",
+            "type": "RECOMMENDATION_ACTION_TYPE_MODIFY",
+            "description": "Upgrade from t3.large to t3a.large for better performance at same or lower cost",
+            "estimatedSavings": 5.839999999999996,
+            "currency": "USD",
+            "reasoning": [
+              "Newer t3a instances offer better performance",
+              "Drop-in replacement with no architecture changes required",
+              "Alternative: consider t4g.large for ARM compatibility (~20% additional savings)"
+            ],
+            "id": "050e06d9-a06c-584a-b967-45bd1358ca3e",
+            "category": "RECOMMENDATION_CATEGORY_COST",
+            "priority": "RECOMMENDATION_PRIORITY_MEDIUM",
+            "confidenceScore": 0.9,
+            "source": "aws-public",
+            "impact": {
+              "projectionPeriod": "monthly",
+              "currentCost": 60.736,
+              "projectedCost": 54.896,
+              "savingsPercentage": 9.61538461538461
+            },
+            "resource": {
+              "provider": "aws",
+              "resourceType": "ec2",
+              "region": "us-east-1",
+              "sku": "t3.large"
+            },
+            "actionDetail": {
+              "modify": {
+                "modificationType": "generation_upgrade",
+                "currentConfig": {
+                  "instance_type": "t3.large"
+                },
+                "recommendedConfig": {
+                  "instance_type": "t3a.large"
+                }
+              }
+            }
+          }
+        ],
+        "startDate": "0001-01-01T00:00:00Z",
+        "endDate": "0001-01-01T00:00:00Z",
+        "growthType": "none",
+        "operation": "create",
+        "beforeMonthly": 0,
+        "deltaMonthly": 60.736
+      }
+    ],
+    "diff": {
+      "totalBefore": 9.268,
+      "totalAfter": 129.28,
+      "totalDelta": 120.012,
+      "currency": "USD",
+      "creates": 1,
+      "updates": 1,
+      "deletes": 0,
+      "unchanged": 0
+    },
+    "profile": "default"
+  }
+}

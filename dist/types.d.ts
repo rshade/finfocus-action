@@ -196,9 +196,28 @@ export interface FinfocusReportDiff {
  * v0.4.0: { monthly_cost_change, percent_change }
  */
 export declare function isV041Diff(diff: any): diff is FinfocusReportDiff;
+/**
+ * finfocus v0.5.3+ Pulumi stack total: the whole stack after the change,
+ * unchanged deployed resources included. When `complete` is false the state
+ * was not read and the total equals the plan total.
+ */
+export interface FinfocusReportStack {
+    totalMonthly: number;
+    currency?: string;
+    resources?: number;
+    complete: boolean;
+    incompleteReason?: string;
+    omittedUnchanged?: number;
+    /** Unchanged deployed resources, priced; listed only when `complete`. */
+    unchanged?: FinfocusResource[];
+    /** Unchanged deployed resources finfocus could not price. */
+    errors?: FinfocusReportError[] | null;
+}
 export interface FinfocusReport {
     summary: FinfocusSummary;
     resources?: FinfocusResource[];
+    stack?: FinfocusReportStack;
+    emptyPlan?: boolean;
     errors?: FinfocusReportError[] | null;
     diff?: FinfocusReportDiff | {
         monthly_cost_change: number;

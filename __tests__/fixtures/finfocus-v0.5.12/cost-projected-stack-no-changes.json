@@ -1,0 +1,160 @@
+{
+  "finfocus": {
+    "stack": {
+      "totalMonthly": 20.060000000000002,
+      "currency": "USD",
+      "resources": 7,
+      "complete": true,
+      "unchanged": [
+        {
+          "resourceType": "aws:ec2/vpc:Vpc",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/vpc:Vpc::demo-vpc",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0,
+          "hourly": 0,
+          "notes": "VPC has no direct hourly or monthly charge. Costs may apply for associated resources (NAT Gateway, VPN, etc.)",
+          "breakdown": {
+            "unit_price": 0
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z"
+        },
+        {
+          "resourceType": "aws:ec2/subnet:Subnet",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/subnet:Subnet::demo-subnet",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0,
+          "hourly": 0,
+          "notes": "Subnets have no direct charge. Costs may apply for data transfer between AZs.",
+          "breakdown": {
+            "unit_price": 0
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z"
+        },
+        {
+          "resourceType": "aws:ec2/securityGroup:SecurityGroup",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/securityGroup:SecurityGroup::demo-sg",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0,
+          "hourly": 0,
+          "notes": "Security Groups have no direct charge. They are a free networking feature.",
+          "breakdown": {
+            "unit_price": 0
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z"
+        },
+        {
+          "resourceType": "aws:ebs/volume:Volume",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ebs/volume:Volume::demo-volume",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 1.6,
+          "hourly": 0.08,
+          "notes": "gp3 volume, 20 GB, $0.0800/GB-month",
+          "breakdown": {
+            "unit_price": 0.08
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 14.719708593750001,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        },
+        {
+          "resourceType": "aws:ebs/volume:Volume",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ebs/volume:Volume::legacy-volume",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 0.8,
+          "hourly": 0.1,
+          "notes": "gp2 volume, 8 GB, $0.1000/GB-month",
+          "breakdown": {
+            "unit_price": 0.1
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 5.8878834375,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        },
+        {
+          "resourceType": "aws:ec2/instance:Instance",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::legacy-instance",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 9.268,
+          "hourly": 0.0116,
+          "notes": "On-demand Linux, Shared tenancy, 730 hrs/month + 8GB gp2 root volume ($0.80/mo)",
+          "breakdown": {
+            "unit_price": 0.0116
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 861.5936096875,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        },
+        {
+          "resourceType": "aws:ec2/instance:Instance",
+          "resourceId": "urn:pulumi:dev::finfocus-demo::aws:ec2/instance:Instance::demo-instance",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 8.392,
+          "hourly": 0.0104,
+          "notes": "On-demand Linux, Shared tenancy, 730 hrs/month + 8GB gp2 root volume ($0.80/mo)",
+          "breakdown": {
+            "unit_price": 0.0104
+          },
+          "sustainability": {
+            "carbon_footprint": {
+              "value": 3513.4963099374995,
+              "unit": "gCO2e"
+            }
+          },
+          "startDate": "0001-01-01T00:00:00Z",
+          "endDate": "0001-01-01T00:00:00Z",
+          "growthType": "none"
+        }
+      ]
+    },
+    "summary": {
+      "totalMonthly": 0,
+      "totalHourly": 0,
+      "currency": "USD",
+      "byProvider": {},
+      "byService": {},
+      "byAdapter": {},
+      "resources": []
+    },
+    "resources": [],
+    "diff": {
+      "totalBefore": 0,
+      "totalAfter": 0,
+      "totalDelta": 0,
+      "currency": "USD",
+      "creates": 0,
+      "updates": 0,
+      "deletes": 0,
+      "unchanged": 0
+    },
+    "emptyPlan": true,
+    "profile": "default"
+  }
+}

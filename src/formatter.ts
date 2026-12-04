@@ -16,6 +16,7 @@ import {
 import { normalizeCarbonToKg } from './analyze.js';
 import { collectDeclineNotes } from './v04.js';
 import { formatDisplaySections, usesDisplayControls } from './display.js';
+import { monthlyTotals } from './totals.js';
 
 /**
  * Calculate achievable savings from recommendations by taking the max per resource+action_type group.
@@ -204,7 +205,7 @@ function getAlertType(status: string | number): 'NOTE' | 'WARNING' | 'CAUTION' {
  * @param budgetStatus - Budget status data; returns empty string if not configured
  * @returns Markdown string with GitHub alert syntax, or empty string when budget not configured
  */
-function formatBudgetSection(budgetStatus?: BudgetStatus): string {
+function formatBudgetSection(budgetStatus?: BudgetStatus, gateNote?: string): string {
   if (!budgetStatus || !budgetStatus.configured) {
     return '';
   }
@@ -248,6 +249,11 @@ function formatBudgetSection(budgetStatus?: BudgetStatus): string {
         lines.push(`> - Projected cost is at least ${a.threshold}% of the budget`);
       });
     }
+  }
+
+  if (gateNote) {
+    lines.push(`>`);
+    lines.push(`> ${gateNote}`);
   }
 
   return '\n' + lines.join('\n') + '\n';
@@ -465,6 +471,17 @@ function extractPercentChange(diff?: any): number {
     return diff.percent_change;
   }
   return 0;
+}
+
+/**
+ * Percent change of the whole stack. The stack total can also include changed
+ * resources repriced against the whole stack, which the plan diff leaves out,
+ * so the change is measured on the stack totals, not the plan diff.
+ */
+function percentOfStackBefore(stackTotal: number, before: number): number {
+  const change = stackTotal - before;
+  if (before <= 0) return change > 0 ? 100 : 0;
+  return (change / before) * 100;
 }
 
 function formatForecastSection(
@@ -687,13 +704,16 @@ export function formatCommentBody(
   clusterReport?: ClusterReport,
   stateOnlyReport?: StateOnlyReport,
 ): string {
-  // Handle both new and legacy report formats
-  const currency = report.summary?.currency ?? report.currency ?? 'USD';
-  const totalMonthly = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+  const totals = monthlyTotals(report);
+  const currency = totals.currency;
+  const totalMonthly = totals.displayed;
   const total = totalMonthly.toFixed(2);
 
   const monthlyCostChange = extractMonthlyCostChange(report.diff);
-  const percentChange = extractPercentChange(report.diff);
+  const percentChange =
+    totals.stack === undefined || totals.stackBefore === undefined
+      ? extractPercentChange(report.diff)
+      : percentOfStackBefore(totals.stack, totals.stackBefore);
   const diff = monthlyCostChange.toFixed(2);
   const percent = percentChange.toFixed(2);
 
@@ -832,13 +852,27 @@ ${actualRows}
 
   const estimateSection = estimateReport ? formatEstimateSection(estimateReport) : '';
 
-  const unpricedResourcesSection = formatUnpricedResourcesSection(report.errors);
+  const unpricedResourcesSection = formatUnpricedResourcesSection(totals.errors);
   const declineSection = formatDeclineSection(report);
   const clusterSection = clusterReport ? formatClusterSection(clusterReport) : '';
   const stateOnlySection = stateOnlyReport ? formatStateOnlySection(stateOnlyReport) : '';
 
+  const planTotal = `${totals.plan.toFixed(2)} ${currency}`;
+  const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
+  // Budget exit codes from finfocus use the plan total, not the stack total.
+  const gateNote =
+    config?.failOnBudgetBreach && stackDiffers
+      ? `\`fail-on-budget-breach\` checks the changed resources (${planTotal}), not the whole stack.`
+      : undefined;
   // Basic budget status section (local math; finfocus has no budget status command)
-  const budgetSection = formatBudgetSection(budgetStatus);
+  const budgetSection = formatBudgetSection(budgetStatus, gateNote);
+  const changedRow = totals.stack !== undefined ? `| **Changed Resources** | ${planTotal} |\n` : '';
+  const stackCount =
+    totals.stackResources !== undefined ? ` (${totals.stackResources} resources)` : '';
+  const stackNote =
+    totals.stack !== undefined
+      ? `\nProjected Monthly is the whole stack${stackCount}, unchanged deployed resources included. Changed Resources and Cost Diff cover what this change touches.\n`
+      : '';
 
   // Calculate percent used for dashboard from budget status
   const percentUsed = budgetStatus?.percentUsed;
@@ -866,9 +900,9 @@ ${budgetSection}
 | Metric | Value |
 | :--- | ---: |
 | **Projected Monthly** | ${total} ${currency} |
-${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${diffText} |
+${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${diffText} |
 | **% Change** | ${percent}% |
-
+${stackNote}
 </details>
 ${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 

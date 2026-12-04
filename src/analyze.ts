@@ -26,6 +26,7 @@ import {
   recommendationArgs,
 } from './v04.js';
 import { filterArgs } from './display.js';
+import { monthlyTotals } from './totals.js';
 import {
   ProjectedInputKind,
   projectedInputDocumentError,
@@ -282,7 +283,8 @@ export class Analyzer implements IAnalyzer {
 
     // finfocus projected JSON has a per-resource footprint and no carbon diff.
     // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
-    const totalCost = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+    // The footprint covers the plan's resources only, so divide by the plan total.
+    const totalCost = monthlyTotals(report).plan;
     const carbonIntensity = totalCost > 0 ? (totalCO2e * 1000) / totalCost : 0;
 
     return {
@@ -812,9 +814,15 @@ export class Analyzer implements IAnalyzer {
       core.info('=== Calculating budget status ===');
     }
 
-    // Extract projected monthly cost from report
-    const projectedCost = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
     const currency = config.budgetCurrency || 'USD';
+    const totals = monthlyTotals(report);
+    let projectedCost = totals.displayed;
+    if (totals.stack !== undefined && totals.currency !== currency) {
+      core.warning(
+        `The stack total is in ${totals.currency} and the budget in ${currency}, so the budget status uses the plan total.`,
+      );
+      projectedCost = totals.plan;
+    }
     const period = config.budgetPeriod || 'monthly';
     const amount = config.budgetAmount;
 

@@ -38073,7 +38073,51 @@ class PluginManager {
 
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
+;// CONCATENATED MODULE: ./src/totals.ts
+
+/**
+ * Picks the projected monthly totals from a finfocus report. From v0.5.3 a
+ * Pulumi report carries `stack`: the total of the whole stack after the
+ * change, unchanged deployed resources included. It is used when finfocus
+ * read the stack state (`complete`) and priced it in one currency, which is
+ * the plan's currency or, for a plan with nothing to price (`emptyPlan`), any
+ * currency.
+ * finfocus reports an empty stack currency for mixed currencies. Otherwise
+ * the total is the plan total, which covers only the changed resources.
+ */
+function monthlyTotals(report) {
+    const plan = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+    const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+    const planErrors = report.errors ?? [];
+    const stack = report.stack;
+    if (stack?.complete !== true ||
+        !Number.isFinite(stack.totalMonthly) ||
+        !stack.currency ||
+        (stack.currency !== planCurrency && report.emptyPlan !== true)) {
+        return { plan, displayed: plan, errors: planErrors, currency: planCurrency };
+    }
+    const unchanged = (stack.unchanged ?? []).reduce((sum, r) => sum + (r.monthly ?? 0), 0);
+    return {
+        plan,
+        displayed: stack.totalMonthly,
+        stack: stack.totalMonthly,
+        stackResources: stack.resources,
+        stackBefore: (0,types/* isV041Diff */.k)(report.diff) ? report.diff.totalBefore + unchanged : undefined,
+        errors: [...planErrors, ...(stack.errors ?? [])],
+        currency: stack.currency,
+    };
+}
+/** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
+function totalOutputs(totals) {
+    const outputs = { 'total-monthly-cost': totals.plan.toString() };
+    if (totals.stack !== undefined) {
+        outputs['stack-monthly-cost'] = totals.stack.toString();
+    }
+    return outputs;
+}
+
 ;// CONCATENATED MODULE: ./src/analyze.ts
+
 
 
 
@@ -38293,7 +38337,8 @@ class Analyzer {
         }
         // finfocus projected JSON has a per-resource footprint and no carbon diff.
         // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
-        const totalCost = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+        // The footprint covers the plan's resources only, so divide by the plan total.
+        const totalCost = monthlyTotals(report).plan;
         const carbonIntensity = totalCost > 0 ? (totalCO2e * 1000) / totalCost : 0;
         return {
             totalCO2e,
@@ -38744,9 +38789,13 @@ class Analyzer {
         if (debug) {
             lib_core/* info */.pq('=== Calculating budget status ===');
         }
-        // Extract projected monthly cost from report
-        const projectedCost = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
         const currency = config.budgetCurrency || 'USD';
+        const totals = monthlyTotals(report);
+        let projectedCost = totals.displayed;
+        if (totals.stack !== undefined && totals.currency !== currency) {
+            lib_core/* warning */.$e(`The stack total is in ${totals.currency} and the budget in ${currency}, so the budget status uses the plan total.`);
+            projectedCost = totals.plan;
+        }
         const period = config.budgetPeriod || 'monthly';
         const amount = config.budgetAmount;
         if (debug) {
@@ -38866,6 +38915,7 @@ function projectMonthlyCost(current, monthlyGrowthRate, months, model) {
 }
 
 ;// CONCATENATED MODULE: ./src/formatter.ts
+
 
 
 
@@ -39037,7 +39087,7 @@ function getAlertType(status) {
  * @param budgetStatus - Budget status data; returns empty string if not configured
  * @returns Markdown string with GitHub alert syntax, or empty string when budget not configured
  */
-function formatBudgetSection(budgetStatus) {
+function formatBudgetSection(budgetStatus, gateNote) {
     if (!budgetStatus || !budgetStatus.configured) {
         return '';
     }
@@ -39074,6 +39124,10 @@ function formatBudgetSection(budgetStatus) {
                 lines.push(`> - Projected cost is at least ${a.threshold}% of the budget`);
             });
         }
+    }
+    if (gateNote) {
+        lines.push(`>`);
+        lines.push(`> ${gateNote}`);
     }
     return '\n' + lines.join('\n') + '\n';
 }
@@ -39268,6 +39322,17 @@ function extractPercentChange(diff) {
     }
     return 0;
 }
+/**
+ * Percent change of the whole stack. The stack total can also include changed
+ * resources repriced against the whole stack, which the plan diff leaves out,
+ * so the change is measured on the stack totals, not the plan diff.
+ */
+function percentOfStackBefore(stackTotal, before) {
+    const change = stackTotal - before;
+    if (before <= 0)
+        return change > 0 ? 100 : 0;
+    return (change / before) * 100;
+}
 function formatForecastSection(forecast, currency) {
     if (!forecast) {
         return '';
@@ -39457,12 +39522,14 @@ ${errorRows}${truncatedNote}
  * @returns A markdown string containing the assembled comment body with sections for projected monthly cost, cost diff and percent change, budget status, resource and provider breakdowns, actual costs, recommendations, what-if estimate, sustainability, and an optional detailed note.
  */
 function formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport) {
-    // Handle both new and legacy report formats
-    const currency = report.summary?.currency ?? report.currency ?? 'USD';
-    const totalMonthly = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+    const totals = monthlyTotals(report);
+    const currency = totals.currency;
+    const totalMonthly = totals.displayed;
     const total = totalMonthly.toFixed(2);
     const monthlyCostChange = extractMonthlyCostChange(report.diff);
-    const percentChange = extractPercentChange(report.diff);
+    const percentChange = totals.stack === undefined || totals.stackBefore === undefined
+        ? extractPercentChange(report.diff)
+        : percentOfStackBefore(totals.stack, totals.stackBefore);
     const diff = monthlyCostChange.toFixed(2);
     const percent = percentChange.toFixed(2);
     let diffText = `${diff} ${currency}`;
@@ -39586,12 +39653,23 @@ ${actualRows}
         : '';
     const forecastSection = formatForecastSection(config?.forecast, currency);
     const estimateSection = estimateReport ? formatEstimateSection(estimateReport) : '';
-    const unpricedResourcesSection = formatUnpricedResourcesSection(report.errors);
+    const unpricedResourcesSection = formatUnpricedResourcesSection(totals.errors);
     const declineSection = formatDeclineSection(report);
     const clusterSection = clusterReport ? formatClusterSection(clusterReport) : '';
     const stateOnlySection = stateOnlyReport ? formatStateOnlySection(stateOnlyReport) : '';
+    const planTotal = `${totals.plan.toFixed(2)} ${currency}`;
+    const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
+    // Budget exit codes from finfocus use the plan total, not the stack total.
+    const gateNote = config?.failOnBudgetBreach && stackDiffers
+        ? `\`fail-on-budget-breach\` checks the changed resources (${planTotal}), not the whole stack.`
+        : undefined;
     // Basic budget status section (local math; finfocus has no budget status command)
-    const budgetSection = formatBudgetSection(budgetStatus);
+    const budgetSection = formatBudgetSection(budgetStatus, gateNote);
+    const changedRow = totals.stack !== undefined ? `| **Changed Resources** | ${planTotal} |\n` : '';
+    const stackCount = totals.stackResources !== undefined ? ` (${totals.stackResources} resources)` : '';
+    const stackNote = totals.stack !== undefined
+        ? `\nProjected Monthly is the whole stack${stackCount}, unchanged deployed resources included. Changed Resources and Cost Diff cover what this change touches.\n`
+        : '';
     // Calculate percent used for dashboard from budget status
     const percentUsed = budgetStatus?.percentUsed;
     // Calculate achievable savings for dashboard (max per resource+action_type group)
@@ -39609,9 +39687,9 @@ ${budgetSection}
 | Metric | Value |
 | :--- | ---: |
 | **Projected Monthly** | ${total} ${currency} |
-${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${diffText} |
+${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${diffText} |
 | **% Change** | ${percent}% |
-
+${stackNote}
 </details>
 ${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
@@ -44952,6 +45030,7 @@ function objectField(parent, key) {
 
 
 
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -45357,13 +45436,14 @@ async function run() {
         if (config.debug) {
             lib_core/* info */.pq(`Analysis took: ${Date.now() - analysisStartTime}ms`);
         }
-        // Extract values from report - handle both new and legacy formats
-        const totalMonthlyCost = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
-        const currency = report.summary?.currency ?? report.currency ?? 'USD';
+        const totals = monthlyTotals(report);
+        const totalMonthlyCost = totals.plan;
+        const currency = totals.currency;
         if (config.debug) {
             const resourceCount = report.resources?.length ?? report.summary?.resources?.length ?? 0;
             lib_core/* info */.pq(`Analysis result summary:`);
             lib_core/* info */.pq(`  totalMonthly: ${totalMonthlyCost}`);
+            lib_core/* info */.pq(`  stack: ${report.stack ? JSON.stringify({ ...report.stack, unchanged: undefined }) : 'null'}`);
             lib_core/* info */.pq(`  currency: ${currency}`);
             lib_core/* info */.pq(`  resourceCount: ${resourceCount}`);
             if (report.summary?.byProvider) {
@@ -45375,12 +45455,14 @@ async function run() {
             lib_core/* info */.pq(`  diff: ${report.diff ? JSON.stringify(report.diff) : 'null'}`);
         }
         lib_core/* endGroup */.N4();
-        lib_core/* setOutput */.uH('total-monthly-cost', totalMonthlyCost.toString());
+        for (const [name, value] of Object.entries(totalOutputs(totals))) {
+            lib_core/* setOutput */.uH(name, value);
+        }
         lib_core/* setOutput */.uH('currency', currency);
         if (config.includeForecast) {
             const months = config.forecastMonths ?? 3;
             const model = config.growthModel ?? 'linear';
-            const projected = projectMonthlyCost(totalMonthlyCost, 0, months, model);
+            const projected = projectMonthlyCost(totals.displayed, 0, months, model);
             config.forecast = { months, model, growthRate: 0, projected };
             lib_core/* setOutput */.uH('monthly-growth-rate', '0');
             lib_core/* setOutput */.uH('forecast-monthly', projected.toFixed(2));
@@ -45401,9 +45483,12 @@ async function run() {
                 lib_core/* info */.pq(`Wrote cost report NDJSON to ${ndjsonPath}`);
             }
         }
-        lib_core/* info */.pq(`📊 Projected monthly cost: ${totalMonthlyCost} ${currency}`);
+        lib_core/* info */.pq(`📊 Projected monthly cost: ${totals.displayed} ${currency}`);
+        if (totals.stack !== undefined) {
+            lib_core/* info */.pq(`   Whole stack; the changed resources total ${totalMonthlyCost} ${currency}`);
+        }
         // Set unpriced resource count (v0.4.1)
-        const unpricedCount = report.errors?.length ?? 0;
+        const unpricedCount = totals.errors.length;
         lib_core/* setOutput */.uH('unpriced-resource-count', unpricedCount.toString());
         if (unpricedCount > 0) {
             lib_core/* info */.pq(`⚠️  ${unpricedCount} resource(s) could not be priced`);
