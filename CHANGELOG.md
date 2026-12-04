@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.1.1](https://github.com/rshade/finfocus-action/compare/v3.1.0...v3.1.1) (2026-12-04)
+
+
+### Fixed
+
+* show the Pulumi stack total as the projected monthly cost ([#180](https://github.com/rshade/finfocus-action/issues/180)) ([0396032](https://github.com/rshade/finfocus-action/commit/0396032c24acdb0eae6a71b4cfe27a857fe3ac89))
+
+
+### Documentation
+
+* **claude:** say finfocus reads the stack version twice ([#178](https://github.com/rshade/finfocus-action/issues/178)) ([913c1b1](https://github.com/rshade/finfocus-action/commit/913c1b141b07c15ca2bf636770192f0df945dbf2))
+* **push:** add a daily cost push guide and correct the pulumi CLI requirement ([#176](https://github.com/rshade/finfocus-action/issues/176)) ([7ccc29d](https://github.com/rshade/finfocus-action/commit/7ccc29d58c2da73c6bc130b4921346e7336ddf49))
+
 ## [3.1.0](https://github.com/rshade/finfocus-action/compare/v3.0.0...v3.1.0) (2026-12-02)
 
 
