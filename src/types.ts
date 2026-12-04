@@ -5,6 +5,8 @@ export interface ActionConfiguration {
   installPlugins: string[];
   behaviorOnError: 'fail' | 'warn' | 'silent';
   postComment: boolean;
+  /** Tag that gives this job its own PR comment; undefined uses the shared comment. */
+  commentTag?: string;
   threshold: string | null;
   /** Fail the job when finfocus reports a budget breach (exit code 10). */
   failOnBudgetBreach?: boolean;

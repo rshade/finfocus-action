@@ -471,6 +471,25 @@ replace, or import, and prints the plan diff as the net change.
 
 Pagination, NDJSON output, and cost forecasting are not part of this action yet.
 
+### Several comments on one PR
+
+Every job posts to the same PR comment and replaces it on each run. To compare
+two configurations side by side, give each extra job its own `comment-tag`. A
+tagged job updates only the comment with its tag and labels it with the tag.
+Untagged jobs keep sharing the default comment.
+
+```yaml
+- uses: rshade/finfocus-action@main
+  with:
+    pulumi-plan-json: plan.json
+    install-plugins: aws-public
+    comment-tag: action-main
+```
+
+A tag is 1 to 64 letters, digits, dots, underscores or hyphens; anything else
+fails the job. A release without this input ignores it, with a warning, and
+replaces the default comment.
+
 ## Compatibility
 
 The action needs **finfocus v0.5.0 or later**. An older `finfocus-version`,

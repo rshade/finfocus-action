@@ -15,8 +15,39 @@ import {
 } from './types.js';
 import { formatCommentBody } from './formatter.js';
 
+const DEFAULT_MARKER = '<!-- finfocus-action-comment -->';
+const COMMENT_TAG_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+
+/**
+ * Validates the `comment-tag` input. An empty tag keeps the default comment.
+ * The tag goes inside an HTML comment, so only a safe character set is allowed.
+ */
+export function parseCommentTag(raw: string | undefined): string | undefined {
+  const value = (raw ?? '').trim();
+  if (value === '') {
+    return undefined;
+  }
+  if (!COMMENT_TAG_PATTERN.test(value)) {
+    throw new Error(
+      `Invalid comment-tag "${value}". Use 1-64 letters, digits, dots, underscores or hyphens.`,
+    );
+  }
+  return value;
+}
+
 export class Commenter implements ICommenter {
-  private readonly marker = '<!-- finfocus-action-comment -->';
+  private readonly marker: string;
+  private readonly tag?: string;
+
+  /**
+   * A tagged commenter owns its own PR comment, so jobs with different tags
+   * post side by side. The tagged marker must not contain DEFAULT_MARKER, or
+   * an untagged run would find and overwrite the tagged comment.
+   */
+  constructor(tag?: string) {
+    this.tag = tag;
+    this.marker = tag ? `<!-- finfocus-action-comment:${tag} -->` : DEFAULT_MARKER;
+  }
 
   /**
    * Write the PR comment body without calling GitHub.
@@ -119,7 +150,8 @@ export class Commenter implements ICommenter {
     clusterReport?: ClusterReport,
     stateOnlyReport?: StateOnlyReport,
   ): string {
+    const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
     return `${this.marker}
-${formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport)}`;
+${label}${formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport)}`;
   }
 }

@@ -26,6 +26,10 @@ inputs:
     description: 'Whether to post a comment to the PR (true/false)'
     required: false
     default: 'true'
+  comment-tag:
+    description: 'Give this job its own PR comment, labeled with the tag, instead of the one comment all untagged jobs share. Letters, digits, dots, underscores and hyphens, up to 64 characters. Use one tag per job.'
+    required: false
+    default: ''
   fail-on-cost-increase:
     description: 'Threshold string (e.g., "100USD") to fail if the projected cost diff exceeds that amount. Compared locally. Does not enforce budget-amount.'
     required: false
@@ -307,6 +311,7 @@ runs:
         INPUT_INSTALL_PLUGINS: ${{ inputs.install-plugins }}
         INPUT_BEHAVIOR_ON_ERROR: ${{ inputs.behavior-on-error }}
         INPUT_POST_COMMENT: ${{ inputs.post-comment }}
+        INPUT_COMMENT_TAG: ${{ inputs.comment-tag }}
         INPUT_FAIL_ON_COST_INCREASE: ${{ inputs.fail-on-cost-increase }}
         INPUT_FAIL_ON_BUDGET_BREACH: ${{ inputs.fail-on-budget-breach }}
         INPUT_ANALYZER_MODE: ${{ inputs.analyzer-mode }}

@@ -246,16 +246,25 @@ run_debug_plan_action() {
   local plan="$tmp/marker-plan.json"
   mkdir -p "$tmp"
   jq --arg m "$marker" '{contractMarker: $m} + .' "$PLAN" >"$plan"
+  # This run also sets comment-tag, which needs no extra action run.
   invoke_action "$tmp" \
     INPUT_PULUMI_PLAN_JSON="$plan" \
     INPUT_DEBUG="true" \
     INPUT_INCLUDE_RECOMMENDATIONS="false" \
-    INPUT_GENERATE_ARTIFACT="false" || return
+    INPUT_GENERATE_ARTIFACT="false" \
+    INPUT_COMMENT_TAG="contract-tag" || return
 
   if grep -q "$marker" "$tmp/action.log"; then
     fail "debug plan action: Pulumi plan content reached the job log"
   else
     pass "debug plan action: debug log has no Pulumi plan content"
+  fi
+
+  if [ "$(head -n1 "$tmp/comment.md")" = '<!-- finfocus-action-comment:contract-tag -->' ] \
+    && ! grep -qF '<!-- finfocus-action-comment -->' "$tmp/comment.md"; then
+    pass "comment tag: the comment carries only the tagged marker"
+  else
+    fail "comment tag: first line is $(head -n1 "$tmp/comment.md")"
   fi
 }
 
