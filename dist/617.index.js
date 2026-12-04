@@ -8,15 +8,16 @@ export const modules = {
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
 /* harmony export */   checkBudgetThreshold: () => (/* binding */ checkBudgetThreshold),
 /* harmony export */   checkBudgetThresholdWithExitCodes: () => (/* binding */ checkBudgetThresholdWithExitCodes),
-/* harmony export */   checkCarbonThreshold: () => (/* binding */ checkCarbonThreshold)
+/* harmony export */   checkCarbonThreshold: () => (/* binding */ checkCarbonThreshold),
+/* harmony export */   checkPluginBudgets: () => (/* binding */ checkPluginBudgets)
 /* harmony export */ });
 /* unused harmony exports BudgetThresholdMessages, checkBudgetThresholdWithJson, checkThreshold */
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(2398);
 /* harmony import */ var _actions_exec__WEBPACK_IMPORTED_MODULE_1__ = __webpack_require__(5260);
 /* harmony import */ var _types_js__WEBPACK_IMPORTED_MODULE_2__ = __webpack_require__(6141);
-/* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(3916);
-/* harmony import */ var _display_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(4857);
-/* harmony import */ var _projected_input_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(7002);
+/* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(3916);
+/* harmony import */ var _display_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(4857);
+/* harmony import */ var _projected_input_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(7002);
 
 
 
@@ -63,11 +64,11 @@ async function checkBudgetThresholdWithExitCodes(config) {
         const result = await _actions_exec__WEBPACK_IMPORTED_MODULE_1__/* .getExecOutput */ .H('finfocus', [
             'cost',
             'projected',
-            ...(0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .projectedInputArgs */ .O_)((0,_projected_input_js__WEBPACK_IMPORTED_MODULE_4__/* .resolveProjectedInput */ .fG)(config)),
+            ...(0,_projected_input_js__WEBPACK_IMPORTED_MODULE_5__/* .projectedInputArgs */ .O_)((0,_projected_input_js__WEBPACK_IMPORTED_MODULE_5__/* .resolveProjectedInput */ .fG)(config)),
             '--exit-on-threshold',
             '--exit-code',
             String(_types_js__WEBPACK_IMPORTED_MODULE_2__/* .BudgetExitCode */ .T.THRESHOLD_BREACH),
-            ...(0,_display_js__WEBPACK_IMPORTED_MODULE_3__/* .filterArgs */ .et)(config.resourceFilters),
+            ...(0,_display_js__WEBPACK_IMPORTED_MODULE_4__/* .filterArgs */ .et)(config.resourceFilters),
         ], {
             ignoreReturnCode: true,
             silent: !config.debug,
@@ -95,9 +96,9 @@ async function checkBudgetThresholdWithExitCodes(config) {
         }
         // Not a budget result: the finfocus call itself failed. Surface the error
         // envelope message when present, otherwise the raw stderr.
-        const envelope = (0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .parseErrorEnvelope */ .aL)(result.stderr);
+        const envelope = (0,_errors_js__WEBPACK_IMPORTED_MODULE_3__/* .parseErrorEnvelope */ .aL)(result.stderr);
         if (envelope) {
-            throw new Error((0,_errors_js__WEBPACK_IMPORTED_MODULE_5__/* .formatEnvelopeError */ .uK)(envelope, result.exitCode));
+            throw new Error((0,_errors_js__WEBPACK_IMPORTED_MODULE_3__/* .formatEnvelopeError */ .uK)(envelope, result.exitCode));
         }
         throw new Error(`finfocus cost projected exited with code ${result.exitCode}: ` +
             (result.stderr.trim() || '(no stderr output)'));
@@ -215,6 +216,21 @@ function checkCarbonThreshold(threshold, diff, baseTotal) {
     }
     _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(`Malformed carbon threshold input: "${threshold}". Expected format like "10kg" or "10%". Skipping guardrail.`);
     return false;
+}
+/**
+ * Check the plugin budgets `fail-on-budget-breach` compares when `budget-amount`
+ * is unset. A budget breaches when any of its alerts triggered; the message
+ * names each breached budget's source and amount.
+ */
+function checkPluginBudgets(statuses) {
+    const breached = statuses.filter((status) => status.alerts?.some((alert) => alert.triggered));
+    if (breached.length === 0) {
+        return { passed: true, message: '' };
+    }
+    return {
+        passed: false,
+        message: `Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`,
+    };
 }
 
 

@@ -4,6 +4,7 @@ import {
   BudgetExitCode,
   BudgetThresholdResult,
   ActionConfiguration,
+  BudgetStatus,
   FinfocusReport,
   isV041Diff,
 } from './types.js';
@@ -256,4 +257,20 @@ export function checkCarbonThreshold(
     `Malformed carbon threshold input: "${threshold}". Expected format like "10kg" or "10%". Skipping guardrail.`,
   );
   return false;
+}
+
+/**
+ * Check the plugin budgets `fail-on-budget-breach` compares when `budget-amount`
+ * is unset. A budget breaches when any of its alerts triggered; the message
+ * names each breached budget's source and amount.
+ */
+export function checkPluginBudgets(statuses: BudgetStatus[]): { passed: boolean; message: string } {
+  const breached = statuses.filter((status) => status.alerts?.some((alert) => alert.triggered));
+  if (breached.length === 0) {
+    return { passed: true, message: '' };
+  }
+  return {
+    passed: false,
+    message: `Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`,
+  };
 }

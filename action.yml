@@ -19,7 +19,7 @@ inputs:
     required: false
     default: ''
   behavior-on-error:
-    description: 'Behavior when an error occurs (fail, warn, silent)'
+    description: 'What to do when the action hits an error: fail the job, warn, or log it (fail, warn, silent). Any other value is reported as a warning and behaves as fail. A guardrail breach (fail-on-cost-increase, fail-on-budget-breach, fail-on-carbon-increase) always fails the job, and so does an error that stops the run before a set guardrail is checked.'
     required: false
     default: 'fail'
   post-comment:
@@ -364,7 +364,9 @@ runs:
         INPUT_FORECAST_MONTHS: ${{ inputs.forecast-months }}
         INPUT_GROWTH_MODEL: ${{ inputs.growth-model }}
     - name: 'Upload cost report'
-      if: inputs.generate-artifact == 'true'
+      # A tolerated error (behavior-on-error warn or silent) may stop the run
+      # before the report is written; upload it only when it exists.
+      if: inputs.generate-artifact == 'true' && (steps.run.outputs.tolerated-error != 'true' || steps.run.outputs.report-json-path != '')
       uses: actions/upload-artifact@v7
       with:
         name: ${{ inputs.artifact-name }}

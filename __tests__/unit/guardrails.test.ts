@@ -4,9 +4,10 @@ import {
   checkBudgetThresholdWithExitCodes,
   checkBudgetThresholdWithJson,
   checkBudgetThreshold,
+  checkPluginBudgets,
   BudgetThresholdMessages,
 } from '../../src/guardrails.js';
-import { BudgetExitCode, FinfocusReport } from '../../src/types.js';
+import { BudgetExitCode, BudgetStatus, FinfocusReport } from '../../src/types.js';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
@@ -614,6 +615,37 @@ describe('Guardrails', () => {
 
       expect(result.message).toBe(BudgetThresholdMessages.EXCEEDED);
       expect(result.message).toContain('exceeded');
+    });
+  });
+  describe('checkPluginBudgets', () => {
+    const status = (source: string, triggered: boolean): BudgetStatus => ({
+      configured: true,
+      amount: 100,
+      currency: 'USD',
+      source,
+      alerts: [{ threshold: 100, type: 'forecasted', triggered }],
+    });
+
+    it('passes when no plugin budget alert triggered', () => {
+      const result = checkPluginBudgets([status('from plugin: cloudzero', false)]);
+      expect(result).toEqual({ passed: true, message: '' });
+    });
+
+    it('names every breached plugin budget', () => {
+      const result = checkPluginBudgets([
+        status('from plugin: cloudzero', true),
+        status('from plugin: vantage', false),
+        status('from plugin: flexera', true),
+      ]);
+      expect(result).toEqual({
+        passed: false,
+        message:
+          'Budget exceeded: from plugin: cloudzero (100 USD), from plugin: flexera (100 USD)',
+      });
+    });
+
+    it('passes a budget with no alerts', () => {
+      expect(checkPluginBudgets([{ configured: true, amount: 5 }]).passed).toBe(true);
     });
   });
 });

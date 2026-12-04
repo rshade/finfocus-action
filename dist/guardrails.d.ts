@@ -1,4 +1,4 @@
-import { BudgetThresholdResult, ActionConfiguration, FinfocusReport } from './types.js';
+import { BudgetThresholdResult, ActionConfiguration, BudgetStatus, FinfocusReport } from './types.js';
 /**
  * Human-readable messages for each budget threshold result.
  */
@@ -52,3 +52,12 @@ export declare function checkThreshold(threshold: string | null, diff: number, c
  * @returns `true` if the provided `diff` exceeds the parsed threshold, `false` otherwise. Malformed thresholds or percent checks with `baseTotal <= 0` return `false`.
  */
 export declare function checkCarbonThreshold(threshold: string | null, diff: number, baseTotal: number): boolean;
+/**
+ * Check the plugin budgets `fail-on-budget-breach` compares when `budget-amount`
+ * is unset. A budget breaches when any of its alerts triggered; the message
+ * names each breached budget's source and amount.
+ */
+export declare function checkPluginBudgets(statuses: BudgetStatus[]): {
+    passed: boolean;
+    message: string;
+};
