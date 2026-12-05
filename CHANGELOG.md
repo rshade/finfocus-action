@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.2.0](https://github.com/rshade/finfocus-action/compare/v3.1.1...v3.2.0) (2026-12-05)
+
+
+### Added
+
+* add comment-tag to give a job its own PR comment ([#181](https://github.com/rshade/finfocus-action/issues/181)) ([772df96](https://github.com/rshade/finfocus-action/commit/772df963f0dd63937de1a546c137c45dd62725fe))
+
+
+### Documentation
+
+* **push:** pin aws-public v0.3.1 in the daily cost push guide ([#182](https://github.com/rshade/finfocus-action/issues/182)) ([d12df0e](https://github.com/rshade/finfocus-action/commit/d12df0ef128db0ced21092998773e83ba46db3a3))
+
 ## [3.1.1](https://github.com/rshade/finfocus-action/compare/v3.1.0...v3.1.1) (2026-12-04)
 
 
