@@ -32,7 +32,7 @@ import { writeReportJson, writeReportNdjson } from './report-output.js';
 import { projectMonthlyCost } from './forecast.js';
 import { monthlyTotals, totalOutputs } from './totals.js';
 import { calculateAchievableSavings } from './formatter.js';
-import { Commenter } from './comment.js';
+import { Commenter, parseCommentTag } from './comment.js';
 import { ConfigManager } from './config.js';
 import {
   annotateReportForComment,
@@ -106,6 +106,7 @@ function logInputs(): void {
     'install_plugins',
     'behavior_on_error',
     'post_comment',
+    'comment_tag',
     'fail_on_cost_increase',
     'analyzer_mode',
     'detailed_comment',
@@ -168,6 +169,7 @@ async function run(): Promise<void> {
     const behaviorOnError = (behaviorOnErrorRaw as 'fail' | 'warn' | 'silent') || 'fail';
     const postCommentRaw = core.getInput('post_comment');
     const postComment = parseBoolean(postCommentRaw, true);
+    const commentTag = parseCommentTag(core.getInput('comment_tag'));
     const thresholdRaw = core.getInput('fail_on_cost_increase');
     const threshold = thresholdRaw || null;
     const failOnBudgetBreach = parseBoolean(core.getInput('fail_on_budget_breach'), false);
@@ -248,6 +250,7 @@ async function run(): Promise<void> {
       installPlugins,
       behaviorOnError,
       postComment,
+      commentTag,
       threshold,
       failOnBudgetBreach,
       analyzerMode,
@@ -310,6 +313,7 @@ async function run(): Promise<void> {
       core.info(`  install-plugins parsed: [${installPlugins.map((p) => `"${p}"`).join(', ')}]`);
       core.info(`  behavior-on-error: "${behaviorOnError}"`);
       core.info(`  post-comment raw: "${postCommentRaw}" -> parsed: ${postComment}`);
+      core.info(`  comment-tag: "${commentTag ?? ''}"`);
       core.info(`  fail-on-cost-increase: "${threshold}"`);
       core.info(`  fail-on-budget-breach: ${failOnBudgetBreach}`);
       core.info(`  analyzer-mode raw: "${analyzerModeRaw}" -> parsed: ${analyzerMode}`);
@@ -368,7 +372,7 @@ async function run(): Promise<void> {
     const installer = new Installer();
     const pluginManager = new PluginManager();
     const analyzer = new Analyzer();
-    const commenter = new Commenter();
+    const commenter = new Commenter(config.commentTag);
 
     core.info('');
     core.startGroup('📦 Installing finfocus');

@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as github from '@actions/github';
-import { Commenter } from '../../src/comment.js';
+import { Commenter, parseCommentTag } from '../../src/comment.js';
 
 jest.mock('@actions/github');
 jest.mock('@actions/core');
@@ -143,5 +143,76 @@ describe('Commenter', () => {
     expect(body).toContain('12.50');
     expect(mockedGithub.getOctokit).not.toHaveBeenCalled();
     fs.rmSync(dir, { recursive: true, force: true });
+  });
+
+  describe('comment tag', () => {
+    const report = { projected_monthly_cost: 100, currency: 'USD' };
+    const untagged = { id: 1, body: '<!-- finfocus-action-comment -->\nrelease table' };
+    const tagged = { id: 2, body: '<!-- finfocus-action-comment:action-main -->\nmain table' };
+
+    function octokitWith(existing: Array<{ id: number; body: string }>) {
+      const octokit = {
+        rest: {
+          issues: {
+            listComments: jest.fn().mockResolvedValue({ data: existing }),
+            createComment: jest.fn().mockResolvedValue({}),
+            updateComment: jest.fn().mockResolvedValue({}),
+          },
+        },
+      };
+      mockedGithub.getOctokit.mockReturnValue(octokit as any);
+      return octokit.rest.issues;
+    }
+
+    it('creates its own labeled comment beside the untagged one', async () => {
+      const issues = octokitWith([untagged]);
+
+      await new Commenter('action-main').upsertComment(report, 'token');
+
+      expect(issues.updateComment).not.toHaveBeenCalled();
+      const body: string = issues.createComment.mock.calls[0][0].body;
+      expect(body.startsWith('<!-- finfocus-action-comment:action-main -->\n')).toBe(true);
+      expect(body).toContain('`action-main`');
+      expect(body).not.toContain('<!-- finfocus-action-comment -->');
+    });
+
+    it('updates the comment with the same tag', async () => {
+      const issues = octokitWith([untagged, tagged]);
+
+      await new Commenter('action-main').upsertComment(report, 'token');
+
+      expect(issues.updateComment).toHaveBeenCalledWith(expect.objectContaining({ comment_id: 2 }));
+      expect(issues.createComment).not.toHaveBeenCalled();
+    });
+
+    it('leaves a tagged comment alone when untagged', async () => {
+      const issues = octokitWith([tagged]);
+
+      await commenter.upsertComment(report, 'token');
+
+      expect(issues.updateComment).not.toHaveBeenCalled();
+      expect(issues.createComment).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves a comment with another tag alone', async () => {
+      const issues = octokitWith([tagged]);
+
+      await new Commenter('nightly').upsertComment(report, 'token');
+
+      expect(issues.updateComment).not.toHaveBeenCalled();
+      expect(issues.createComment).toHaveBeenCalledTimes(1);
+    });
+
+    it('accepts an empty or valid tag', () => {
+      expect(parseCommentTag(undefined)).toBeUndefined();
+      expect(parseCommentTag('  ')).toBeUndefined();
+      expect(parseCommentTag(' action-main ')).toBe('action-main');
+      expect(parseCommentTag('v3.1_rc-1')).toBe('v3.1_rc-1');
+      expect(parseCommentTag('a'.repeat(64))).toBe('a'.repeat(64));
+    });
+
+    it.each(['a-->b', 'two words', 'a'.repeat(65), 'tag:x'])('rejects the tag %p', (raw) => {
+      expect(() => parseCommentTag(raw)).toThrow('Invalid comment-tag');
+    });
   });
 });

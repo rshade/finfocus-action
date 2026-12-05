@@ -44701,8 +44701,34 @@ function getOctokit(token, options, ...additionalPlugins) {
 
 
 
+const DEFAULT_MARKER = '<!-- finfocus-action-comment -->';
+const COMMENT_TAG_PATTERN = /^[A-Za-z0-9._-]{1,64}$/;
+/**
+ * Validates the `comment-tag` input. An empty tag keeps the default comment.
+ * The tag goes inside an HTML comment, so only a safe character set is allowed.
+ */
+function parseCommentTag(raw) {
+    const value = (raw ?? '').trim();
+    if (value === '') {
+        return undefined;
+    }
+    if (!COMMENT_TAG_PATTERN.test(value)) {
+        throw new Error(`Invalid comment-tag "${value}". Use 1-64 letters, digits, dots, underscores or hyphens.`);
+    }
+    return value;
+}
 class Commenter {
-    marker = '<!-- finfocus-action-comment -->';
+    marker;
+    tag;
+    /**
+     * A tagged commenter owns its own PR comment, so jobs with different tags
+     * post side by side. The tagged marker must not contain DEFAULT_MARKER, or
+     * an untagged run would find and overwrite the tagged comment.
+     */
+    constructor(tag) {
+        this.tag = tag;
+        this.marker = tag ? `<!-- finfocus-action-comment:${tag} -->` : DEFAULT_MARKER;
+    }
     /**
      * Write the PR comment body without calling GitHub.
      * The contract job sets FINFOCUS_COMMENT_PATH so CI can assert the comment.
@@ -44742,8 +44768,9 @@ class Commenter {
         }
     }
     commentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport) {
+        const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
         return `${this.marker}
-${formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport)}`;
+${label}${formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport)}`;
     }
 }
 
@@ -45091,6 +45118,7 @@ function logInputs() {
         'install_plugins',
         'behavior_on_error',
         'post_comment',
+        'comment_tag',
         'fail_on_cost_increase',
         'analyzer_mode',
         'detailed_comment',
@@ -45150,6 +45178,7 @@ async function run() {
         const behaviorOnError = behaviorOnErrorRaw || 'fail';
         const postCommentRaw = lib_core/* getInput */.V4('post_comment');
         const postComment = parseBoolean(postCommentRaw, true);
+        const commentTag = parseCommentTag(lib_core/* getInput */.V4('comment_tag'));
         const thresholdRaw = lib_core/* getInput */.V4('fail_on_cost_increase');
         const threshold = thresholdRaw || null;
         const failOnBudgetBreach = parseBoolean(lib_core/* getInput */.V4('fail_on_budget_breach'), false);
@@ -45219,6 +45248,7 @@ async function run() {
             installPlugins,
             behaviorOnError,
             postComment,
+            commentTag,
             threshold,
             failOnBudgetBreach,
             analyzerMode,
@@ -45280,6 +45310,7 @@ async function run() {
             lib_core/* info */.pq(`  install-plugins parsed: [${installPlugins.map((p) => `"${p}"`).join(', ')}]`);
             lib_core/* info */.pq(`  behavior-on-error: "${behaviorOnError}"`);
             lib_core/* info */.pq(`  post-comment raw: "${postCommentRaw}" -> parsed: ${postComment}`);
+            lib_core/* info */.pq(`  comment-tag: "${commentTag ?? ''}"`);
             lib_core/* info */.pq(`  fail-on-cost-increase: "${threshold}"`);
             lib_core/* info */.pq(`  fail-on-budget-breach: ${failOnBudgetBreach}`);
             lib_core/* info */.pq(`  analyzer-mode raw: "${analyzerModeRaw}" -> parsed: ${analyzerMode}`);
@@ -45327,7 +45358,7 @@ async function run() {
         const installer = new Installer();
         const pluginManager = new PluginManager();
         const analyzer = new Analyzer();
-        const commenter = new Commenter();
+        const commenter = new Commenter(config.commentTag);
         lib_core/* info */.pq('');
         lib_core/* startGroup */.Oh('📦 Installing finfocus');
         const installStartTime = Date.now();
