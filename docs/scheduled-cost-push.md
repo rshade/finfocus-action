@@ -259,7 +259,7 @@ jobs:
         with:
           push-costs: true
           finfocus-version: v0.5.12
-          install-plugins: aws-public@v0.3.0
+          install-plugins: aws-public@v0.3.1
           pulumi-stack: my-org/my-project/${{ matrix.stack }}
           pulumi-project-dir: infra
         env:
@@ -310,7 +310,7 @@ jobs:
         with:
           push-costs: true
           finfocus-version: v0.5.12
-          install-plugins: aws-public@v0.3.0
+          install-plugins: aws-public@v0.3.1
           pulumi-stack: my-org/my-project/prod
           pulumi-project-dir: infra
         env:
