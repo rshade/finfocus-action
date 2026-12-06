@@ -4,6 +4,7 @@ import {
   budgetSourceLabel,
   MAX_VENDOR_BUDGETS,
   parseVendorBudgets,
+  readVendorBudgets,
   vendorBudgetSkipReason,
   vendorBudgetStatuses,
 } from '../../src/vendor-budgets.js';
@@ -124,6 +125,21 @@ describe('vendorBudgetStatuses', () => {
     const over = vendorBudgetStatuses([budget()], 200, 'USD', defaultAlerts)[0];
     expect(under.alerts?.[0].triggered).toBe(false);
     expect(over.alerts?.[0].triggered).toBe(true);
+  });
+
+  it('shows and checks at most five comparable budgets', () => {
+    const many = Array.from({ length: MAX_VENDOR_BUDGETS + 1 }, (_, i) =>
+      budget({ budgetID: `b${i}` }),
+    );
+    expect(vendorBudgetStatuses(many, 150, 'USD', defaultAlerts, () => {})).toHaveLength(
+      MAX_VENDOR_BUDGETS,
+    );
+  });
+
+  it('reads no budgets, without throwing, when the plan file is missing', async () => {
+    await expect(
+      readVendorBudgets({ ...baseConfig, pulumiPlanJsonPath: 'does-not-exist.json' }),
+    ).resolves.toEqual([]);
   });
 
   it('does not let skipped currencies use up the five-budget cap', () => {
