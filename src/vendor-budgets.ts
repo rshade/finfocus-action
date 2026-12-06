@@ -2,7 +2,6 @@ import * as core from '@actions/core';
 import * as fs from 'fs';
 import { ActionConfiguration, BudgetAlert, BudgetStatus, VendorBudget } from './types.js';
 import { buildBudgetStatus } from './budget-status.js';
-import { parseBudgetAlerts } from './budget-alerts.js';
 import { runFinFocus, unwrapJson } from './v04.js';
 
 /** Budgets shown or compared per run; the rest are logged. */
@@ -53,8 +52,7 @@ export function budgetSourceLabel(provider: string): string {
 
 /**
  * Compares each plugin budget with the projected cost. A budget in another
- * currency is skipped with a warning, because the projected total cannot be
- * compared with it.
+ * currency is skipped with a warning and does not count toward the cap.
  */
 export function vendorBudgetStatuses(
   budgets: VendorBudget[],
@@ -63,37 +61,34 @@ export function vendorBudgetStatuses(
   alerts: BudgetAlert[],
   onWarning: (message: string) => void = core.warning,
 ): BudgetStatus[] {
-  return budgets.flatMap((budget) => {
+  const comparable = budgets.filter((budget) => {
     if (budget.currency !== currency) {
       onWarning(
         `Budget "${budget.budgetName}" is in ${budget.currency}, but the projected cost is in ` +
           `${currency}, so it is not compared.`,
       );
-      return [];
+      return false;
     }
-    return [
-      buildBudgetStatus(
-        {
-          amount: budget.limit,
-          currency: budget.currency,
-          source: budgetSourceLabel(budget.provider),
-        },
-        alerts,
-        projectedCost,
-      ),
-    ];
+    return true;
   });
+  return comparable.slice(0, MAX_VENDOR_BUDGETS).map((budget) =>
+    buildBudgetStatus(
+      {
+        amount: budget.limit,
+        currency: budget.currency,
+        source: budgetSourceLabel(budget.provider),
+      },
+      alerts,
+      projectedCost,
+    ),
+  );
 }
 
 /**
  * Reads the budgets installed plugins return. Any failure is a warning, never a
  * failed job: the comment keeps its current shape without a budget.
  */
-export async function readVendorBudgetStatuses(
-  config: ActionConfiguration,
-  projectedCost: number,
-  currency: string,
-): Promise<BudgetStatus[]> {
+export async function readVendorBudgets(config: ActionConfiguration): Promise<VendorBudget[]> {
   const skipReason = vendorBudgetSkipReason(config);
   if (skipReason) {
     core.info(`Plugin budgets not read: ${skipReason}.`);
@@ -112,20 +107,8 @@ export async function readVendorBudgetStatuses(
     const budgets = parseVendorBudgets(stdout);
     if (budgets.length === 0) {
       core.info('No plugin budget returned.');
-      return [];
     }
-    if (budgets.length > MAX_VENDOR_BUDGETS) {
-      core.info(
-        `Showing and checking the first ${MAX_VENDOR_BUDGETS} of ${budgets.length} plugin budgets.`,
-      );
-    }
-    const alerts = parseBudgetAlerts(config.budgetAlerts, () => {});
-    return vendorBudgetStatuses(
-      budgets.slice(0, MAX_VENDOR_BUDGETS),
-      projectedCost,
-      currency,
-      alerts,
-    );
+    return budgets;
   } catch (err) {
     core.warning(
       `Could not read plugin budgets; the budget section is omitted. ${err instanceof Error ? err.message : String(err)}`,

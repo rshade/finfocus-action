@@ -13,7 +13,7 @@ import {
   isV041Diff,
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
-import { readVendorBudgetStatuses } from './vendor-budgets.js';
+import { readVendorBudgets, vendorBudgetStatuses } from './vendor-budgets.js';
 import {
   Installer,
   getFinfocusVersion,
@@ -703,7 +703,8 @@ async function run(): Promise<void> {
 
     // Calculate budget status if budget is configured
     let budgetStatus;
-    let vendorBudgetStatuses: BudgetStatus[] = [];
+    let pluginBudgetStatuses: BudgetStatus[] = [];
+    let pluginGateStatuses: BudgetStatus[] = [];
     if (config.budgetAmount && config.budgetAmount > 0) {
       core.info('');
       core.startGroup('📊 Calculating budget status');
@@ -721,16 +722,29 @@ async function run(): Promise<void> {
     } else {
       core.info('');
       core.startGroup('📊 Reading plugin budgets');
-      vendorBudgetStatuses = await readVendorBudgetStatuses(
-        config,
+      const alerts = parseBudgetAlerts(config.budgetAlerts);
+      const pluginBudgets = await readVendorBudgets(config);
+      pluginBudgetStatuses = vendorBudgetStatuses(
+        pluginBudgets,
         totals.displayed,
         totals.currency,
+        alerts,
       );
-      budgetStatus = vendorBudgetStatuses[0];
+      if (config.failOnBudgetBreach) {
+        const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+        pluginGateStatuses = vendorBudgetStatuses(
+          pluginBudgets,
+          totals.plan,
+          planCurrency,
+          alerts,
+          () => {},
+        );
+      }
+      budgetStatus = pluginBudgetStatuses[0];
       if (budgetStatus) {
         setBudgetOutputs(budgetStatus);
         core.setOutput('budget-source', budgetStatus.source ?? '');
-        vendorBudgetStatuses.forEach((status) =>
+        pluginBudgetStatuses.forEach((status) =>
           core.info(
             `📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`,
           ),
@@ -809,12 +823,12 @@ async function run(): Promise<void> {
       core.info('');
       core.startGroup('🛡️ Checking budget breach');
       if (!config.budgetAmount || config.budgetAmount <= 0) {
-        if (vendorBudgetStatuses.length === 0) {
+        if (pluginGateStatuses.length === 0) {
           core.warning(
-            'fail-on-budget-breach is set but neither budget-amount nor a plugin budget is available. The budget check was skipped.',
+            'fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.',
           );
         } else {
-          const breached = vendorBudgetStatuses.filter((status) =>
+          const breached = pluginGateStatuses.filter((status) =>
             status.alerts?.some((alert) => alert.triggered),
           );
           if (breached.length > 0) {

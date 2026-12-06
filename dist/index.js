@@ -35659,6 +35659,96 @@ function buildBudgetStatus(limit, alerts, projectedCost) {
     };
 }
 
+;// CONCATENATED MODULE: ./src/vendor-budgets.ts
+
+
+
+
+/** Budgets shown or compared per run; the rest are logged. */
+const MAX_VENDOR_BUDGETS = 5;
+const CONFIG_BUDGET_PROVIDER = 'config';
+/**
+ * Returns why the plugin budget read does not run, or undefined when it should.
+ * A `budget-amount` always wins, so its output is unchanged. overview loads
+ * Pulumi projects only, and state-only reads no plan.
+ */
+function vendorBudgetSkipReason(config) {
+    if (config.budgetAmount && config.budgetAmount > 0) {
+        return 'budget-amount is set';
+    }
+    if (config.stateOnly) {
+        return 'state-only mode reads no plan';
+    }
+    if (config.terraformPlanJsonPath || config.terraformStatePath) {
+        return 'overview reads Pulumi projects only, so Terraform input has no plugin budgets';
+    }
+    return undefined;
+}
+function isVendorBudget(value) {
+    const budget = value;
+    return (typeof budget?.budgetName === 'string' &&
+        typeof budget.provider === 'string' &&
+        typeof budget.currency === 'string' &&
+        typeof budget.limit === 'number' &&
+        Number.isFinite(budget.limit) &&
+        budget.limit > 0);
+}
+/** Reads the `budgets` array of `finfocus overview --output json`; absent means none. */
+function parseVendorBudgets(stdout) {
+    const parsed = unwrapJson(stdout);
+    const raw = Array.isArray(parsed?.budgets) ? parsed.budgets : [];
+    return raw.filter(isVendorBudget);
+}
+function budgetSourceLabel(provider) {
+    return provider === CONFIG_BUDGET_PROVIDER ? 'from config' : `from plugin: ${provider}`;
+}
+/**
+ * Compares each plugin budget with the projected cost. A budget in another
+ * currency is skipped with a warning and does not count toward the cap.
+ */
+function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarning = lib_core/* warning */.$e) {
+    const comparable = budgets.filter((budget) => {
+        if (budget.currency !== currency) {
+            onWarning(`Budget "${budget.budgetName}" is in ${budget.currency}, but the projected cost is in ` +
+                `${currency}, so it is not compared.`);
+            return false;
+        }
+        return true;
+    });
+    return comparable.slice(0, MAX_VENDOR_BUDGETS).map((budget) => buildBudgetStatus({
+        amount: budget.limit,
+        currency: budget.currency,
+        source: budgetSourceLabel(budget.provider),
+    }, alerts, projectedCost));
+}
+/**
+ * Reads the budgets installed plugins return. Any failure is a warning, never a
+ * failed job: the comment keeps its current shape without a budget.
+ */
+async function readVendorBudgets(config) {
+    const skipReason = vendorBudgetSkipReason(config);
+    if (skipReason) {
+        lib_core/* info */.pq(`Plugin budgets not read: ${skipReason}.`);
+        return [];
+    }
+    if (!external_fs_.existsSync(config.pulumiPlanJsonPath)) {
+        lib_core/* info */.pq('Plugin budgets not read: the Pulumi plan file is missing.');
+        return [];
+    }
+    try {
+        const stdout = await runFinFocus(['overview', '--pulumi-json', config.pulumiPlanJsonPath, '--output', 'json'], config.debug === true);
+        const budgets = parseVendorBudgets(stdout);
+        if (budgets.length === 0) {
+            lib_core/* info */.pq('No plugin budget returned.');
+        }
+        return budgets;
+    }
+    catch (err) {
+        lib_core/* warning */.$e(`Could not read plugin budgets; the budget section is omitted. ${err instanceof Error ? err.message : String(err)}`);
+        return [];
+    }
+}
+
 // EXTERNAL MODULE: external "path"
 var external_path_ = __nccwpck_require__(6928);
 // EXTERNAL MODULE: ./node_modules/@actions/io/lib/io.js
@@ -37600,191 +37690,6 @@ class Installer {
     }
 }
 
-;// CONCATENATED MODULE: ./src/budget-alerts.ts
-
-
-/**
- * One alert at 100% of the budget. finfocus `cost projected` compares the
- * plan's projected monthly cost with each alert, so this fails
- * `fail-on-budget-breach` only when the projected cost reaches `budget-amount`.
- */
-const DEFAULT_BUDGET_ALERTS = Object.freeze([
-    { threshold: 100, type: 'actual' },
-]);
-/**
- * First finfocus release that evaluates `forecasted` alerts on a projected plan
- * without extrapolating from the day of the month (rshade/finfocus#2271).
- */
-const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
-/** finfocus rejects a config whose alert threshold is above 1000 percent. */
-const MAX_THRESHOLD_PERCENT = 1000;
-function defaults() {
-    return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
-}
-/**
- * Parses the `budget-alerts` input. Empty input gives the default; invalid
- * entries are dropped with a warning, and input with no valid entry falls back
- * to the default with a warning. A caller that parses the input again can pass
- * a no-op `onWarning` so the same warning is not repeated.
- */
-function parseBudgetAlerts(alertsInput, onWarning = lib_core/* warning */.$e) {
-    if (!alertsInput || alertsInput.trim() === '') {
-        return defaults();
-    }
-    let parsed;
-    try {
-        parsed = JSON.parse(alertsInput);
-    }
-    catch (err) {
-        onWarning(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
-        return defaults();
-    }
-    if (!Array.isArray(parsed)) {
-        onWarning('Budget alerts must be an array. Using default alerts.');
-        return defaults();
-    }
-    const validAlerts = parsed.filter((entry) => {
-        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-            onWarning(`Budget alert ${JSON.stringify(entry)} is not an alert object. Skipping.`);
-            return false;
-        }
-        const alert = entry;
-        if (typeof alert.threshold !== 'number' ||
-            !Number.isFinite(alert.threshold) ||
-            alert.threshold <= 0 ||
-            alert.threshold > MAX_THRESHOLD_PERCENT) {
-            onWarning(`Invalid alert threshold: ${alert.threshold}. Use a percentage above 0 and at most ${MAX_THRESHOLD_PERCENT}. Skipping.`);
-            return false;
-        }
-        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
-            onWarning(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
-            return false;
-        }
-        return true;
-    });
-    if (validAlerts.length === 0) {
-        onWarning('No valid alerts found. Using default alerts.');
-        return defaults();
-    }
-    return validAlerts.map(({ threshold, type }) => ({ threshold, type }));
-}
-/**
- * The warning for a `forecasted` alert under `fail-on-budget-breach` when the
- * installed finfocus predates v0.5.11. Those releases treat the projected
- * monthly cost as month-to-date spend and extrapolate it by the day of the
- * month, so the gate can fail a plan that is under budget.
- */
-function forecastedAlertWarning(alerts, failOnBudgetBreach, finfocusVersion) {
-    if (!failOnBudgetBreach || !alerts.some((alert) => alert.type === 'forecasted')) {
-        return undefined;
-    }
-    if (isAtLeastVersion(finfocusVersion, FORECASTED_ALERTS_FIXED_VERSION)) {
-        return undefined;
-    }
-    return (`budget-alerts has a "forecasted" alert and fail-on-budget-breach is on. finfocus ` +
-        `${finfocusVersion} forecasts a plan's projected cost from the day of the month, so the ` +
-        `gate can fail a plan that is under budget. Use finfocus v${FORECASTED_ALERTS_FIXED_VERSION} ` +
-        `or later, or an "actual" alert.`);
-}
-
-;// CONCATENATED MODULE: ./src/vendor-budgets.ts
-
-
-
-
-
-/** Budgets shown or compared per run; the rest are logged. */
-const MAX_VENDOR_BUDGETS = 5;
-const CONFIG_BUDGET_PROVIDER = 'config';
-/**
- * Returns why the plugin budget read does not run, or undefined when it should.
- * A `budget-amount` always wins, so its output is unchanged. overview loads
- * Pulumi projects only, and state-only reads no plan.
- */
-function vendorBudgetSkipReason(config) {
-    if (config.budgetAmount && config.budgetAmount > 0) {
-        return 'budget-amount is set';
-    }
-    if (config.stateOnly) {
-        return 'state-only mode reads no plan';
-    }
-    if (config.terraformPlanJsonPath || config.terraformStatePath) {
-        return 'overview reads Pulumi projects only, so Terraform input has no plugin budgets';
-    }
-    return undefined;
-}
-function isVendorBudget(value) {
-    const budget = value;
-    return (typeof budget?.budgetName === 'string' &&
-        typeof budget.provider === 'string' &&
-        typeof budget.currency === 'string' &&
-        typeof budget.limit === 'number' &&
-        Number.isFinite(budget.limit) &&
-        budget.limit > 0);
-}
-/** Reads the `budgets` array of `finfocus overview --output json`; absent means none. */
-function parseVendorBudgets(stdout) {
-    const parsed = unwrapJson(stdout);
-    const raw = Array.isArray(parsed?.budgets) ? parsed.budgets : [];
-    return raw.filter(isVendorBudget);
-}
-function budgetSourceLabel(provider) {
-    return provider === CONFIG_BUDGET_PROVIDER ? 'from config' : `from plugin: ${provider}`;
-}
-/**
- * Compares each plugin budget with the projected cost. A budget in another
- * currency is skipped with a warning, because the projected total cannot be
- * compared with it.
- */
-function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarning = lib_core/* warning */.$e) {
-    return budgets.flatMap((budget) => {
-        if (budget.currency !== currency) {
-            onWarning(`Budget "${budget.budgetName}" is in ${budget.currency}, but the projected cost is in ` +
-                `${currency}, so it is not compared.`);
-            return [];
-        }
-        return [
-            buildBudgetStatus({
-                amount: budget.limit,
-                currency: budget.currency,
-                source: budgetSourceLabel(budget.provider),
-            }, alerts, projectedCost),
-        ];
-    });
-}
-/**
- * Reads the budgets installed plugins return. Any failure is a warning, never a
- * failed job: the comment keeps its current shape without a budget.
- */
-async function readVendorBudgetStatuses(config, projectedCost, currency) {
-    const skipReason = vendorBudgetSkipReason(config);
-    if (skipReason) {
-        lib_core/* info */.pq(`Plugin budgets not read: ${skipReason}.`);
-        return [];
-    }
-    if (!external_fs_.existsSync(config.pulumiPlanJsonPath)) {
-        lib_core/* info */.pq('Plugin budgets not read: the Pulumi plan file is missing.');
-        return [];
-    }
-    try {
-        const stdout = await runFinFocus(['overview', '--pulumi-json', config.pulumiPlanJsonPath, '--output', 'json'], config.debug === true);
-        const budgets = parseVendorBudgets(stdout);
-        if (budgets.length === 0) {
-            lib_core/* info */.pq('No plugin budget returned.');
-            return [];
-        }
-        if (budgets.length > MAX_VENDOR_BUDGETS) {
-            lib_core/* info */.pq(`Showing and checking the first ${MAX_VENDOR_BUDGETS} of ${budgets.length} plugin budgets.`);
-        }
-        const alerts = parseBudgetAlerts(config.budgetAlerts, () => { });
-        return vendorBudgetStatuses(budgets.slice(0, MAX_VENDOR_BUDGETS), projectedCost, currency, alerts);
-    }
-    catch (err) {
-        lib_core/* warning */.$e(`Could not read plugin budgets; the budget section is omitted. ${err instanceof Error ? err.message : String(err)}`);
-        return [];
-    }
-}
-
 ;// CONCATENATED MODULE: ./src/cost-push.ts
 
 
@@ -37942,6 +37847,93 @@ async function runCostPush(config) {
         throw new Error('finfocus cost push exited 0 without a JSON result');
     }
     return result;
+}
+
+;// CONCATENATED MODULE: ./src/budget-alerts.ts
+
+
+/**
+ * One alert at 100% of the budget. finfocus `cost projected` compares the
+ * plan's projected monthly cost with each alert, so this fails
+ * `fail-on-budget-breach` only when the projected cost reaches `budget-amount`.
+ */
+const DEFAULT_BUDGET_ALERTS = Object.freeze([
+    { threshold: 100, type: 'actual' },
+]);
+/**
+ * First finfocus release that evaluates `forecasted` alerts on a projected plan
+ * without extrapolating from the day of the month (rshade/finfocus#2271).
+ */
+const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
+/** finfocus rejects a config whose alert threshold is above 1000 percent. */
+const MAX_THRESHOLD_PERCENT = 1000;
+function defaults() {
+    return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
+}
+/**
+ * Parses the `budget-alerts` input. Empty input gives the default; invalid
+ * entries are dropped with a warning, and input with no valid entry falls back
+ * to the default with a warning. A caller that parses the input again can pass
+ * a no-op `onWarning` so the same warning is not repeated.
+ */
+function parseBudgetAlerts(alertsInput, onWarning = lib_core/* warning */.$e) {
+    if (!alertsInput || alertsInput.trim() === '') {
+        return defaults();
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(alertsInput);
+    }
+    catch (err) {
+        onWarning(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
+        return defaults();
+    }
+    if (!Array.isArray(parsed)) {
+        onWarning('Budget alerts must be an array. Using default alerts.');
+        return defaults();
+    }
+    const validAlerts = parsed.filter((entry) => {
+        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+            onWarning(`Budget alert ${JSON.stringify(entry)} is not an alert object. Skipping.`);
+            return false;
+        }
+        const alert = entry;
+        if (typeof alert.threshold !== 'number' ||
+            !Number.isFinite(alert.threshold) ||
+            alert.threshold <= 0 ||
+            alert.threshold > MAX_THRESHOLD_PERCENT) {
+            onWarning(`Invalid alert threshold: ${alert.threshold}. Use a percentage above 0 and at most ${MAX_THRESHOLD_PERCENT}. Skipping.`);
+            return false;
+        }
+        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
+            onWarning(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
+            return false;
+        }
+        return true;
+    });
+    if (validAlerts.length === 0) {
+        onWarning('No valid alerts found. Using default alerts.');
+        return defaults();
+    }
+    return validAlerts.map(({ threshold, type }) => ({ threshold, type }));
+}
+/**
+ * The warning for a `forecasted` alert under `fail-on-budget-breach` when the
+ * installed finfocus predates v0.5.11. Those releases treat the projected
+ * monthly cost as month-to-date spend and extrapolate it by the day of the
+ * month, so the gate can fail a plan that is under budget.
+ */
+function forecastedAlertWarning(alerts, failOnBudgetBreach, finfocusVersion) {
+    if (!failOnBudgetBreach || !alerts.some((alert) => alert.type === 'forecasted')) {
+        return undefined;
+    }
+    if (isAtLeastVersion(finfocusVersion, FORECASTED_ALERTS_FIXED_VERSION)) {
+        return undefined;
+    }
+    return (`budget-alerts has a "forecasted" alert and fail-on-budget-breach is on. finfocus ` +
+        `${finfocusVersion} forecasts a plan's projected cost from the day of the month, so the ` +
+        `gate can fail a plan that is under budget. Use finfocus v${FORECASTED_ALERTS_FIXED_VERSION} ` +
+        `or later, or an "actual" alert.`);
 }
 
 ;// CONCATENATED MODULE: ./src/scoring.ts
@@ -45742,7 +45734,8 @@ async function run() {
         }
         // Calculate budget status if budget is configured
         let budgetStatus;
-        let vendorBudgetStatuses = [];
+        let pluginBudgetStatuses = [];
+        let pluginGateStatuses = [];
         if (config.budgetAmount && config.budgetAmount > 0) {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('📊 Calculating budget status');
@@ -45759,12 +45752,18 @@ async function run() {
         else {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('📊 Reading plugin budgets');
-            vendorBudgetStatuses = await readVendorBudgetStatuses(config, totals.displayed, totals.currency);
-            budgetStatus = vendorBudgetStatuses[0];
+            const alerts = parseBudgetAlerts(config.budgetAlerts);
+            const pluginBudgets = await readVendorBudgets(config);
+            pluginBudgetStatuses = vendorBudgetStatuses(pluginBudgets, totals.displayed, totals.currency, alerts);
+            if (config.failOnBudgetBreach) {
+                const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+                pluginGateStatuses = vendorBudgetStatuses(pluginBudgets, totals.plan, planCurrency, alerts, () => { });
+            }
+            budgetStatus = pluginBudgetStatuses[0];
             if (budgetStatus) {
                 setBudgetOutputs(budgetStatus);
                 lib_core/* setOutput */.uH('budget-source', budgetStatus.source ?? '');
-                vendorBudgetStatuses.forEach((status) => lib_core/* info */.pq(`📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`));
+                pluginBudgetStatuses.forEach((status) => lib_core/* info */.pq(`📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`));
             }
             lib_core/* endGroup */.N4();
         }
@@ -45813,11 +45812,11 @@ async function run() {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('🛡️ Checking budget breach');
             if (!config.budgetAmount || config.budgetAmount <= 0) {
-                if (vendorBudgetStatuses.length === 0) {
-                    lib_core/* warning */.$e('fail-on-budget-breach is set but neither budget-amount nor a plugin budget is available. The budget check was skipped.');
+                if (pluginGateStatuses.length === 0) {
+                    lib_core/* warning */.$e('fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.');
                 }
                 else {
-                    const breached = vendorBudgetStatuses.filter((status) => status.alerts?.some((alert) => alert.triggered));
+                    const breached = pluginGateStatuses.filter((status) => status.alerts?.some((alert) => alert.triggered));
                     if (breached.length > 0) {
                         throw new Error(`Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`);
                     }

@@ -126,6 +126,21 @@ describe('vendorBudgetStatuses', () => {
     expect(over.alerts?.[0].triggered).toBe(true);
   });
 
+  it('does not let skipped currencies use up the five-budget cap', () => {
+    const foreign = Array.from({ length: MAX_VENDOR_BUDGETS }, (_, i) =>
+      budget({ budgetID: `eur-${i}`, currency: 'EUR' }),
+    );
+    const statuses = vendorBudgetStatuses(
+      [...foreign, budget({ limit: 100 })],
+      150,
+      'USD',
+      defaultAlerts,
+      () => {},
+    );
+    expect(statuses).toHaveLength(1);
+    expect(statuses[0].alerts?.[0].triggered).toBe(true);
+  });
+
   it('skips a budget in another currency with a warning', () => {
     const warnings: string[] = [];
     const statuses = vendorBudgetStatuses(
@@ -153,7 +168,7 @@ describe('buildBudgetStatus', () => {
 });
 
 describe('MAX_VENDOR_BUDGETS', () => {
-  it('caps the budgets shown in the comment at five', () => {
+  it('caps the budgets shown or checked at five', () => {
     expect(MAX_VENDOR_BUDGETS).toBe(5);
   });
 });
