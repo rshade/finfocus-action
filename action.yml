@@ -35,7 +35,7 @@ inputs:
     required: false
     default: ''
   fail-on-budget-breach:
-    description: 'If true, fail the job when finfocus reports any budget-alerts entry exceeded. With the default alerts that is the projected monthly cost reaching budget-amount. Runs finfocus cost projected --exit-on-threshold --exit-code 10 and logs the finfocus BUDGET STATUS block on a breach. Requires budget-amount.'
+    description: 'If true, fail the job when finfocus reports any budget-alerts entry exceeded. With the default alerts that is the projected monthly cost reaching budget-amount. Runs finfocus cost projected --exit-on-threshold --exit-code 10 and logs the finfocus BUDGET STATUS block on a breach. Without budget-amount, it checks the plugin budgets that overview returns (projected monthly cost against each budget-alerts entry). Requires budget-amount or an installed plugin budget.'
     required: false
     default: 'false'
   analyzer-mode:
@@ -115,7 +115,7 @@ inputs:
     required: false
     default: ''
   budget-amount:
-    description: 'Budget amount for cost tracking (e.g., 1000). Merged as cost.budgets.global into ~/.finfocus/config.hujson (or $FINFOCUS_HOME). The job fails on a breach only when fail-on-budget-breach is true.'
+    description: 'Budget amount for cost tracking (e.g., 1000). Merged as cost.budgets.global into ~/.finfocus/config.hujson (or $FINFOCUS_HOME). When unset, the budgets that installed plugins return are shown and checked instead. The job fails on a breach only when fail-on-budget-breach is true.'
     required: false
     default: ''
   budget-currency:
@@ -284,6 +284,9 @@ outputs:
   budget-percent-used:
     description: 'Percentage of budget used'
     value: ${{ steps.run.outputs.budget-percent-used }}
+  budget-source:
+    description: 'Where the compared budget came from when budget-amount is unset: "from plugin: <name>" or "from config". Empty when budget-amount is set or no plugin budget is returned'
+    value: ${{ steps.run.outputs.budget-source }}
   unpriced-resource-count:
     description: 'Number of resources that could not be priced'
     value: ${{ steps.run.outputs.unpriced-resource-count }}

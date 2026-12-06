@@ -93,6 +93,27 @@ With `fail-on-budget-breach: true`, every alert is a fail condition: the
 example above fails the job at 80% of the budget. Without `budget-alerts`, the
 job fails only when the projected cost reaches `budget-amount`.
 
+### Plugin budgets (no `budget-amount`)
+
+When `budget-amount` is unset, the action runs `finfocus overview --pulumi-json
+<plan> --output json` and reads the budgets that installed plugins return (for
+example CloudZero or AWS Cost Explorer), plus a `cost.budgets` entry from your
+own `config.hujson`. Each budget is compared with the projected monthly cost,
+the same way `budget-amount` is. The PR comment shows the first budget and names
+its source (for example `(from plugin: cloudzero)`). The workflow log lists up to
+five budgets; any others are not shown or checked.
+
+- `budget-amount` always wins: when it is set, no plugin budget is read and the
+  output is unchanged.
+- With `fail-on-budget-breach: true`, the job fails when the projected cost
+  reaches any `budget-alerts` threshold of any plugin budget.
+- A plugin that cannot be read logs a warning and leaves the comment without a
+  budget section; it never fails the job.
+- Terraform input and `state-only` skip the read, because `overview` loads
+  Pulumi projects only.
+- Plugin budgets with another currency than the projected cost are skipped with
+  a warning.
+
 finfocus before v0.5.11 treated the projected cost as month-to-date spend and
 extrapolated `forecasted` alerts from the day of the month, so a plan under
 budget could fail early in the month. On those releases the action warns when
@@ -524,6 +545,7 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 | `budget-spent`            | Current budget spend amount.                                      |
 | `budget-remaining`        | Remaining budget amount.                                          |
 | `budget-percent-used`     | Percentage of budget used.                                        |
+| `budget-source`           | Plugin budget source: `from plugin: <name>` or `from config`.     |
 | `unpriced-resource-count` | Number of resources that could not be priced.                     |
 | `cluster-total-cost`      | Monthly cluster cost when `include-cluster-costs` is true.        |
 | `cost-push-result`        | `finfocus cost push` JSON result when `push-costs` is true.       |

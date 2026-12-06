@@ -9,9 +9,11 @@ import {
   EstimateReport,
   ClusterReport,
   StateOnlyReport,
+  BudgetStatus,
   isV041Diff,
 } from './types.js';
 import { reportFromStateOnly } from './v04.js';
+import { readVendorBudgetStatuses } from './vendor-budgets.js';
 import {
   Installer,
   getFinfocusVersion,
@@ -149,6 +151,12 @@ function logAnalyzerOutput(): void {
  *
  * @throws Error if configured guardrails fail (for example cost threshold or carbon increase checks) or other unrecoverable conditions occur.
  */
+function setBudgetOutputs(status: BudgetStatus): void {
+  core.setOutput('budget-spent', status.spent?.toString() || '0');
+  core.setOutput('budget-remaining', status.remaining?.toString() || '0');
+  core.setOutput('budget-percent-used', status.percentUsed?.toString() || '0');
+}
+
 async function run(): Promise<void> {
   const startTime = Date.now();
   let config: ActionConfiguration | undefined;
@@ -695,6 +703,7 @@ async function run(): Promise<void> {
 
     // Calculate budget status if budget is configured
     let budgetStatus;
+    let vendorBudgetStatuses: BudgetStatus[] = [];
     if (config.budgetAmount && config.budgetAmount > 0) {
       core.info('');
       core.startGroup('📊 Calculating budget status');
@@ -703,11 +712,28 @@ async function run(): Promise<void> {
         core.info(`📊 Budget status calculated: ${JSON.stringify(budgetStatus)}`);
       }
       if (budgetStatus) {
-        core.setOutput('budget-spent', budgetStatus.spent?.toString() || '0');
-        core.setOutput('budget-remaining', budgetStatus.remaining?.toString() || '0');
-        core.setOutput('budget-percent-used', budgetStatus.percentUsed?.toString() || '0');
+        setBudgetOutputs(budgetStatus);
         core.info(
           `📊 Budget: ${budgetStatus.spent?.toFixed(2)}/${budgetStatus.amount?.toFixed(2)} ${budgetStatus.currency} (${budgetStatus.percentUsed?.toFixed(1)}%)`,
+        );
+      }
+      core.endGroup();
+    } else {
+      core.info('');
+      core.startGroup('📊 Reading plugin budgets');
+      vendorBudgetStatuses = await readVendorBudgetStatuses(
+        config,
+        totals.displayed,
+        totals.currency,
+      );
+      budgetStatus = vendorBudgetStatuses[0];
+      if (budgetStatus) {
+        setBudgetOutputs(budgetStatus);
+        core.setOutput('budget-source', budgetStatus.source ?? '');
+        vendorBudgetStatuses.forEach((status) =>
+          core.info(
+            `📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`,
+          ),
         );
       }
       core.endGroup();
@@ -783,9 +809,21 @@ async function run(): Promise<void> {
       core.info('');
       core.startGroup('🛡️ Checking budget breach');
       if (!config.budgetAmount || config.budgetAmount <= 0) {
-        core.warning(
-          'fail-on-budget-breach is set but budget-amount is missing. The budget check was skipped.',
-        );
+        if (vendorBudgetStatuses.length === 0) {
+          core.warning(
+            'fail-on-budget-breach is set but neither budget-amount nor a plugin budget is available. The budget check was skipped.',
+          );
+        } else {
+          const breached = vendorBudgetStatuses.filter((status) =>
+            status.alerts?.some((alert) => alert.triggered),
+          );
+          if (breached.length > 0) {
+            throw new Error(
+              `Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`,
+            );
+          }
+          core.info('✅ Projected cost is within every plugin budget');
+        }
       } else {
         const forecastedWarning = forecastedAlertWarning(
           parseBudgetAlerts(config.budgetAlerts, () => {}),

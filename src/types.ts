@@ -110,6 +110,8 @@ export interface BudgetStatus {
   amount?: number;
   currency?: string;
   period?: string;
+  /** Where the limit came from, for example "from plugin: cloudzero". Unset for budget-amount. */
+  source?: string;
   spent?: number;
   remaining?: number;
   percentUsed?: number;
@@ -118,6 +120,19 @@ export interface BudgetStatus {
     type: string;
     triggered: boolean;
   }>;
+}
+
+/** One budget from `finfocus overview --output json` `budgets`: a plugin's budget or the config fallback. */
+export interface VendorBudget {
+  budgetID: string;
+  budgetName: string;
+  provider: string;
+  health: string;
+  utilization: number;
+  forecasted: number;
+  currency: string;
+  limit: number;
+  currentSpend: number;
 }
 
 export interface ActualCostItem {

@@ -320,6 +320,30 @@ describe('formatCommentBody', () => {
       expect(result).toContain('85%');
     });
 
+    it('should name the source and omit the period for a plugin budget', () => {
+      const budgetStatus = {
+        configured: true,
+        amount: 200,
+        currency: 'USD',
+        spent: 150,
+        remaining: 50,
+        percentUsed: 75,
+        source: 'from plugin: cloudzero',
+      };
+
+      const result = formatCommentBody(
+        mockReport,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        budgetStatus,
+      );
+
+      expect(result).toContain('**Budget:** $200.00 (from plugin: cloudzero)');
+      expect(result).not.toContain('/monthly');
+    });
+
     it('should show progress bar with block characters', () => {
       const budgetStatus = {
         configured: true,

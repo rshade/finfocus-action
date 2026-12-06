@@ -36,6 +36,7 @@ import {
 import { failedScoringWarnings } from './scoring.js';
 import { supportsLanguageHost } from './install.js';
 import { parseBudgetAlerts } from './budget-alerts.js';
+import { buildBudgetStatus } from './budget-status.js';
 
 const LEGACY_POLICY_ENTRY = 'pulumi-analyzer-policy-finfocus';
 const LANGUAGE_HOST_ENTRY = 'pulumi-language-finfocus';
@@ -824,49 +825,25 @@ export class Analyzer implements IAnalyzer {
       projectedCost = totals.plan;
     }
     const period = config.budgetPeriod || 'monthly';
-    const amount = config.budgetAmount;
+    const alerts = parseBudgetAlerts(config.budgetAlerts, () => {});
+    const status = buildBudgetStatus(
+      { amount: config.budgetAmount, currency, period },
+      alerts,
+      projectedCost,
+    );
 
     if (debug) {
-      core.info(`  Budget amount: ${amount} ${currency}/${period}`);
+      core.info(`  Budget amount: ${config.budgetAmount} ${currency}/${period}`);
       core.info(`  Projected cost: ${projectedCost} ${currency}`);
+      core.info(`  Spent: ${status.spent?.toFixed(2)} ${currency}`);
+      core.info(`  Remaining: ${status.remaining?.toFixed(2)} ${currency}`);
+      core.info(`  Percent used: ${status.percentUsed?.toFixed(1)}%`);
+      status.alerts
+        ?.filter((alert) => alert.triggered)
+        .forEach((alert) => core.info(`  Alert triggered: ${alert.threshold}% (${alert.type})`));
     }
 
-    // Calculate spent, remaining, and percentage
-    const spent = projectedCost;
-    const remaining = amount - spent;
-    const percentUsed = amount > 0 ? (spent / amount) * 100 : 0;
-
-    if (debug) {
-      core.info(`  Spent: ${spent.toFixed(2)} ${currency}`);
-      core.info(`  Remaining: ${remaining.toFixed(2)} ${currency}`);
-      core.info(`  Percent used: ${percentUsed.toFixed(1)}%`);
-    }
-
-    // Parse and evaluate alerts
-    // ConfigManager already warned about invalid entries when it wrote the budget.
-    const alertsConfig = parseBudgetAlerts(config.budgetAlerts, () => {});
-    const alerts = alertsConfig.map((alert) => {
-      const triggered = percentUsed >= alert.threshold;
-      if (debug && triggered) {
-        core.info(`  Alert triggered: ${alert.threshold}% (${alert.type})`);
-      }
-      return {
-        threshold: alert.threshold,
-        type: alert.type,
-        triggered,
-      };
-    });
-
-    return {
-      configured: true,
-      amount,
-      currency,
-      period,
-      spent,
-      remaining,
-      percentUsed,
-      alerts: alerts.length > 0 ? alerts : undefined,
-    };
+    return status;
   }
 
   private policyPackEntries(version: string): string[] {
