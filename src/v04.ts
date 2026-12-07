@@ -306,7 +306,7 @@ export async function executeRecommendationLifecycle(
   }
 }
 
-async function runFinFocus(args: string[], debug: boolean): Promise<string> {
+export async function runFinFocus(args: string[], debug: boolean): Promise<string> {
   if (debug) {
     core.info(`  Command: finfocus ${args.join(' ')}`);
   }
@@ -328,7 +328,7 @@ async function runFinFocus(args: string[], debug: boolean): Promise<string> {
   return output.stdout;
 }
 
-function unwrapJson<T>(stdout: string): T {
+export function unwrapJson<T>(stdout: string): T {
   const parsed = JSON.parse(stdout) as T & { finfocus?: T };
   if (parsed && typeof parsed === 'object' && parsed.finfocus) {
     return parsed.finfocus;

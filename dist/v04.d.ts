@@ -38,3 +38,5 @@ export declare function reportFromStateOnly(overview: StateOnlyReport): Finfocus
 export declare function executeCluster(config: ActionConfiguration): Promise<ClusterReport>;
 export declare function executeStateOnly(config: ActionConfiguration): Promise<StateOnlyReport>;
 export declare function executeRecommendationLifecycle(planPath: string | undefined, config: ActionConfiguration): Promise<void>;
+export declare function runFinFocus(args: string[], debug: boolean): Promise<string>;
+export declare function unwrapJson<T>(stdout: string): T;

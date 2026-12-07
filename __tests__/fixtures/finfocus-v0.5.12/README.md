@@ -27,3 +27,12 @@ preview changes, and finfocus budget exit codes use them.
 | `cost-projected-stack-changes.json` | 140.072 | true | 129.28 | 120.012 |
 | `cost-projected-stack-no-changes.json` | 20.06 | true | 0 (`emptyPlan`) | 0 |
 | `cost-projected-stack-incomplete.json` | 129.28 | false (`not_requested`) | 129.28 | 120.012 |
+
+## Overview budget fixture
+
+`overview-config-budget.json` is `finfocus overview --pulumi-json <preview>
+--output json` from the released v0.5.12 binary, with a `cost.budgets.global`
+entry (100 USD monthly) in a `config.hujson` under `FINFOCUS_HOME`. The preview
+is the `aws-simple-plan.json` fixture from `finfocus-v0.4.0`, so no plugin
+priced it: the budget comes back with `provider: "config"`, and the plugin path
+returns the same shape with the plugin's name. Captured 2026-12-06.

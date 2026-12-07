@@ -43,6 +43,8 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 | `plugin-specs.ts` | — | Parses registry and `github.com/owner/repo` plugin specifiers |
 | `cost-push.ts` | — | Push mode: `validateCostPushInputs()` (before install), `runCostPush()` runs `cost push --output json` with `pulumi-project-dir` as the working directory and sets `cost-push-result` |
 | `v04.ts` | — | `cost cluster`, `--no-scoring`, dismiss/snooze, `overview --state-only`, Supports() decline notes |
+| `budget-status.ts` | — | `buildBudgetStatus()`: compares a budget limit with the projected cost and marks alert thresholds. Shared by `budget-amount` and plugin budgets |
+| `vendor-budgets.ts` | — | Plugin budgets when `budget-amount` is unset: `vendorBudgetSkipReason()`, `parseVendorBudgets()` (overview `budgets`), `readVendorBudgetStatuses()`. Failures warn and never fail the job |
 | `budget-alerts.ts` | — | `parseBudgetAlerts()` (default `[100% actual]`), used by `ConfigManager` and `calculateBudgetStatus`; the `forecasted` warning for finfocus before v0.5.11 |
 | `config.ts` | `ConfigManager` | Merges the budget and scoring into `config.hujson` (`$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`) |
 | `analyze.ts` | `Analyzer` | Runs `finfocus cost projected` (with `--pulumi-json`, `--terraform-plan`, or `--terraform-state`), `recommendations`, `actual`, `estimate`, `cost cluster`, and `overview --state-only`; calculates sustainability metrics and budget status |
@@ -148,6 +150,15 @@ main.ts
   (Pulumi before 3.270) and, for finfocus v0.5.4+, a copy named `pulumi-language-finfocus` (the
   language host Pulumi 3.270+ launches). finfocus before v0.5.4 fails when launched under that name,
   even on Pulumi 3.268, so the entry is version-gated in `policyPackEntries()`
+- Plugin budgets (issue #187): with no `budget-amount`, the action runs `finfocus overview
+  --pulumi-json <plan> --output json` and reads its `budgets` array. Probed on the released
+  v0.5.12 binary (2026-12-06): exit 0 with no Pulumi login and no `pulumi` on PATH (it prints a
+  "Stack state unavailable" warning); `budgets` is omitted when there are none; `budgetDisplay`
+  is always present. The config fallback returns `provider: "config"`, which is how the comment
+  labels the source (`from config`). Only `overview` fetches plugin budgets: `cost projected
+  --exit-on-threshold` reads `cost.budgets` from config alone. So the plugin breach gate is an
+  action-side comparison of the projected monthly total with each plugin limit, using the
+  `budget-alerts` thresholds. Plugin `currentSpend` is actual spend and is not used for the gate.
 - Budget tracking is opt-in: ConfigManager only runs when `budget-amount` is provided
 - Budget configuration is merged as `cost.budgets.global` into `config.hujson` (the file finfocus
   v0.4 and v0.5 read). `$FINFOCUS_HOME` wins, then `$PULUMI_HOME/finfocus`, then `~/.finfocus`. A

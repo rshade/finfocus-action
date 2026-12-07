@@ -1,0 +1,180 @@
+{
+  "metadata": {
+    "stackName": "",
+    "timeWindow": {
+      "start": "2026-12-01T00:00:00-06:00",
+      "end": "2026-12-06T17:16:25.819109628-06:00"
+    },
+    "hasChanges": true,
+    "totalResources": 3,
+    "pendingChanges": 3,
+    "generatedAt": "2026-12-06T17:16:25.821923541-06:00"
+  },
+  "resources": [
+    {
+      "urn": "urn:pulumi:dev::my-app::aws:ec2/instance:Instance::web-server",
+      "type": "aws:ec2/instance:Instance",
+      "status": "creating",
+      "properties": {
+        "ami": "ami-0c02fb55956c7d316",
+        "availabilityZone": "us-west-2a",
+        "instanceType": "t3.micro",
+        "keyName": "my-key",
+        "tags": {
+          "Environment": "dev",
+          "Name": "Web Server"
+        }
+      },
+      "projectedProperties": {
+        "ami": "ami-0c02fb55956c7d316",
+        "availabilityZone": "us-west-2a",
+        "instanceType": "t3.micro",
+        "keyName": "my-key",
+        "tags": {
+          "Environment": "dev",
+          "Name": "Web Server"
+        }
+      },
+      "warnings": [
+        "new"
+      ],
+      "display": {
+        "projected": "-",
+        "actual": "-",
+        "delta": "-",
+        "status": "+ creating"
+      }
+    },
+    {
+      "urn": "urn:pulumi:dev::my-app::aws:s3/bucket:Bucket::static-assets",
+      "type": "aws:s3/bucket:Bucket",
+      "status": "creating",
+      "properties": {
+        "acl": "private",
+        "bucket": "my-static-assets-bucket-12345",
+        "tags": {
+          "Environment": "dev",
+          "Purpose": "Static Assets"
+        },
+        "versioning": {
+          "enabled": true
+        }
+      },
+      "projectedProperties": {
+        "acl": "private",
+        "bucket": "my-static-assets-bucket-12345",
+        "tags": {
+          "Environment": "dev",
+          "Purpose": "Static Assets"
+        },
+        "versioning": {
+          "enabled": true
+        }
+      },
+      "warnings": [
+        "new"
+      ],
+      "display": {
+        "projected": "-",
+        "actual": "-",
+        "delta": "-",
+        "status": "+ creating"
+      }
+    },
+    {
+      "urn": "urn:pulumi:dev::my-app::aws:rds/instance:Instance::database",
+      "type": "aws:rds/instance:Instance",
+      "status": "creating",
+      "properties": {
+        "allocatedStorage": 20,
+        "dbInstanceClass": "db.t3.micro",
+        "engine": "postgres",
+        "engineVersion": "13.7",
+        "identifier": "my-database",
+        "password": "supersecret123",
+        "skipFinalSnapshot": true,
+        "tags": {
+          "Environment": "dev",
+          "Name": "Application Database"
+        },
+        "username": "admin"
+      },
+      "projectedProperties": {
+        "allocatedStorage": 20,
+        "dbInstanceClass": "db.t3.micro",
+        "engine": "postgres",
+        "engineVersion": "13.7",
+        "identifier": "my-database",
+        "password": "supersecret123",
+        "skipFinalSnapshot": true,
+        "tags": {
+          "Environment": "dev",
+          "Name": "Application Database"
+        },
+        "username": "admin"
+      },
+      "warnings": [
+        "new"
+      ],
+      "display": {
+        "projected": "-",
+        "actual": "-",
+        "delta": "-",
+        "status": "+ creating"
+      }
+    }
+  ],
+  "summary": {
+    "totalActualMTD": 0,
+    "projectedMonthly": 0,
+    "projectedDelta": 0,
+    "potentialSavings": 0,
+    "currency": "USD",
+    "actualCoverage": {
+      "priced": 0,
+      "unpriced": 0
+    },
+    "projectedCoverage": {
+      "priced": 0,
+      "unpriced": 3
+    },
+    "display": {
+      "projected": "n/a",
+      "actual": "$0.00",
+      "delta": "n/a",
+      "notes": [
+        "Projected: 0 of 3 resources priced"
+      ]
+    }
+  },
+  "budgets": [
+    {
+      "budgetID": "config-global",
+      "budgetName": "Global Budget",
+      "provider": "config",
+      "health": "OK",
+      "utilization": 0,
+      "forecasted": 0,
+      "currency": "USD",
+      "limit": 100,
+      "currentSpend": 0
+    }
+  ],
+  "errors": [],
+  "budgetDisplay": {
+    "healthDisplay": "OK",
+    "amountsDisplay": "$0.00 / $100.00 (0.0%)",
+    "footerDisplay": "Budget: OK $0.00 / $100.00 (0.0%)",
+    "details": [
+      {
+        "name": "Global Budget",
+        "healthDisplay": "OK",
+        "limitDisplay": "$100.00",
+        "currentSpendDisplay": "$0.00",
+        "forecastedDisplay": "",
+        "utilizationDisplay": "0.0%",
+        "thresholds": []
+      }
+    ]
+  }
+}

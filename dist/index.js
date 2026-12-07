@@ -35633,6 +35633,132 @@ function optionalNote(item, index, inputName) {
     return item.note;
 }
 
+;// CONCATENATED MODULE: ./src/budget-status.ts
+/**
+ * Compares the projected monthly cost with one budget limit. Shared by the
+ * user-set `budget-amount` and the budgets that installed plugins return.
+ */
+function buildBudgetStatus(limit, alerts, projectedCost) {
+    const remaining = limit.amount - projectedCost;
+    const percentUsed = limit.amount > 0 ? (projectedCost / limit.amount) * 100 : 0;
+    const alertStatuses = alerts.map((alert) => ({
+        threshold: alert.threshold,
+        type: alert.type,
+        triggered: percentUsed >= alert.threshold,
+    }));
+    return {
+        configured: true,
+        amount: limit.amount,
+        currency: limit.currency,
+        period: limit.period,
+        source: limit.source,
+        health: limit.health,
+        spent: projectedCost,
+        remaining,
+        percentUsed,
+        alerts: alertStatuses.length > 0 ? alertStatuses : undefined,
+    };
+}
+
+;// CONCATENATED MODULE: ./src/vendor-budgets.ts
+
+
+
+
+/** Budgets shown or compared per run; the rest are logged. */
+const MAX_VENDOR_BUDGETS = 5;
+const CONFIG_BUDGET_PROVIDER = 'config';
+/**
+ * Returns why the plugin budget read does not run, or undefined when it should.
+ * A `budget-amount` always wins, so its output is unchanged. overview loads
+ * Pulumi projects only, and state-only reads no plan.
+ */
+function vendorBudgetSkipReason(config) {
+    if (config.budgetAmount && config.budgetAmount > 0) {
+        return 'budget-amount is set';
+    }
+    if (config.stateOnly) {
+        return 'state-only mode reads no plan';
+    }
+    if (config.terraformPlanJsonPath || config.terraformStatePath) {
+        return 'overview reads Pulumi projects only, so Terraform input has no plugin budgets';
+    }
+    return undefined;
+}
+function isVendorBudget(value) {
+    const budget = value;
+    return (typeof budget?.budgetName === 'string' &&
+        typeof budget.provider === 'string' &&
+        typeof budget.currency === 'string' &&
+        typeof budget.limit === 'number' &&
+        Number.isFinite(budget.limit) &&
+        budget.limit > 0);
+}
+/** Reads the `budgets` array of `finfocus overview --output json`; absent means none. */
+function parseVendorBudgets(stdout) {
+    const parsed = unwrapJson(stdout);
+    const raw = Array.isArray(parsed?.budgets) ? parsed.budgets : [];
+    return raw.filter(isVendorBudget);
+}
+function budgetSourceLabel(provider) {
+    return provider === CONFIG_BUDGET_PROVIDER ? 'from config' : `from plugin: ${provider}`;
+}
+/**
+ * Compares each plugin budget with the projected cost. A budget in another
+ * currency is skipped with a warning and does not count toward the cap.
+ */
+function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarning = lib_core/* warning */.$e) {
+    const comparable = budgets.filter((budget) => {
+        if (budget.currency !== currency) {
+            onWarning(`Budget "${budget.budgetName}" is in ${budget.currency}, but the projected cost is in ` +
+                `${currency}, so it is not compared.`);
+            return false;
+        }
+        return true;
+    });
+    return comparable.slice(0, MAX_VENDOR_BUDGETS).map((budget) => buildBudgetStatus({
+        amount: budget.limit,
+        currency: budget.currency,
+        source: budgetSourceLabel(budget.provider),
+        health: budget.health,
+    }, alerts, projectedCost));
+}
+/**
+ * Reads the budgets installed plugins return. Any failure is a warning, never a
+ * failed job: the comment keeps its current shape without a budget.
+ */
+async function readVendorBudgets(config) {
+    const skipReason = vendorBudgetSkipReason(config);
+    if (skipReason) {
+        lib_core/* info */.pq(`Plugin budgets not read: ${skipReason}.`);
+        return [];
+    }
+    if (!external_fs_.existsSync(config.pulumiPlanJsonPath)) {
+        lib_core/* info */.pq('Plugin budgets not read: the Pulumi plan file is missing.');
+        return [];
+    }
+    try {
+        // Silent even in debug: overview JSON carries full resource rows, so it must not reach the log.
+        const stdout = await runFinFocus([
+            'overview',
+            '--pulumi-json',
+            config.pulumiPlanJsonPath,
+            '--output',
+            'json',
+            '--exit-on-threshold=false',
+        ], false);
+        const budgets = parseVendorBudgets(stdout);
+        if (budgets.length === 0) {
+            lib_core/* info */.pq('No plugin budget returned.');
+        }
+        return budgets;
+    }
+    catch (err) {
+        lib_core/* warning */.$e(`Could not read plugin budgets; the budget section is omitted. ${err instanceof Error ? err.message : String(err)}`);
+        return [];
+    }
+}
+
 // EXTERNAL MODULE: external "path"
 var external_path_ = __nccwpck_require__(6928);
 // EXTERNAL MODULE: ./node_modules/@actions/io/lib/io.js
@@ -38131,6 +38257,7 @@ function totalOutputs(totals) {
 
 
 
+
 const LEGACY_POLICY_ENTRY = 'pulumi-analyzer-policy-finfocus';
 const LANGUAGE_HOST_ENTRY = 'pulumi-language-finfocus';
 const CARBON_UNIT_TO_KG = new Map([
@@ -38797,44 +38924,19 @@ class Analyzer {
             projectedCost = totals.plan;
         }
         const period = config.budgetPeriod || 'monthly';
-        const amount = config.budgetAmount;
+        const alerts = parseBudgetAlerts(config.budgetAlerts, () => { });
+        const status = buildBudgetStatus({ amount: config.budgetAmount, currency, period }, alerts, projectedCost);
         if (debug) {
-            lib_core/* info */.pq(`  Budget amount: ${amount} ${currency}/${period}`);
+            lib_core/* info */.pq(`  Budget amount: ${config.budgetAmount} ${currency}/${period}`);
             lib_core/* info */.pq(`  Projected cost: ${projectedCost} ${currency}`);
+            lib_core/* info */.pq(`  Spent: ${status.spent?.toFixed(2)} ${currency}`);
+            lib_core/* info */.pq(`  Remaining: ${status.remaining?.toFixed(2)} ${currency}`);
+            lib_core/* info */.pq(`  Percent used: ${status.percentUsed?.toFixed(1)}%`);
+            status.alerts
+                ?.filter((alert) => alert.triggered)
+                .forEach((alert) => lib_core/* info */.pq(`  Alert triggered: ${alert.threshold}% (${alert.type})`));
         }
-        // Calculate spent, remaining, and percentage
-        const spent = projectedCost;
-        const remaining = amount - spent;
-        const percentUsed = amount > 0 ? (spent / amount) * 100 : 0;
-        if (debug) {
-            lib_core/* info */.pq(`  Spent: ${spent.toFixed(2)} ${currency}`);
-            lib_core/* info */.pq(`  Remaining: ${remaining.toFixed(2)} ${currency}`);
-            lib_core/* info */.pq(`  Percent used: ${percentUsed.toFixed(1)}%`);
-        }
-        // Parse and evaluate alerts
-        // ConfigManager already warned about invalid entries when it wrote the budget.
-        const alertsConfig = parseBudgetAlerts(config.budgetAlerts, () => { });
-        const alerts = alertsConfig.map((alert) => {
-            const triggered = percentUsed >= alert.threshold;
-            if (debug && triggered) {
-                lib_core/* info */.pq(`  Alert triggered: ${alert.threshold}% (${alert.type})`);
-            }
-            return {
-                threshold: alert.threshold,
-                type: alert.type,
-                triggered,
-            };
-        });
-        return {
-            configured: true,
-            amount,
-            currency,
-            period,
-            spent,
-            remaining,
-            percentUsed,
-            alerts: alerts.length > 0 ? alerts : undefined,
-        };
+        return status;
     }
     policyPackEntries(version) {
         if (!/^v?\d+\.\d+\.\d+$/.test(version)) {
@@ -39091,7 +39193,7 @@ function formatBudgetSection(budgetStatus, gateNote) {
     if (!budgetStatus || !budgetStatus.configured) {
         return '';
     }
-    const { amount, period, spent, percentUsed, alerts, currency } = budgetStatus;
+    const { amount, period, source, health, spent, percentUsed, alerts, currency } = budgetStatus;
     const currencySymbol = getCurrencySymbol(currency);
     const alertType = getAlertType(percentUsed ?? 0);
     // Build status title
@@ -39109,8 +39211,13 @@ function formatBudgetSection(budgetStatus, gateNote) {
     lines.push(`> [!${alertType}]`);
     lines.push(`> **${statusTitle}**`);
     lines.push(`>`);
-    const budgetLine = `> **Budget:** ${currencySymbol}${amount?.toFixed(2) ?? 'N/A'}/${period ?? 'monthly'}`;
+    const periodSuffix = period === undefined ? '' : `/${period}`;
+    const sourceSuffix = source === undefined ? '' : ` (${source})`;
+    const budgetLine = `> **Budget:** ${currencySymbol}${amount?.toFixed(2) ?? 'N/A'}${periodSuffix}${sourceSuffix}`;
     lines.push(budgetLine);
+    if (health !== undefined) {
+        lines.push(`> **Plugin health:** ${health}`);
+    }
     if (spent !== undefined && percentUsed !== undefined) {
         const progressBar = generateProgressBar(percentUsed);
         lines.push(`> **Projected:** ${currencySymbol}${spent.toFixed(2)} (${percentUsed.toFixed(0)}%) ${progressBar}`);
@@ -45058,6 +45165,7 @@ function objectField(parent, key) {
 
 
 
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -45160,6 +45268,11 @@ function logAnalyzerOutput() {
  *
  * @throws Error if configured guardrails fail (for example cost threshold or carbon increase checks) or other unrecoverable conditions occur.
  */
+function setBudgetOutputs(status) {
+    lib_core/* setOutput */.uH('budget-spent', status.spent?.toString() || '0');
+    lib_core/* setOutput */.uH('budget-remaining', status.remaining?.toString() || '0');
+    lib_core/* setOutput */.uH('budget-percent-used', status.percentUsed?.toString() || '0');
+}
 async function run() {
     const startTime = Date.now();
     let config;
@@ -45634,6 +45747,8 @@ async function run() {
         }
         // Calculate budget status if budget is configured
         let budgetStatus;
+        let pluginBudgetStatuses = [];
+        let pluginGateStatuses = [];
         if (config.budgetAmount && config.budgetAmount > 0) {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('📊 Calculating budget status');
@@ -45642,10 +45757,26 @@ async function run() {
                 lib_core/* info */.pq(`📊 Budget status calculated: ${JSON.stringify(budgetStatus)}`);
             }
             if (budgetStatus) {
-                lib_core/* setOutput */.uH('budget-spent', budgetStatus.spent?.toString() || '0');
-                lib_core/* setOutput */.uH('budget-remaining', budgetStatus.remaining?.toString() || '0');
-                lib_core/* setOutput */.uH('budget-percent-used', budgetStatus.percentUsed?.toString() || '0');
+                setBudgetOutputs(budgetStatus);
                 lib_core/* info */.pq(`📊 Budget: ${budgetStatus.spent?.toFixed(2)}/${budgetStatus.amount?.toFixed(2)} ${budgetStatus.currency} (${budgetStatus.percentUsed?.toFixed(1)}%)`);
+            }
+            lib_core/* endGroup */.N4();
+        }
+        else {
+            lib_core/* info */.pq('');
+            lib_core/* startGroup */.Oh('📊 Reading plugin budgets');
+            const alerts = parseBudgetAlerts(config.budgetAlerts);
+            const pluginBudgets = await readVendorBudgets(config);
+            pluginBudgetStatuses = vendorBudgetStatuses(pluginBudgets, totals.displayed, totals.currency, alerts);
+            if (config.failOnBudgetBreach) {
+                const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+                pluginGateStatuses = vendorBudgetStatuses(pluginBudgets, totals.plan, planCurrency, alerts, () => { });
+            }
+            budgetStatus = pluginBudgetStatuses[0];
+            if (budgetStatus) {
+                setBudgetOutputs(budgetStatus);
+                lib_core/* setOutput */.uH('budget-source', budgetStatus.source ?? '');
+                pluginBudgetStatuses.forEach((status) => lib_core/* info */.pq(`📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`));
             }
             lib_core/* endGroup */.N4();
         }
@@ -45694,7 +45825,16 @@ async function run() {
             lib_core/* info */.pq('');
             lib_core/* startGroup */.Oh('🛡️ Checking budget breach');
             if (!config.budgetAmount || config.budgetAmount <= 0) {
-                lib_core/* warning */.$e('fail-on-budget-breach is set but budget-amount is missing. The budget check was skipped.');
+                if (pluginGateStatuses.length === 0) {
+                    lib_core/* warning */.$e('fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.');
+                }
+                else {
+                    const breached = pluginGateStatuses.filter((status) => status.alerts?.some((alert) => alert.triggered));
+                    if (breached.length > 0) {
+                        throw new Error(`Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`);
+                    }
+                    lib_core/* info */.pq('✅ Projected cost is within every plugin budget');
+                }
             }
             else {
                 const forecastedWarning = forecastedAlertWarning(parseBudgetAlerts(config.budgetAlerts, () => { }), true, await getFinfocusVersion());
