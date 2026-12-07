@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.2.0](https://github.com/rshade/finfocus-action/compare/v3.1.1...v3.2.0) (2026-12-07)
+
+
+### Added
+
+* add comment-tag to give a job its own PR comment ([#181](https://github.com/rshade/finfocus-action/issues/181)) ([772df96](https://github.com/rshade/finfocus-action/commit/772df963f0dd63937de1a546c137c45dd62725fe))
+* show plugin budgets in the PR comment when budget-amount is unset ([#188](https://github.com/rshade/finfocus-action/issues/188)) ([121b5cb](https://github.com/rshade/finfocus-action/commit/121b5cb2f9af380710400fcc2693a7ed3d3d2fd9)), closes [#187](https://github.com/rshade/finfocus-action/issues/187)
+
+
+### Documentation
+
+* add the FinFocus logo to the README ([#186](https://github.com/rshade/finfocus-action/issues/186)) ([8d451d2](https://github.com/rshade/finfocus-action/commit/8d451d20c58d65c65242ef28dffe518437d18c83))
+* **push:** pin aws-public v0.3.1 in the daily cost push guide ([#182](https://github.com/rshade/finfocus-action/issues/182)) ([d12df0e](https://github.com/rshade/finfocus-action/commit/d12df0ef128db0ced21092998773e83ba46db3a3))
+
 ## [3.1.1](https://github.com/rshade/finfocus-action/compare/v3.1.0...v3.1.1) (2026-12-04)
 
 
