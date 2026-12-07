@@ -329,6 +329,7 @@ describe('formatCommentBody', () => {
         remaining: 50,
         percentUsed: 75,
         source: 'from plugin: cloudzero',
+        health: 'OK',
       };
 
       const result = formatCommentBody(
@@ -341,6 +342,7 @@ describe('formatCommentBody', () => {
       );
 
       expect(result).toContain('**Budget:** $200.00 (from plugin: cloudzero)');
+      expect(result).toContain('**Plugin health:** OK');
       expect(result).not.toContain('/monthly');
     });
 

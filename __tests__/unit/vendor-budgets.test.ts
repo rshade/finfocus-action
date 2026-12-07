@@ -120,6 +120,17 @@ describe('vendorBudgetStatuses', () => {
     expect(status.period).toBeUndefined();
   });
 
+  it('keeps the health the plugin reported, apart from the projected percent', () => {
+    const [status] = vendorBudgetStatuses(
+      [budget({ health: 'CRITICAL' })],
+      50,
+      'USD',
+      defaultAlerts,
+    );
+    expect(status.health).toBe('CRITICAL');
+    expect(status.percentUsed).toBe(25);
+  });
+
   it('marks the default 100% alert as triggered only at or above the limit', () => {
     const under = vendorBudgetStatuses([budget()], 199, 'USD', defaultAlerts)[0];
     const over = vendorBudgetStatuses([budget()], 200, 'USD', defaultAlerts)[0];

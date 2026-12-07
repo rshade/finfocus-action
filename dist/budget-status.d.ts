@@ -4,6 +4,7 @@ export interface BudgetLimit {
     currency: string;
     period?: string;
     source?: string;
+    health?: string;
 }
 /**
  * Compares the projected monthly cost with one budget limit. Shared by the

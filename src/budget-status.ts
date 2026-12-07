@@ -5,6 +5,7 @@ export interface BudgetLimit {
   currency: string;
   period?: string;
   source?: string;
+  health?: string;
 }
 
 /**
@@ -30,6 +31,7 @@ export function buildBudgetStatus(
     currency: limit.currency,
     period: limit.period,
     source: limit.source,
+    health: limit.health,
     spent: projectedCost,
     remaining,
     percentUsed,

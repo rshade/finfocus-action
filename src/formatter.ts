@@ -210,7 +210,7 @@ function formatBudgetSection(budgetStatus?: BudgetStatus, gateNote?: string): st
     return '';
   }
 
-  const { amount, period, source, spent, percentUsed, alerts, currency } = budgetStatus;
+  const { amount, period, source, health, spent, percentUsed, alerts, currency } = budgetStatus;
   const currencySymbol = getCurrencySymbol(currency);
   const alertType = getAlertType(percentUsed ?? 0);
 
@@ -234,6 +234,9 @@ function formatBudgetSection(budgetStatus?: BudgetStatus, gateNote?: string): st
   const sourceSuffix = source === undefined ? '' : ` (${source})`;
   const budgetLine = `> **Budget:** ${currencySymbol}${amount?.toFixed(2) ?? 'N/A'}${periodSuffix}${sourceSuffix}`;
   lines.push(budgetLine);
+  if (health !== undefined) {
+    lines.push(`> **Plugin health:** ${health}`);
+  }
 
   if (spent !== undefined && percentUsed !== undefined) {
     const progressBar = generateProgressBar(percentUsed);

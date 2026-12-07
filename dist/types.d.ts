@@ -109,6 +109,8 @@ export interface BudgetStatus {
     period?: string;
     /** Where the limit came from, for example "from plugin: cloudzero". Unset for budget-amount. */
     source?: string;
+    /** Health the plugin reported for its budget, for example OK or CRITICAL. */
+    health?: string;
     spent?: number;
     remaining?: number;
     percentUsed?: number;

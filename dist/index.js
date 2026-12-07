@@ -35652,6 +35652,7 @@ function buildBudgetStatus(limit, alerts, projectedCost) {
         currency: limit.currency,
         period: limit.period,
         source: limit.source,
+        health: limit.health,
         spent: projectedCost,
         remaining,
         percentUsed,
@@ -35719,6 +35720,7 @@ function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarnin
         amount: budget.limit,
         currency: budget.currency,
         source: budgetSourceLabel(budget.provider),
+        health: budget.health,
     }, alerts, projectedCost));
 }
 /**
@@ -35736,7 +35738,15 @@ async function readVendorBudgets(config) {
         return [];
     }
     try {
-        const stdout = await runFinFocus(['overview', '--pulumi-json', config.pulumiPlanJsonPath, '--output', 'json'], config.debug === true);
+        // Silent even in debug: overview JSON carries full resource rows, so it must not reach the log.
+        const stdout = await runFinFocus([
+            'overview',
+            '--pulumi-json',
+            config.pulumiPlanJsonPath,
+            '--output',
+            'json',
+            '--exit-on-threshold=false',
+        ], false);
         const budgets = parseVendorBudgets(stdout);
         if (budgets.length === 0) {
             lib_core/* info */.pq('No plugin budget returned.');
@@ -39183,7 +39193,7 @@ function formatBudgetSection(budgetStatus, gateNote) {
     if (!budgetStatus || !budgetStatus.configured) {
         return '';
     }
-    const { amount, period, source, spent, percentUsed, alerts, currency } = budgetStatus;
+    const { amount, period, source, health, spent, percentUsed, alerts, currency } = budgetStatus;
     const currencySymbol = getCurrencySymbol(currency);
     const alertType = getAlertType(percentUsed ?? 0);
     // Build status title
@@ -39205,6 +39215,9 @@ function formatBudgetSection(budgetStatus, gateNote) {
     const sourceSuffix = source === undefined ? '' : ` (${source})`;
     const budgetLine = `> **Budget:** ${currencySymbol}${amount?.toFixed(2) ?? 'N/A'}${periodSuffix}${sourceSuffix}`;
     lines.push(budgetLine);
+    if (health !== undefined) {
+        lines.push(`> **Plugin health:** ${health}`);
+    }
     if (spent !== undefined && percentUsed !== undefined) {
         const progressBar = generateProgressBar(percentUsed);
         lines.push(`> **Projected:** ${currencySymbol}${spent.toFixed(2)} (${percentUsed.toFixed(0)}%) ${progressBar}`);

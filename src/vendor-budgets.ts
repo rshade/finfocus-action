@@ -77,6 +77,7 @@ export function vendorBudgetStatuses(
         amount: budget.limit,
         currency: budget.currency,
         source: budgetSourceLabel(budget.provider),
+        health: budget.health,
       },
       alerts,
       projectedCost,
@@ -100,9 +101,17 @@ export async function readVendorBudgets(config: ActionConfiguration): Promise<Ve
   }
 
   try {
+    // Silent even in debug: overview JSON carries full resource rows, so it must not reach the log.
     const stdout = await runFinFocus(
-      ['overview', '--pulumi-json', config.pulumiPlanJsonPath, '--output', 'json'],
-      config.debug === true,
+      [
+        'overview',
+        '--pulumi-json',
+        config.pulumiPlanJsonPath,
+        '--output',
+        'json',
+        '--exit-on-threshold=false',
+      ],
+      false,
     );
     const budgets = parseVendorBudgets(stdout);
     if (budgets.length === 0) {
