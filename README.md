@@ -6,7 +6,7 @@
 [![Test](https://github.com/rshade/finfocus-action/actions/workflows/test.yml/badge.svg)](https://github.com/rshade/finfocus-action/actions/workflows/test.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-GitHub Action for integrating **[finfocus](https://github.com/rshade/finfocus)** into CI/CD
+GitHub Action for integrating **[finfocus](https://finfocus.dev/)** into CI/CD
 workflows. It empowers developers to visualize, track, and enforce cloud cost estimates directly
 within their Pull Requests. See the
 [CI/CD integration guide](https://finfocus.dev/docs/deployment/cicd-integration/) on finfocus.dev
