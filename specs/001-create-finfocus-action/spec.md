@@ -38,7 +38,8 @@ As a Platform Engineer, I want to block PRs that increase monthly spend by more 
 
 1. **Given** the `fail-on-cost-increase` input is set to a value (e.g., "50USD"), **When** the calculated cost difference exceeds this amount, **Then** the action fails the CI workflow step.
 2. **Given** the `fail-on-cost-increase` input is set, **When** the cost difference is below the threshold, **Then** the action succeeds.
-3. **Given** `behavior-on-error` is set to "warn", **When** a failure condition occurs, **Then** the action logs a warning but does not fail the pipeline.
+3. **Given** `behavior-on-error` is set to "warn", **When** an error stops the run and no guardrail is set, **Then** the action logs a warning but does not fail the pipeline.
+4. **Given** `behavior-on-error` is set to "warn" or "silent", **When** the cost difference exceeds the threshold, or an error stops the run before a set guardrail is checked, **Then** the action fails the CI workflow step. A guardrail breach is a result, not an error.
 
 ---
 
@@ -67,7 +68,7 @@ As a Security/Compliance Officer, I want to ensure `finfocus` runs as an officia
 - FR-005: System MUST parse the `fail-on-cost-increase` input and fail the execution if the projected cost increase exceeds the defined threshold. If the input is malformed, the system MUST log a warning and skip the guardrail check.
 - FR-006: System MUST support an "Analyzer Mode" that prepares the runtime environment (creating `PulumiPolicy.yaml`, setting `PULUMI_POLICY_PACK_PATH`) for subsequent Pulumi steps.
 - FR-007: System MUST provide GitHub Action outputs for `total-monthly-cost`, `cost-diff`, `currency`, and `report-json-path` for use in subsequent steps.
-- FR-008: System MUST respect the `behavior-on-error` input to determine whether to fail, warn, or be silent on errors.
+- FR-008: System MUST respect the `behavior-on-error` input to determine whether to fail, warn, or be silent on errors. It never softens a guardrail breach, or an error that stops the run before a set guardrail (`fail-on-cost-increase`, `fail-on-budget-breach`, `fail-on-carbon-increase`) is checked. A value other than `fail`, `warn`, or `silent` is reported as a warning and behaves as `fail`.
 
 ### Non-Functional Requirements
 

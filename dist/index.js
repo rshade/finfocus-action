@@ -31603,10 +31603,129 @@ function cell(value) {
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   AM: () => (/* binding */ reportRunError),
+/* harmony export */   BI: () => (/* binding */ activeGuardrails),
+/* harmony export */   KW: () => (/* binding */ GuardrailError),
 /* harmony export */   UY: () => (/* binding */ jsonErrorWithoutExcerpt),
 /* harmony export */   aL: () => (/* binding */ parseErrorEnvelope),
+/* harmony export */   io: () => (/* binding */ readBehaviorOnError),
+/* harmony export */   lM: () => (/* binding */ guardrailsUnchecked),
 /* harmony export */   uK: () => (/* binding */ formatEnvelopeError)
 /* harmony export */ });
+/* unused harmony export parseBehaviorOnError */
+/* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2398);
+
+/**
+ * A guardrail the user turned on (fail-on-cost-increase, fail-on-budget-breach,
+ * fail-on-carbon-increase) found a breach. It is a result, not an error, so it
+ * fails the job whatever behavior-on-error says.
+ */
+class GuardrailError extends Error {
+    constructor(message) {
+        super(message);
+        this.name = 'GuardrailError';
+    }
+}
+/**
+ * Reads the behavior-on-error input. An empty value is 'fail'. Any other
+ * unsupported value is reported, never matched to a supported one, and
+ * behaves as 'fail', so a typo never hides an error.
+ */
+function parseBehaviorOnError(raw) {
+    const value = (raw ?? '').trim();
+    if (value === '') {
+        return { behavior: 'fail' };
+    }
+    if (value === 'fail' || value === 'warn' || value === 'silent') {
+        return { behavior: value };
+    }
+    return {
+        behavior: 'fail',
+        problem: `behavior-on-error "${value}" is not fail, warn or silent, so an error fails the job. Set it to one of those values.`,
+    };
+}
+/**
+ * Reads behavior-on-error at startup and reports an unsupported value as a
+ * warning, once.
+ */
+function readBehaviorOnError(raw) {
+    const { behavior, problem } = parseBehaviorOnError(raw);
+    if (problem) {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(problem);
+    }
+    return behavior;
+}
+/**
+ * The guardrails this run checks once it reaches them. Analyzer mode and push
+ * mode return before the guardrail checks, and the carbon check needs the
+ * sustainability analysis, so a guardrail input those runs set is never
+ * checked, even when they succeed.
+ */
+function activeGuardrails(config) {
+    if (config.analyzerMode || config.pushCosts) {
+        return { threshold: null, failOnBudgetBreach: false, failOnCarbonIncrease: null };
+    }
+    return {
+        threshold: config.threshold,
+        failOnBudgetBreach: config.failOnBudgetBreach,
+        failOnCarbonIncrease: config.includeSustainability ? config.failOnCarbonIncrease : null,
+    };
+}
+/**
+ * Explains why an error that ended the run cannot be tolerated. The
+ * guardrails (fail-on-cost-increase, fail-on-budget-breach,
+ * fail-on-carbon-increase) run last, so an error stopped the run before every
+ * set guardrail was checked. guardrails comes from activeGuardrails, and is
+ * undefined only when the run failed before reading it. Returns undefined when no guardrail is set.
+ */
+function guardrailsUnchecked(guardrails) {
+    if (!guardrails) {
+        return 'the guardrail inputs could not be read';
+    }
+    const set = [
+        guardrails.threshold ? 'fail-on-cost-increase' : '',
+        guardrails.failOnBudgetBreach ? 'fail-on-budget-breach' : '',
+        guardrails.failOnCarbonIncrease ? 'fail-on-carbon-increase' : '',
+    ].filter(Boolean);
+    if (set.length === 0) {
+        return undefined;
+    }
+    return set.length === 1
+        ? `the run stopped before ${set[0]} was checked`
+        : `the run stopped before ${set.join(', ')} were all checked`;
+}
+/**
+ * Reports an error that ended the run. behavior-on-error decides between
+ * failing, warning and logging. A guardrail breach, an error that left a
+ * guardrail unchecked, and a non-Error value always fail. A tolerated error
+ * sets the tolerated-error output, since it leaves no report behind.
+ */
+function reportRunError(error, behaviorRaw, context = {}) {
+    if (!(error instanceof Error)) {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .setFailed */ .C1(`❌ Unknown error: ${String(error)}`);
+        return;
+    }
+    if (error instanceof GuardrailError) {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .setFailed */ .C1(`❌ ${error.message}`);
+        return;
+    }
+    const { behavior } = parseBehaviorOnError(behaviorRaw);
+    if (behavior === 'fail') {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .setFailed */ .C1(`❌ ${error.message}`);
+        return;
+    }
+    if (context.guardrailsUnchecked) {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .setFailed */ .C1(`❌ ${error.message} (behavior-on-error "${behavior}" does not apply: ${context.guardrailsUnchecked})`);
+        return;
+    }
+    if (behavior === 'warn') {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(`⚠️ ${error.message}`);
+    }
+    else {
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .info */ .pq(`Silent error (not failing): ${error.message}`);
+    }
+    _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .setOutput */ .uH('tolerated-error', 'true');
+}
 /**
  * Parse the JSON error envelope finfocus prints on stderr for non-zero exits.
  * Handles a bare JSON document as well as log lines preceding the envelope.
@@ -45166,6 +45285,7 @@ function objectField(parent, key) {
 
 
 
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -45276,8 +45396,27 @@ function setBudgetOutputs(status) {
 async function run() {
     const startTime = Date.now();
     let config;
+    let guardrails;
     try {
         lib_core/* info */.pq('🚀 Starting finfocus-action');
+        // Read before any input that can throw, so the error handler knows which
+        // guardrails this run checks.
+        const threshold = lib_core/* getInput */.V4('fail_on_cost_increase') || null;
+        const failOnBudgetBreach = parseBoolean(lib_core/* getInput */.V4('fail_on_budget_breach'), false);
+        const failOnCarbonIncrease = lib_core/* getInput */.V4('fail_on_carbon_increase') || null;
+        const analyzerModeRaw = lib_core/* getInput */.V4('analyzer_mode');
+        const analyzerMode = parseBoolean(analyzerModeRaw, false);
+        const pushCosts = parseBoolean(lib_core/* getInput */.V4('push_costs'), false);
+        const includeSustainabilityRaw = lib_core/* getInput */.V4('include_sustainability');
+        const includeSustainability = parseBoolean(includeSustainabilityRaw, true);
+        guardrails = (0,errors/* activeGuardrails */.BI)({
+            threshold,
+            failOnBudgetBreach,
+            failOnCarbonIncrease,
+            analyzerMode,
+            pushCosts,
+            includeSustainability,
+        });
         // Parse config first to know if we are in debug mode
         const pulumiPlanJsonPath = lib_core/* getInput */.V4('pulumi_plan_json') || 'plan.json';
         const githubToken = lib_core/* getInput */.V4('github_token');
@@ -45287,16 +45426,10 @@ async function run() {
             .split(',')
             .map((p) => p.trim())
             .filter((p) => p.length > 0);
-        const behaviorOnErrorRaw = lib_core/* getInput */.V4('behavior_on_error');
-        const behaviorOnError = behaviorOnErrorRaw || 'fail';
+        const behaviorOnError = (0,errors/* readBehaviorOnError */.io)(lib_core/* getInput */.V4('behavior_on_error'));
         const postCommentRaw = lib_core/* getInput */.V4('post_comment');
         const postComment = parseBoolean(postCommentRaw, true);
         const commentTag = parseCommentTag(lib_core/* getInput */.V4('comment_tag'));
-        const thresholdRaw = lib_core/* getInput */.V4('fail_on_cost_increase');
-        const threshold = thresholdRaw || null;
-        const failOnBudgetBreach = parseBoolean(lib_core/* getInput */.V4('fail_on_budget_breach'), false);
-        const analyzerModeRaw = lib_core/* getInput */.V4('analyzer_mode');
-        const analyzerMode = parseBoolean(analyzerModeRaw, false);
         const detailedCommentRaw = lib_core/* getInput */.V4('detailed_comment');
         const detailedComment = parseBoolean(detailedCommentRaw, false);
         const includeRecommendationsRaw = lib_core/* getInput */.V4('include_recommendations');
@@ -45310,18 +45443,13 @@ async function run() {
         const pulumiStateJsonPath = lib_core/* getInput */.V4('pulumi_state_json') || '';
         const terraformStatePath = lib_core/* getInput */.V4('terraform_state') || '';
         const terraformPlanJsonPath = lib_core/* getInput */.V4('terraform_plan_json') || '';
-        const pushCosts = parseBoolean(lib_core/* getInput */.V4('push_costs'), false);
         const pushDryRun = parseBoolean(lib_core/* getInput */.V4('push_dry_run'), false);
         const pulumiStack = lib_core/* getInput */.V4('pulumi_stack') || '';
         const pulumiProjectDir = lib_core/* getInput */.V4('pulumi_project_dir') || '';
         const actualCostsGroupBy = lib_core/* getInput */.V4('actual_costs_group_by') || 'provider';
-        const includeSustainabilityRaw = lib_core/* getInput */.V4('include_sustainability');
-        const includeSustainability = parseBoolean(includeSustainabilityRaw, true);
         const utilizationRate = lib_core/* getInput */.V4('utilization_rate') || '1.0';
         const sustainabilityEquivalentsRaw = lib_core/* getInput */.V4('sustainability_equivalents');
         const sustainabilityEquivalents = parseBoolean(sustainabilityEquivalentsRaw, true);
-        const failOnCarbonIncreaseRaw = lib_core/* getInput */.V4('fail_on_carbon_increase');
-        const failOnCarbonIncrease = failOnCarbonIncreaseRaw || null;
         const budgetAmountRaw = lib_core/* getInput */.V4('budget_amount');
         const budgetAmount = budgetAmountRaw ? parseFloat(budgetAmountRaw) : undefined;
         const budgetCurrency = lib_core/* getInput */.V4('budget_currency') || 'USD';
@@ -45815,7 +45943,7 @@ async function run() {
                 const { checkBudgetThreshold } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
                 const thresholdResult = checkBudgetThreshold(config, report);
                 if (!thresholdResult.passed) {
-                    throw new Error(thresholdResult.message);
+                    throw new errors/* GuardrailError */.KW(thresholdResult.message);
                 }
                 lib_core/* info */.pq(`✅ Cost increase within ${config.threshold}`);
             }
@@ -45829,9 +45957,10 @@ async function run() {
                     lib_core/* warning */.$e('fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.');
                 }
                 else {
-                    const breached = pluginGateStatuses.filter((status) => status.alerts?.some((alert) => alert.triggered));
-                    if (breached.length > 0) {
-                        throw new Error(`Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`);
+                    const { checkPluginBudgets } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
+                    const pluginResult = checkPluginBudgets(pluginGateStatuses);
+                    if (!pluginResult.passed) {
+                        throw new errors/* GuardrailError */.KW(pluginResult.message);
                     }
                     lib_core/* info */.pq('✅ Projected cost is within every plugin budget');
                 }
@@ -45847,7 +45976,7 @@ async function run() {
                     if (budgetResult.details) {
                         lib_core/* info */.pq(budgetResult.details);
                     }
-                    throw new Error(budgetResult.message);
+                    throw new errors/* GuardrailError */.KW(budgetResult.message);
                 }
                 lib_core/* info */.pq('✅ Budget within the configured amount');
             }
@@ -45864,7 +45993,7 @@ async function run() {
                 const baseTotal = sustainabilityReport.totalCO2e - sustainabilityReport.totalCO2eDiff;
                 const failed = checkCarbonThreshold(config.failOnCarbonIncrease, sustainabilityReport.totalCO2eDiff, baseTotal);
                 if (failed) {
-                    throw new Error(`Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`);
+                    throw new errors/* GuardrailError */.KW(`Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`);
                 }
                 lib_core/* info */.pq(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
             }
@@ -45876,37 +46005,26 @@ async function run() {
             lib_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
     }
     catch (error) {
+        // config is unset when an input fails to parse, so read the raw input.
+        const behavior = config?.behaviorOnError ?? lib_core/* getInput */.V4('behavior_on_error');
         if (config?.debug) {
             lib_core/* info */.pq('');
             lib_core/* info */.pq('=== ERROR OCCURRED ===');
             lib_core/* info */.pq(`Total execution time before error: ${Date.now() - startTime}ms`);
-            const behavior = lib_core/* getInput */.V4('behavior-on-error') || 'fail';
             lib_core/* info */.pq(`Error behavior setting: ${behavior}`);
-        }
-        if (error instanceof Error) {
-            if (config?.debug) {
+            if (error instanceof Error) {
                 lib_core/* info */.pq(`Error name: ${error.name}`);
                 lib_core/* info */.pq(`Error message: ${error.message}`);
                 lib_core/* info */.pq(`Error stack:\n${error.stack}`);
             }
-            const behavior = lib_core/* getInput */.V4('behavior-on-error') || 'fail';
-            if (behavior === 'warn') {
-                lib_core/* warning */.$e(`⚠️ ${error.message}`);
-            }
-            else if (behavior === 'silent') {
-                lib_core/* info */.pq(`Silent error (not failing): ${error.message}`);
-            }
             else {
-                lib_core/* setFailed */.C1(`❌ ${error.message}`);
-            }
-        }
-        else {
-            if (config?.debug) {
                 lib_core/* info */.pq(`Unknown error type: ${typeof error}`);
                 lib_core/* info */.pq(`Error value: ${String(error)}`);
             }
-            lib_core/* setFailed */.C1(`❌ Unknown error: ${String(error)}`);
         }
+        (0,errors/* reportRunError */.AM)(error, behavior, {
+            guardrailsUnchecked: (0,errors/* guardrailsUnchecked */.lM)(guardrails),
+        });
     }
     finally {
         if (config?.debug)
