@@ -667,9 +667,9 @@ EOF
     fail "budget breach: exit=$EXIT (want 10) out=$(grep -c 'BUDGET STATUS' "$tmp/breach.txt") BUDGET STATUS block(s) err=$(tail -n1 "$tmp/err")"
   fi
 
-  # Issue #155: with no budget-alerts, a plan at 92% of the budget ($23.03
-  # against $25) passes the gate on any date. The old default alerts (80%
-  # actual, 100% forecasted) failed it.
+  # Issue #155: with no budget-alerts, the $23.03 plan (92.1% of $25) passes.
+  # PostgreSQL 18 stays in RDS standard support through February 2031,
+  # keeping Extended Support fees out of this case until then (#191).
   if [ -x "$ROOT/node_modules/.bin/tsx" ] && (
     cd "$ROOT" || exit 1
     env -u PULUMI_HOME FINFOCUS_HOME="$home" BUDGET_AMOUNT=25 \
@@ -677,10 +677,10 @@ EOF
   ); then
     run_cmd "$tmp/under.txt" "$tmp/err" \
       env FINFOCUS_HOME="$home" "$BIN" cost projected \
-      --pulumi-json "$ROOT/__tests__/fixtures/finfocus-v0.4.1/aws-simple-plan-with-region.json" \
+      --pulumi-json "$ROOT/__tests__/fixtures/contract/aws-budget-under-threshold-plan.json" \
       --exit-on-threshold --exit-code 10
     if [ "$EXIT" -eq 0 ] && grep -q 'BUDGET STATUS' "$tmp/under.txt"; then
-      pass "default budget alerts: 92% of the budget passes the gate (exit 0)"
+      pass "default budget alerts: the under-budget plan passes the gate (exit 0)"
     else
       fail "default budget alerts: exit=$EXIT (want 0) $(grep -E 'Projected|Status' "$tmp/under.txt" | tr '\n' ' ')"
     fi
