@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.2.1](https://github.com/rshade/finfocus-action/compare/v3.2.0...v3.2.1) (2026-12-12)
+
+
+### Documentation
+
+* **readme:** link the finfocus.dev docs page ([#189](https://github.com/rshade/finfocus-action/issues/189)) ([3999ec5](https://github.com/rshade/finfocus-action/commit/3999ec5a901060b204849bd4f1886b6732339a24))
+
 ## [3.2.0](https://github.com/rshade/finfocus-action/compare/v3.1.1...v3.2.0) (2026-12-07)
 
 
