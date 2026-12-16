@@ -35,6 +35,14 @@ import { projectMonthlyCost } from './forecast.js';
 import { monthlyTotals, totalOutputs } from './totals.js';
 import { calculateAchievableSavings } from './formatter.js';
 import { Commenter, parseCommentTag } from './comment.js';
+import {
+  activeGuardrails,
+  GuardrailError,
+  GuardrailInputs,
+  guardrailsUnchecked,
+  readBehaviorOnError,
+  reportRunError,
+} from './errors.js';
 import { ConfigManager } from './config.js';
 import {
   annotateReportForComment,
@@ -160,9 +168,29 @@ function setBudgetOutputs(status: BudgetStatus): void {
 async function run(): Promise<void> {
   const startTime = Date.now();
   let config: ActionConfiguration | undefined;
+  let guardrails: GuardrailInputs | undefined;
 
   try {
     core.info('🚀 Starting finfocus-action');
+
+    // Read before any input that can throw, so the error handler knows which
+    // guardrails this run checks.
+    const threshold = core.getInput('fail_on_cost_increase') || null;
+    const failOnBudgetBreach = parseBoolean(core.getInput('fail_on_budget_breach'), false);
+    const failOnCarbonIncrease = core.getInput('fail_on_carbon_increase') || null;
+    const analyzerModeRaw = core.getInput('analyzer_mode');
+    const analyzerMode = parseBoolean(analyzerModeRaw, false);
+    const pushCosts = parseBoolean(core.getInput('push_costs'), false);
+    const includeSustainabilityRaw = core.getInput('include_sustainability');
+    const includeSustainability = parseBoolean(includeSustainabilityRaw, true);
+    guardrails = activeGuardrails({
+      threshold,
+      failOnBudgetBreach,
+      failOnCarbonIncrease,
+      analyzerMode,
+      pushCosts,
+      includeSustainability,
+    });
 
     // Parse config first to know if we are in debug mode
     const pulumiPlanJsonPath = core.getInput('pulumi_plan_json') || 'plan.json';
@@ -173,16 +201,10 @@ async function run(): Promise<void> {
       .split(',')
       .map((p) => p.trim())
       .filter((p) => p.length > 0);
-    const behaviorOnErrorRaw = core.getInput('behavior_on_error');
-    const behaviorOnError = (behaviorOnErrorRaw as 'fail' | 'warn' | 'silent') || 'fail';
+    const behaviorOnError = readBehaviorOnError(core.getInput('behavior_on_error'));
     const postCommentRaw = core.getInput('post_comment');
     const postComment = parseBoolean(postCommentRaw, true);
     const commentTag = parseCommentTag(core.getInput('comment_tag'));
-    const thresholdRaw = core.getInput('fail_on_cost_increase');
-    const threshold = thresholdRaw || null;
-    const failOnBudgetBreach = parseBoolean(core.getInput('fail_on_budget_breach'), false);
-    const analyzerModeRaw = core.getInput('analyzer_mode');
-    const analyzerMode = parseBoolean(analyzerModeRaw, false);
     const detailedCommentRaw = core.getInput('detailed_comment');
     const detailedComment = parseBoolean(detailedCommentRaw, false);
     const includeRecommendationsRaw = core.getInput('include_recommendations');
@@ -197,19 +219,14 @@ async function run(): Promise<void> {
     const pulumiStateJsonPath = core.getInput('pulumi_state_json') || '';
     const terraformStatePath = core.getInput('terraform_state') || '';
     const terraformPlanJsonPath = core.getInput('terraform_plan_json') || '';
-    const pushCosts = parseBoolean(core.getInput('push_costs'), false);
     const pushDryRun = parseBoolean(core.getInput('push_dry_run'), false);
     const pulumiStack = core.getInput('pulumi_stack') || '';
     const pulumiProjectDir = core.getInput('pulumi_project_dir') || '';
     const actualCostsGroupBy = core.getInput('actual_costs_group_by') || 'provider';
 
-    const includeSustainabilityRaw = core.getInput('include_sustainability');
-    const includeSustainability = parseBoolean(includeSustainabilityRaw, true);
     const utilizationRate = core.getInput('utilization_rate') || '1.0';
     const sustainabilityEquivalentsRaw = core.getInput('sustainability_equivalents');
     const sustainabilityEquivalents = parseBoolean(sustainabilityEquivalentsRaw, true);
-    const failOnCarbonIncreaseRaw = core.getInput('fail_on_carbon_increase');
-    const failOnCarbonIncrease = failOnCarbonIncreaseRaw || null;
 
     const budgetAmountRaw = core.getInput('budget_amount');
     const budgetAmount = budgetAmountRaw ? parseFloat(budgetAmountRaw) : undefined;
@@ -812,7 +829,7 @@ async function run(): Promise<void> {
         const thresholdResult = checkBudgetThreshold(config, report);
 
         if (!thresholdResult.passed) {
-          throw new Error(thresholdResult.message);
+          throw new GuardrailError(thresholdResult.message);
         }
         core.info(`✅ Cost increase within ${config.threshold}`);
       }
@@ -828,13 +845,10 @@ async function run(): Promise<void> {
             'fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.',
           );
         } else {
-          const breached = pluginGateStatuses.filter((status) =>
-            status.alerts?.some((alert) => alert.triggered),
-          );
-          if (breached.length > 0) {
-            throw new Error(
-              `Budget exceeded: ${breached.map((status) => `${status.source} (${status.amount} ${status.currency})`).join(', ')}`,
-            );
+          const { checkPluginBudgets } = await import('./guardrails.js');
+          const pluginResult = checkPluginBudgets(pluginGateStatuses);
+          if (!pluginResult.passed) {
+            throw new GuardrailError(pluginResult.message);
           }
           core.info('✅ Projected cost is within every plugin budget');
         }
@@ -853,7 +867,7 @@ async function run(): Promise<void> {
           if (budgetResult.details) {
             core.info(budgetResult.details);
           }
-          throw new Error(budgetResult.message);
+          throw new GuardrailError(budgetResult.message);
         }
         core.info('✅ Budget within the configured amount');
       }
@@ -877,7 +891,7 @@ async function run(): Promise<void> {
         );
 
         if (failed) {
-          throw new Error(
+          throw new GuardrailError(
             `Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`,
           );
         }
@@ -890,37 +904,25 @@ async function run(): Promise<void> {
     core.info('✅ finfocus-action completed successfully');
     if (config.debug) core.info(`Total execution time: ${Date.now() - startTime}ms`);
   } catch (error) {
+    // config is unset when an input fails to parse, so read the raw input.
+    const behavior = config?.behaviorOnError ?? core.getInput('behavior_on_error');
     if (config?.debug) {
       core.info('');
       core.info('=== ERROR OCCURRED ===');
       core.info(`Total execution time before error: ${Date.now() - startTime}ms`);
-
-      const behavior = core.getInput('behavior-on-error') || 'fail';
       core.info(`Error behavior setting: ${behavior}`);
-    }
-
-    if (error instanceof Error) {
-      if (config?.debug) {
+      if (error instanceof Error) {
         core.info(`Error name: ${error.name}`);
         core.info(`Error message: ${error.message}`);
         core.info(`Error stack:\n${error.stack}`);
-      }
-
-      const behavior = core.getInput('behavior-on-error') || 'fail';
-      if (behavior === 'warn') {
-        core.warning(`⚠️ ${error.message}`);
-      } else if (behavior === 'silent') {
-        core.info(`Silent error (not failing): ${error.message}`);
       } else {
-        core.setFailed(`❌ ${error.message}`);
-      }
-    } else {
-      if (config?.debug) {
         core.info(`Unknown error type: ${typeof error}`);
         core.info(`Error value: ${String(error)}`);
       }
-      core.setFailed(`❌ Unknown error: ${String(error)}`);
     }
+    reportRunError(error, behavior, {
+      guardrailsUnchecked: guardrailsUnchecked(guardrails),
+    });
   } finally {
     if (config?.debug) logAnalyzerOutput();
   }
