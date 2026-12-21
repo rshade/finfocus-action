@@ -84,6 +84,8 @@ export interface ActionConfiguration {
     includeForecast?: boolean;
     forecastMonths?: number;
     growthModel?: 'linear' | 'exponential' | 'average';
+    /** Days ahead to show support lifecycle changes in the PR comment. */
+    lifecycleWarningDays?: number;
     /** Filled after analysis. Absent growth history uses rate 0. */
     forecast?: {
         months: number;
@@ -152,6 +154,21 @@ export interface FinfocusSustainabilityData {
     gCO2e: FinfocusSustainabilityMetric;
     carbon_footprint: FinfocusSustainabilityMetric;
 }
+export type SupportPhase = 'SUPPORT_PHASE_UNSPECIFIED' | 'SUPPORT_PHASE_STANDARD' | 'SUPPORT_PHASE_EXTENDED' | 'SUPPORT_PHASE_END_OF_LIFE';
+export interface ISupportPhaseWindow {
+    phase: SupportPhase;
+    start?: string;
+    end?: string;
+    /** Whole-resource monthly price in this phase, in the resource currency. */
+    monthlyCost?: number;
+}
+export interface ISupportLifecycle {
+    product?: string;
+    version?: string;
+    currentPhase?: SupportPhase;
+    phases?: ISupportPhaseWindow[];
+    asOf?: string;
+}
 export interface FinfocusResource {
     resourceType: string;
     resourceId: string;
@@ -170,6 +187,7 @@ export interface FinfocusResource {
     startDate?: string;
     endDate?: string;
     sustainability?: FinfocusSustainabilityData;
+    supportLifecycle?: ISupportLifecycle;
 }
 export interface EquivalencyMetrics {
     trees: number;

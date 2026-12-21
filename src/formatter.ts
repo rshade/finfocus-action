@@ -16,6 +16,7 @@ import {
 import { normalizeCarbonToKg } from './analyze.js';
 import { collectDeclineNotes } from './v04.js';
 import { formatDisplaySections, usesDisplayControls } from './display.js';
+import { formatSupportLifecycleSection } from './lifecycle.js';
 import { monthlyTotals } from './totals.js';
 
 /**
@@ -848,6 +849,10 @@ ${actualRows}
   const detailNote = isDetailed ? '\n*Detailed breakdown enabled*' : '';
 
   const recommendationsSection = formatRecommendationsSection(recommendationsReport);
+  const supportLifecycleSection = formatSupportLifecycleSection(
+    resources,
+    config?.lifecycleWarningDays,
+  );
 
   const sustainabilitySection = sustainabilityReport
     ? formatSustainabilitySection(sustainabilityReport, config, report)
@@ -909,7 +914,7 @@ ${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${dif
 | **% Change** | ${percent}% |
 ${stackNote}
 </details>
-${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
+${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${supportLifecycleSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
 ---
 <sub>Estimates by [finfocus](https://github.com/rshade/finfocus)</sub>

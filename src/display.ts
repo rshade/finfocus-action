@@ -427,14 +427,14 @@ function formatResourceTable(
       : '| :--- | :--- | ---: |';
   const rows = shown
     .map((resource) => {
-      const name = cell(resourceName(resource.resourceId));
-      const type = cell(resource.resourceType);
+      const name = markdownTableCell(resourceName(resource.resourceId));
+      const type = markdownTableCell(resource.resourceType);
       const cost = `${resource.monthly.toFixed(2)} ${currency}`;
       if (showChange) {
         return `| ${name} | ${type} | ${changeLabel(resource.change)} | ${cost} |`;
       }
       if (detailed) {
-        const resourceNotes = resource.notes ? cell(resource.notes) : '';
+        const resourceNotes = resource.notes ? markdownTableCell(resource.notes) : '';
         return `| ${name} | ${type} | ${cost} | ${resourceNotes} |`;
       }
       return `| ${name} | ${type} | ${cost} |`;
@@ -483,7 +483,10 @@ function formatGroupTable(
     return '';
   }
   const rows = grouped
-    .map((row) => `| ${cell(row.key)} | ${row.monthly.toFixed(2)} ${currency} | ${row.count} |`)
+    .map(
+      (row) =>
+        `| ${markdownTableCell(row.key)} | ${row.monthly.toFixed(2)} ${currency} | ${row.count} |`,
+    )
     .join('\n');
   const total = grouped.reduce((sum, row) => sum + row.monthly, 0);
   const count = grouped.reduce((sum, row) => sum + row.count, 0);
@@ -588,10 +591,10 @@ function changeLabel(op: string | undefined): string {
     case 'delete-replaced':
       return '🔁 Replace';
     default:
-      return op ? cell(op) : '';
+      return op ? markdownTableCell(op) : '';
   }
 }
 
-function cell(value: string): string {
+export function markdownTableCell(value: string): string {
   return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }

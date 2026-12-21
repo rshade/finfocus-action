@@ -36,3 +36,4 @@ export declare function formatDisplaySections(report: FinfocusReport, config: Ac
     resourceTable: string;
     groupTable: string;
 };
+export declare function markdownTableCell(value: string): string;

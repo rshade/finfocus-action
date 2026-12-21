@@ -32,6 +32,7 @@ import { PluginManager } from './plugins.js';
 import { Analyzer } from './analyze.js';
 import { writeReportJson, writeReportNdjson } from './report-output.js';
 import { projectMonthlyCost } from './forecast.js';
+import { parseLifecycleWarningDays } from './lifecycle.js';
 import { monthlyTotals, totalOutputs } from './totals.js';
 import { calculateAchievableSavings } from './formatter.js';
 import { Commenter, parseCommentTag } from './comment.js';
@@ -67,6 +68,12 @@ function parseForecastMonths(value: string): number {
     return 3;
   }
   return parsed;
+}
+
+function readLifecycleWarningDays(value: string): number {
+  const { days, warning } = parseLifecycleWarningDays(value);
+  if (warning) core.warning(warning);
+  return days;
 }
 
 function parseGrowthModel(value: string): 'linear' | 'exponential' | 'average' {
@@ -263,6 +270,7 @@ async function run(): Promise<void> {
     const outputFormat = outputFormatInput === 'ndjson' ? 'ndjson' : 'json';
     const includeForecast = parseBoolean(core.getInput('include_forecast'), false);
     const forecastMonths = parseForecastMonths(core.getInput('forecast_months'));
+    const lifecycleWarningDays = readLifecycleWarningDays(core.getInput('lifecycle_warning_days'));
     const growthModel = parseGrowthModel(core.getInput('growth_model'));
     if (outputFormatInput !== 'json' && outputFormatInput !== 'ndjson') {
       core.warning(`output-format "${outputFormatInput}" is not json or ndjson. Using json.`);
@@ -324,6 +332,7 @@ async function run(): Promise<void> {
       includeForecast,
       forecastMonths,
       growthModel,
+      lifecycleWarningDays,
     };
 
     if (config.debug) {

@@ -31108,7 +31108,9 @@ module.exports = {
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
 /* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   Iy: () => (/* binding */ resourceName),
 /* harmony export */   Lh: () => (/* binding */ parseSortBy),
+/* harmony export */   Mf: () => (/* binding */ markdownTableCell),
 /* harmony export */   NX: () => (/* binding */ annotateReportForComment),
 /* harmony export */   Pq: () => (/* binding */ parseResourceFilters),
 /* harmony export */   Wk: () => (/* binding */ formatDisplaySections),
@@ -31118,7 +31120,7 @@ module.exports = {
 /* harmony export */   qr: () => (/* binding */ parseMaxResourcesDisplayed),
 /* harmony export */   yi: () => (/* binding */ parseMinCostThreshold)
 /* harmony export */ });
-/* unused harmony exports providerOf, serviceOf, resourceName, annotateReportFromOperations, annotateReportFromPlan, selectResources */
+/* unused harmony exports providerOf, serviceOf, annotateReportFromOperations, annotateReportFromPlan, selectResources */
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2398);
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(9896);
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(fs__WEBPACK_IMPORTED_MODULE_1__);
@@ -31447,14 +31449,14 @@ function formatResourceTable(shown, config, currency, notes, report) {
             : '| :--- | :--- | ---: |';
     const rows = shown
         .map((resource) => {
-        const name = cell(resourceName(resource.resourceId));
-        const type = cell(resource.resourceType);
+        const name = markdownTableCell(resourceName(resource.resourceId));
+        const type = markdownTableCell(resource.resourceType);
         const cost = `${resource.monthly.toFixed(2)} ${currency}`;
         if (showChange) {
             return `| ${name} | ${type} | ${changeLabel(resource.change)} | ${cost} |`;
         }
         if (detailed) {
-            const resourceNotes = resource.notes ? cell(resource.notes) : '';
+            const resourceNotes = resource.notes ? markdownTableCell(resource.notes) : '';
             return `| ${name} | ${type} | ${cost} | ${resourceNotes} |`;
         }
         return `| ${name} | ${type} | ${cost} |`;
@@ -31497,7 +31499,7 @@ function formatGroupTable(selection, config, currency) {
         return '';
     }
     const rows = grouped
-        .map((row) => `| ${cell(row.key)} | ${row.monthly.toFixed(2)} ${currency} | ${row.count} |`)
+        .map((row) => `| ${markdownTableCell(row.key)} | ${row.monthly.toFixed(2)} ${currency} | ${row.count} |`)
         .join('\n');
     const total = grouped.reduce((sum, row) => sum + row.monthly, 0);
     const count = grouped.reduce((sum, row) => sum + row.count, 0);
@@ -31589,10 +31591,10 @@ function changeLabel(op) {
         case 'delete-replaced':
             return '🔁 Replace';
         default:
-            return op ? cell(op) : '';
+            return op ? markdownTableCell(op) : '';
     }
 }
-function cell(value) {
+function markdownTableCell(value) {
     return value.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 }
 
@@ -39135,7 +39137,135 @@ function projectMonthlyCost(current, monthlyGrowthRate, months, model) {
     return current * (1 + monthlyGrowthRate * periods);
 }
 
+;// CONCATENATED MODULE: ./src/lifecycle.ts
+
+const DEFAULT_LIFECYCLE_WARNING_DAYS = 90;
+const MAX_LIFECYCLE_ROWS = 20;
+const NANOS_PER_MILLISECOND = 1000000n;
+const NANOS_PER_DAY = 24n * 60n * 60n * 1000n * NANOS_PER_MILLISECOND;
+const PROTO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?Z$/;
+function warningPhaseLabel(phase) {
+    switch (phase) {
+        case 'SUPPORT_PHASE_EXTENDED':
+            return 'Extended support';
+        case 'SUPPORT_PHASE_END_OF_LIFE':
+            return 'End of life';
+        default:
+            return undefined;
+    }
+}
+function timestamp(value) {
+    if (typeof value !== 'string')
+        return undefined;
+    const match = PROTO_TIMESTAMP.exec(value);
+    const milliseconds = Date.parse(value);
+    if (!match || !Number.isFinite(milliseconds))
+        return undefined;
+    // Date.parse drops the fractional digits after milliseconds.
+    const remainder = BigInt((match[1] ?? '').padEnd(9, '0').slice(3));
+    return BigInt(milliseconds) * NANOS_PER_MILLISECOND + remainder;
+}
+function monthlyPrice(value) {
+    return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : undefined;
+}
+function feeChange(current, previous, currency) {
+    if (current === undefined || previous === undefined || !currency)
+        return '—';
+    const change = current - previous;
+    return `${change > 0 ? '+' : ''}${change.toFixed(2)} ${(0,display/* markdownTableCell */.Mf)(currency)}`;
+}
+function parseLifecycleWarningDays(value) {
+    if (!value)
+        return { days: DEFAULT_LIFECYCLE_WARNING_DAYS };
+    const days = Number(value);
+    if (!/^\d+$/.test(value) || !Number.isSafeInteger(days)) {
+        return {
+            days: DEFAULT_LIFECYCLE_WARNING_DAYS,
+            warning: `lifecycle-warning-days must be a non-negative whole number. Using ${DEFAULT_LIFECYCLE_WARNING_DAYS}.`,
+        };
+    }
+    return { days };
+}
+function formatSupportLifecycleSection(resources, warningDays = DEFAULT_LIFECYCLE_WARNING_DAYS) {
+    const safeWarningDays = Number.isSafeInteger(warningDays) && warningDays >= 0
+        ? warningDays
+        : DEFAULT_LIFECYCLE_WARNING_DAYS;
+    const now = BigInt(Date.now()) * NANOS_PER_MILLISECOND;
+    const warningEnd = now + BigInt(safeWarningDays) * NANOS_PER_DAY;
+    const rows = resources.flatMap((resource) => {
+        const lifecycle = resource.supportLifecycle;
+        if (!lifecycle)
+            return [];
+        const windows = Array.isArray(lifecycle.phases)
+            ? lifecycle.phases.map((window) => ({
+                phase: window?.phase,
+                start: timestamp(window?.start),
+                startDate: typeof window?.start === 'string' ? window.start.slice(0, 10) : undefined,
+                end: timestamp(window?.end),
+                monthlyCost: monthlyPrice(window?.monthlyCost),
+            }))
+            : [];
+        const name = (0,display/* markdownTableCell */.Mf)((0,display/* resourceName */.Iy)(resource.resourceId));
+        const version = typeof lifecycle.version === 'string' && lifecycle.version
+            ? (0,display/* markdownTableCell */.Mf)(lifecycle.version)
+            : '—';
+        const currency = typeof resource.currency === 'string' ? resource.currency : '';
+        const row = (phase, index) => {
+            const window = index === undefined ? undefined : windows[index];
+            const previous = index === undefined ? undefined : windows[index - 1];
+            const date = window?.start === undefined ? '—' : window.startDate;
+            const previousPrice = window?.start !== undefined &&
+                (previous?.end === undefined || previous.end === window.start)
+                ? previous?.monthlyCost
+                : undefined;
+            const fee = feeChange(window?.monthlyCost, previousPrice, currency);
+            return `| ${name} | ${version} | ${phase} | ${date} | ${fee} |`;
+        };
+        const active = windows.flatMap((window, index) => {
+            const end = window.end ?? windows[index + 1]?.start;
+            const hasDates = window.start !== undefined || window.end !== undefined;
+            const endIsKnown = end !== undefined || index === windows.length - 1;
+            const containsNow = hasDates &&
+                endIsKnown &&
+                (window.start === undefined || window.start <= now) &&
+                (end === undefined || now < end);
+            return containsNow ? [index] : [];
+        });
+        const activeIndex = active.length === 1 ? active[0] : undefined;
+        const calendarPhase = activeIndex === undefined ? undefined : windows[activeIndex].phase;
+        const reportedPhase = lifecycle.currentPhase;
+        const currentPhase = reportedPhase && reportedPhase !== 'SUPPORT_PHASE_UNSPECIFIED'
+            ? reportedPhase
+            : calendarPhase;
+        const warnings = [];
+        const current = warningPhaseLabel(currentPhase);
+        if (current) {
+            warnings.push(row(current, currentPhase === calendarPhase ? activeIndex : undefined));
+        }
+        for (const [index, window] of windows.entries()) {
+            const phase = warningPhaseLabel(window.phase);
+            if (phase && window.start !== undefined && window.start > now && window.start <= warningEnd) {
+                warnings.push(row(phase, index));
+            }
+        }
+        return warnings;
+    });
+    if (rows.length === 0)
+        return '';
+    const omitted = rows.length - MAX_LIFECYCLE_ROWS;
+    const more = omitted > 0 ? `\n\nand ${omitted} more lifecycle warnings` : '';
+    return `
+
+### Support lifecycle
+
+| Resource | Version | Phase | Change date (UTC) | Monthly fee change |
+| :--- | :--- | :--- | :--- | ---: |
+${rows.slice(0, MAX_LIFECYCLE_ROWS).join('\n')}${more}
+`;
+}
+
 ;// CONCATENATED MODULE: ./src/formatter.ts
+
 
 
 
@@ -39874,6 +40004,7 @@ ${actualRows}
     }
     const detailNote = isDetailed ? '\n*Detailed breakdown enabled*' : '';
     const recommendationsSection = formatRecommendationsSection(recommendationsReport);
+    const supportLifecycleSection = formatSupportLifecycleSection(resources, config?.lifecycleWarningDays);
     const sustainabilitySection = sustainabilityReport
         ? formatSustainabilitySection(sustainabilityReport, config, report)
         : '';
@@ -39917,7 +40048,7 @@ ${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${dif
 | **% Change** | ${percent}% |
 ${stackNote}
 </details>
-${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
+${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${supportLifecycleSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
 ---
 <sub>Estimates by [finfocus](https://github.com/rshade/finfocus)</sub>
@@ -45286,6 +45417,7 @@ function objectField(parent, key) {
 
 
 
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -45301,6 +45433,12 @@ function parseForecastMonths(value) {
         return 3;
     }
     return parsed;
+}
+function readLifecycleWarningDays(value) {
+    const { days, warning } = parseLifecycleWarningDays(value);
+    if (warning)
+        lib_core/* warning */.$e(warning);
+    return days;
 }
 function parseGrowthModel(value) {
     if (value === 'exponential' || value === 'average' || value === 'linear' || value === '') {
@@ -45478,6 +45616,7 @@ async function run() {
         const outputFormat = outputFormatInput === 'ndjson' ? 'ndjson' : 'json';
         const includeForecast = parseBoolean(lib_core/* getInput */.V4('include_forecast'), false);
         const forecastMonths = parseForecastMonths(lib_core/* getInput */.V4('forecast_months'));
+        const lifecycleWarningDays = readLifecycleWarningDays(lib_core/* getInput */.V4('lifecycle_warning_days'));
         const growthModel = parseGrowthModel(lib_core/* getInput */.V4('growth_model'));
         if (outputFormatInput !== 'json' && outputFormatInput !== 'ndjson') {
             lib_core/* warning */.$e(`output-format "${outputFormatInput}" is not json or ndjson. Using json.`);
@@ -45538,6 +45677,7 @@ async function run() {
             includeForecast,
             forecastMonths,
             growthModel,
+            lifecycleWarningDays,
         };
         if (config.debug) {
             lib_core/* info */.pq(`Timestamp: ${new Date().toISOString()}`);
