@@ -1,5 +1,22 @@
 # Changelog
 
+## [3.3.0](https://github.com/rshade/finfocus-action/compare/v3.2.0...v3.3.0) (2026-12-21)
+
+
+### Added
+
+* **comment:** show support-lifecycle warnings in the PR comment ([#213](https://github.com/rshade/finfocus-action/issues/213)) ([a90ccb4](https://github.com/rshade/finfocus-action/commit/a90ccb4872db24b4f40be49e5bf03297f30ad426)), refs [#179](https://github.com/rshade/finfocus-action/issues/179)
+
+
+### Fixed
+
+* apply behavior-on-error to errors, never to guardrails ([#193](https://github.com/rshade/finfocus-action/issues/193)) ([29cf635](https://github.com/rshade/finfocus-action/commit/29cf6359dd5c38703f4e23d6da1d2a047710f73e))
+
+
+### Documentation
+
+* **readme:** link the finfocus.dev docs page ([#189](https://github.com/rshade/finfocus-action/issues/189)) ([3999ec5](https://github.com/rshade/finfocus-action/commit/3999ec5a901060b204849bd4f1886b6732339a24))
+
 ## [3.2.0](https://github.com/rshade/finfocus-action/compare/v3.1.1...v3.2.0) (2026-12-07)
 
 
