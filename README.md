@@ -461,6 +461,21 @@ in the resource `notes` field, for example
 under **Plugin declines** instead of showing the resource as an unexplained $0.
 Pricing errors in the report `errors` array stay in **Resources Not Priced**.
 
+### Support lifecycle warnings
+
+The PR comment shows current Extended support and End of life phases for
+projected resources, along with transitions due within the next 90 days. The
+table shows the version, phase, change date in UTC, and monthly fee change
+when finfocus reports both prices and the new phase has a start date. If the
+previous phase has an end date, it must match that start date.
+
+Set `lifecycle-warning-days` to a non-negative whole number to change the
+lookahead. Use `0` to show current warnings only. The section appears when
+the finfocus CLI and pricing plugin report lifecycle data and at least one
+resource qualifies. The table shows up to 20 warnings and counts any additional
+warnings below it. Analyzer mode runs during `pulumi preview` and skips the PR
+comment.
+
 ### Resource filters and comment grouping (finfocus v0.4.0+)
 
 `resource-filter` is passed to `finfocus cost projected` and `cost actual` as

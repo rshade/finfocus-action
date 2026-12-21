@@ -222,6 +222,10 @@ inputs:
     description: 'Months ahead for the forecast, from 1 to 12.'
     required: false
     default: '3'
+  lifecycle-warning-days:
+    description: 'Days ahead to warn about support lifecycle changes in the PR comment. Zero shows current warnings only.'
+    required: false
+    default: '90'
   growth-model:
     description: 'Forecast model: linear, exponential, or average. Unused while the growth rate is 0.'
     required: false
@@ -362,6 +366,7 @@ runs:
         INPUT_OUTPUT_FORMAT: ${{ inputs.output-format }}
         INPUT_INCLUDE_FORECAST: ${{ inputs.include-forecast }}
         INPUT_FORECAST_MONTHS: ${{ inputs.forecast-months }}
+        INPUT_LIFECYCLE_WARNING_DAYS: ${{ inputs.lifecycle-warning-days }}
         INPUT_GROWTH_MODEL: ${{ inputs.growth-model }}
     - name: 'Upload cost report'
       # A tolerated error (behavior-on-error warn or silent) may stop the run

@@ -16,6 +16,7 @@ import {
 import { normalizeCarbonToKg } from './analyze.js';
 import { collectDeclineNotes } from './v04.js';
 import { formatDisplaySections, usesDisplayControls } from './display.js';
+import { formatSupportLifecycleSection } from './lifecycle.js';
 import { monthlyTotals } from './totals.js';
 
 /**
@@ -708,6 +709,7 @@ export function formatCommentBody(
   estimateReport?: EstimateReport,
   clusterReport?: ClusterReport,
   stateOnlyReport?: StateOnlyReport,
+  prefix = '',
 ): string {
   const totals = monthlyTotals(report);
   const currency = totals.currency;
@@ -732,12 +734,14 @@ export function formatCommentBody(
   }
 
   const resources = report.resources ?? report.summary?.resources ?? [];
+  let lifecycleResources = resources;
   let resourceTable = '';
   let providerBreakdown = '';
   const isDetailed = config?.detailedComment === true;
 
   if (config && usesDisplayControls(config)) {
     const displayed = formatDisplaySections(report, config, currency);
+    lifecycleResources = displayed.filteredResources;
     resourceTable = displayed.resourceTable;
     providerBreakdown = displayed.groupTable;
   } else {
@@ -848,6 +852,10 @@ ${actualRows}
   const detailNote = isDetailed ? '\n*Detailed breakdown enabled*' : '';
 
   const recommendationsSection = formatRecommendationsSection(recommendationsReport);
+  const supportLifecycleSection = formatSupportLifecycleSection(
+    lifecycleResources,
+    config?.lifecycleWarningDays,
+  );
 
   const sustainabilitySection = sustainabilityReport
     ? formatSustainabilitySection(sustainabilityReport, config, report)
@@ -895,7 +903,7 @@ ${actualRows}
     achievableSavings,
   );
 
-  return `## Cloud Cost Estimate
+  const beforeLifecycle = `${prefix}## Cloud Cost Estimate
 
 ${dashboardSummary}
 ${budgetSection}
@@ -909,9 +917,14 @@ ${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${dif
 | **% Change** | ${percent}% |
 ${stackNote}
 </details>
-${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
+${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}`;
+  const afterLifecycle = `${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
 ---
 <sub>Estimates by [finfocus](https://github.com/rshade/finfocus)</sub>
 `;
+  // Keep the existing report intact if the optional table would exceed GitHub's limit.
+  const fits =
+    beforeLifecycle.length + supportLifecycleSection.length + afterLifecycle.length <= 65_536;
+  return beforeLifecycle + (fits ? supportLifecycleSection : '') + afterLifecycle;
 }

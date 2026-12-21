@@ -151,7 +151,17 @@ export class Commenter implements ICommenter {
     stateOnlyReport?: StateOnlyReport,
   ): string {
     const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
-    return `${this.marker}
-${label}${formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport)}`;
+    return formatCommentBody(
+      report,
+      config,
+      recommendationsReport,
+      actualCostReport,
+      sustainabilityReport,
+      budgetStatus,
+      estimateReport,
+      clusterReport,
+      stateOnlyReport,
+      `${this.marker}\n${label}`,
+    );
   }
 }
