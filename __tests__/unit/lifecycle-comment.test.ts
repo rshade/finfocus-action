@@ -30,6 +30,35 @@ describe('support lifecycle in the PR comment', () => {
   beforeEach(() => jest.useFakeTimers({ now: new Date('2026-12-08T00:00:00Z') }));
   afterEach(() => jest.useRealTimers());
 
+  it('uses the next start as the exclusive end of an otherwise undated phase', () => {
+    const db = resource('legacy', {
+      phases: [{ phase: extended }, { phase: endOfLife, start: '2027-01-01T00:00:00Z' }],
+    });
+    expect(formatSupportLifecycleSection([db], 0)).toContain('Extended support');
+    jest.setSystemTime(new Date('2027-01-01T00:00:00Z'));
+    const section = formatSupportLifecycleSection([db], 0);
+    expect(section).toContain('End of life');
+    expect(section).not.toContain('Extended support');
+  });
+
+  it('shows offset timestamps on their UTC date', () => {
+    const db = resource('db', {
+      phases: [{ phase: extended, start: '2027-01-01T01:00:00+02:00' }],
+    });
+    expect(formatCommentBody(report(db))).toContain('Extended support | 2026-12-31');
+  });
+
+  it('respects the minimum cost when showing lifecycle details', () => {
+    const db = resource('hidden', { currentPhase: extended });
+    const config = { minCostThreshold: 31 } as ActionConfiguration;
+    expect(formatCommentBody(report(db), config)).not.toContain('### Support lifecycle');
+  });
+
+  it('preserves the cost report when lifecycle details would exceed the comment limit', () => {
+    const db = resource('db', { currentPhase: extended, version: 'v'.repeat(65536) });
+    expect(formatCommentBody(report(db))).toBe(formatCommentBody(report(resource('db'))));
+  });
+
   it('shows the active pricing tier and a later transition within the window', () => {
     const db = resource('database', {
       version: '13.7',

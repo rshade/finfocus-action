@@ -35,5 +35,6 @@ export declare function selectResources(resources: FinfocusResource[], config: A
 export declare function formatDisplaySections(report: FinfocusReport, config: ActionConfiguration, currency: string): {
     resourceTable: string;
     groupTable: string;
+    filteredResources: FinfocusResource[];
 };
 export declare function markdownTableCell(value: string): string;

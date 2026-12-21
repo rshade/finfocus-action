@@ -466,7 +466,8 @@ Pricing errors in the report `errors` array stay in **Resources Not Priced**.
 The PR comment shows current Extended support and End of life phases for
 projected resources, along with transitions due within the next 90 days. The
 table shows the version, phase, change date in UTC, and monthly fee change
-when finfocus reports prices for both phases.
+when finfocus reports both prices and the new phase has a start date. If the
+previous phase has an end date, it must match that start date.
 
 Set `lifecycle-warning-days` to a non-negative whole number to change the
 lookahead. Use `0` to show current warnings only. The section appears when

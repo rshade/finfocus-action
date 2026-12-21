@@ -31398,6 +31398,7 @@ function formatDisplaySections(report, config, currency) {
     const selection = selectResources(resources, config);
     const notes = displayNotes(selection, config, currency);
     return {
+        filteredResources: selection.grouped,
         resourceTable: formatResourceTable(selection.shown, config, currency, notes, report),
         groupTable: formatGroupTable(selection, config, currency),
     };
@@ -39143,7 +39144,7 @@ const DEFAULT_LIFECYCLE_WARNING_DAYS = 90;
 const MAX_LIFECYCLE_ROWS = 20;
 const NANOS_PER_MILLISECOND = 1000000n;
 const NANOS_PER_DAY = 24n * 60n * 60n * 1000n * NANOS_PER_MILLISECOND;
-const PROTO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?Z$/;
+const PROTO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?(?:Z|[+-]\d{2}:\d{2})$/;
 function warningPhaseLabel(phase) {
     switch (phase) {
         case 'SUPPORT_PHASE_EXTENDED':
@@ -39200,7 +39201,6 @@ function formatSupportLifecycleSection(resources, warningDays = DEFAULT_LIFECYCL
             ? lifecycle.phases.map((window) => ({
                 phase: window?.phase,
                 start: timestamp(window?.start),
-                startDate: typeof window?.start === 'string' ? window.start.slice(0, 10) : undefined,
                 end: timestamp(window?.end),
                 monthlyCost: monthlyPrice(window?.monthlyCost),
             }))
@@ -39213,7 +39213,9 @@ function formatSupportLifecycleSection(resources, warningDays = DEFAULT_LIFECYCL
         const row = (phase, index) => {
             const window = index === undefined ? undefined : windows[index];
             const previous = index === undefined ? undefined : windows[index - 1];
-            const date = window?.start === undefined ? '—' : window.startDate;
+            const date = window?.start === undefined
+                ? '—'
+                : new Date(Number(window.start / NANOS_PER_MILLISECOND)).toISOString().slice(0, 10);
             const previousPrice = window?.start !== undefined &&
                 (previous?.end === undefined || previous.end === window.start)
                 ? previous?.monthlyCost
@@ -39223,7 +39225,7 @@ function formatSupportLifecycleSection(resources, warningDays = DEFAULT_LIFECYCL
         };
         const active = windows.flatMap((window, index) => {
             const end = window.end ?? windows[index + 1]?.start;
-            const hasDates = window.start !== undefined || window.end !== undefined;
+            const hasDates = window.start !== undefined || end !== undefined;
             const endIsKnown = end !== undefined || index === windows.length - 1;
             const containsNow = hasDates &&
                 endIsKnown &&
@@ -39877,7 +39879,7 @@ ${errorRows}${truncatedNote}
  * @param stateOnlyReport - Optional `finfocus overview --state-only` summary
  * @returns A markdown string containing the assembled comment body with sections for projected monthly cost, cost diff and percent change, budget status, resource and provider breakdowns, actual costs, recommendations, what-if estimate, sustainability, and an optional detailed note.
  */
-function formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport) {
+function formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, prefix = '') {
     const totals = monthlyTotals(report);
     const currency = totals.currency;
     const totalMonthly = totals.displayed;
@@ -39898,11 +39900,13 @@ function formatCommentBody(report, config, recommendationsReport, actualCostRepo
         }
     }
     const resources = report.resources ?? report.summary?.resources ?? [];
+    let lifecycleResources = resources;
     let resourceTable = '';
     let providerBreakdown = '';
     const isDetailed = config?.detailedComment === true;
     if (config && (0,display/* usesDisplayControls */.js)(config)) {
         const displayed = (0,display/* formatDisplaySections */.Wk)(report, config, currency);
+        lifecycleResources = displayed.filteredResources;
         resourceTable = displayed.resourceTable;
         providerBreakdown = displayed.groupTable;
     }
@@ -40004,7 +40008,7 @@ ${actualRows}
     }
     const detailNote = isDetailed ? '\n*Detailed breakdown enabled*' : '';
     const recommendationsSection = formatRecommendationsSection(recommendationsReport);
-    const supportLifecycleSection = formatSupportLifecycleSection(resources, config?.lifecycleWarningDays);
+    const supportLifecycleSection = formatSupportLifecycleSection(lifecycleResources, config?.lifecycleWarningDays);
     const sustainabilitySection = sustainabilityReport
         ? formatSustainabilitySection(sustainabilityReport, config, report)
         : '';
@@ -40034,7 +40038,7 @@ ${actualRows}
     const achievableSavings = calculateAchievableSavings(recommendationsReport?.recommendations) || undefined;
     // Build dashboard summary row
     const dashboardSummary = formatDashboardSummary(totalMonthly, currency, percentUsed, achievableSavings);
-    return `## Cloud Cost Estimate
+    const beforeLifecycle = `${prefix}## Cloud Cost Estimate
 
 ${dashboardSummary}
 ${budgetSection}
@@ -40048,11 +40052,15 @@ ${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${dif
 | **% Change** | ${percent}% |
 ${stackNote}
 </details>
-${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}${supportLifecycleSection}${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
+${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}`;
+    const afterLifecycle = `${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
 ---
 <sub>Estimates by [finfocus](https://github.com/rshade/finfocus)</sub>
 `;
+    // Keep the existing report intact if the optional table would exceed GitHub's limit.
+    const fits = beforeLifecycle.length + supportLifecycleSection.length + afterLifecycle.length <= 65_536;
+    return beforeLifecycle + (fits ? supportLifecycleSection : '') + afterLifecycle;
 }
 
 ;// CONCATENATED MODULE: ./node_modules/@actions/github/lib/context.js
@@ -45126,8 +45134,7 @@ class Commenter {
     }
     commentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport) {
         const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
-        return `${this.marker}
-${label}${formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport)}`;
+        return formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, `${this.marker}\n${label}`);
     }
 }
 

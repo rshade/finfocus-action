@@ -353,11 +353,12 @@ export function formatDisplaySections(
   report: FinfocusReport,
   config: ActionConfiguration,
   currency: string,
-): { resourceTable: string; groupTable: string } {
+): { resourceTable: string; groupTable: string; filteredResources: FinfocusResource[] } {
   const resources = report.resources ?? report.summary?.resources ?? [];
   const selection = selectResources(resources, config);
   const notes = displayNotes(selection, config, currency);
   return {
+    filteredResources: selection.grouped,
     resourceTable: formatResourceTable(selection.shown, config, currency, notes, report),
     groupTable: formatGroupTable(selection, config, currency),
   };

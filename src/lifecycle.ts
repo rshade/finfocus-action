@@ -5,7 +5,8 @@ export const DEFAULT_LIFECYCLE_WARNING_DAYS = 90;
 const MAX_LIFECYCLE_ROWS = 20;
 const NANOS_PER_MILLISECOND = 1_000_000n;
 const NANOS_PER_DAY = 24n * 60n * 60n * 1000n * NANOS_PER_MILLISECOND;
-const PROTO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?Z$/;
+const PROTO_TIMESTAMP =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.(\d{1,9}))?(?:Z|[+-]\d{2}:\d{2})$/;
 
 function warningPhaseLabel(phase: unknown): string | undefined {
   switch (phase) {
@@ -72,7 +73,6 @@ export function formatSupportLifecycleSection(
       ? lifecycle.phases.map((window) => ({
           phase: window?.phase,
           start: timestamp(window?.start),
-          startDate: typeof window?.start === 'string' ? window.start.slice(0, 10) : undefined,
           end: timestamp(window?.end),
           monthlyCost: monthlyPrice(window?.monthlyCost),
         }))
@@ -86,7 +86,10 @@ export function formatSupportLifecycleSection(
     const row = (phase: string, index?: number): string => {
       const window = index === undefined ? undefined : windows[index];
       const previous = index === undefined ? undefined : windows[index - 1];
-      const date = window?.start === undefined ? '—' : window.startDate;
+      const date =
+        window?.start === undefined
+          ? '—'
+          : new Date(Number(window.start / NANOS_PER_MILLISECOND)).toISOString().slice(0, 10);
       const previousPrice =
         window?.start !== undefined &&
         (previous?.end === undefined || previous.end === window.start)
@@ -98,7 +101,7 @@ export function formatSupportLifecycleSection(
 
     const active = windows.flatMap((window, index) => {
       const end = window.end ?? windows[index + 1]?.start;
-      const hasDates = window.start !== undefined || window.end !== undefined;
+      const hasDates = window.start !== undefined || end !== undefined;
       const endIsKnown = end !== undefined || index === windows.length - 1;
       const containsNow =
         hasDates &&
