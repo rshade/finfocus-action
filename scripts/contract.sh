@@ -277,18 +277,23 @@ run_budget_breach_action() {
   local version
   version=$(release_version)
   mkdir -p "$tmp"
+  # behavior-on-error warn must not soften a guardrail breach.
   ACTION_EXPECT_FAIL=1 invoke_action "$tmp" \
     INPUT_BUDGET_AMOUNT="1" \
     INPUT_BUDGET_ALERTS='[{"threshold": 100, "type": "forecasted"}]' \
     INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_BEHAVIOR_ON_ERROR="warn" \
     INPUT_INCLUDE_RECOMMENDATIONS="false" \
     INPUT_GENERATE_ARTIFACT="false" || return
 
+  # A breach fails as a GuardrailError, never as an error that left the
+  # guardrail unchecked.
   if grep -q 'Budget exceeded' "$tmp/action.log" \
-    && grep -q 'BUDGET STATUS' "$tmp/action.log"; then
+    && grep -q 'BUDGET STATUS' "$tmp/action.log" \
+    && ! grep -q 'does not apply' "$tmp/action.log"; then
     pass "budget-breach action: failed and logged the finfocus BUDGET STATUS block"
   else
-    fail "budget-breach action: log lacks 'Budget exceeded' or the BUDGET STATUS block"
+    fail "budget-breach action: log lacks 'Budget exceeded' or the BUDGET STATUS block, or calls the breach unchecked"
   fi
 
   local warned=0 want=0
@@ -299,6 +304,45 @@ run_budget_breach_action() {
   else
     fail "budget-breach action: forecasted-alert warning=$warned, want $want on finfocus $version"
   fi
+}
+
+# behavior-on-error warn tolerates an error, but never one that stops the run
+# before a set guardrail is checked. A missing plan stops it before the
+# guardrails, and leaves no report for the artifact upload to find.
+run_tolerated_error_action() {
+  local tmp="$1/tolerated-error"
+  mkdir -p "$tmp/warn" "$tmp/guardrail" "$tmp/push"
+  invoke_action "$tmp/warn" \
+    INPUT_PULUMI_PLAN_JSON="$tmp/missing-plan.json" \
+    INPUT_BEHAVIOR_ON_ERROR="warn" \
+    INPUT_INCLUDE_RECOMMENDATIONS="false" || return
+  if [ "$(output_value "$tmp/warn/github-output" tolerated-error)" = true ]; then
+    pass "tolerated-error action: warn passed the job and set tolerated-error"
+  else
+    fail "tolerated-error action: warn passed the job without setting tolerated-error"
+  fi
+
+  ACTION_EXPECT_FAIL=1 invoke_action "$tmp/guardrail" \
+    INPUT_PULUMI_PLAN_JSON="$tmp/missing-plan.json" \
+    INPUT_BEHAVIOR_ON_ERROR="warn" \
+    INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_INCLUDE_RECOMMENDATIONS="false" || return
+  if grep -q 'does not apply: the run stopped before fail-on-budget-breach was checked' \
+    "$tmp/guardrail/action.log"; then
+    pass "tolerated-error action: an unchecked fail-on-budget-breach failed the job under warn"
+  else
+    fail "tolerated-error action: failure log does not say fail-on-budget-breach was unchecked"
+  fi
+
+  # Push mode never checks fail-on-budget-breach, so warn tolerates an input
+  # error there, even one raised before the action knows its mode.
+  invoke_action "$tmp/push" \
+    INPUT_PUSH_COSTS="true" \
+    INPUT_FAIL_ON_BUDGET_BREACH="true" \
+    INPUT_BEHAVIOR_ON_ERROR="warn" \
+    INPUT_GROUP_BY="nope" \
+    INPUT_GENERATE_ARTIFACT="false" || return
+  pass "tolerated-error action: push mode tolerated an input error despite fail-on-budget-breach"
 }
 
 # Terraform plan input (issue #150). From v0.5.4 the action prices a committed
@@ -897,10 +941,13 @@ EOF
   # 20. Over-budget gate logs why it failed (issue #155).
   run_budget_breach_action "$tmp"
 
-  # 21. Terraform plan input, or its version gate (issue #150).
+  # 21. behavior-on-error tolerates errors, never an unchecked guardrail.
+  run_tolerated_error_action "$tmp"
+
+  # 22. Terraform plan input, or its version gate (issue #150).
   run_terraform_plan_action "$tmp"
 
-  # 22. Push mode reaches Pulumi Cloud login, or its version gate (issue #163).
+  # 23. Push mode reaches Pulumi Cloud login, or its version gate (issue #163).
   run_cost_push_action "$tmp"
 
   echo
