@@ -402,6 +402,55 @@ a scheduled push and explains why once a day is enough.
   mode writes no report to upload). With an older `finfocus-version` the
   action fails right after install and names the installed version.
 
+### Scheduled Drift Report
+
+For `schedule:`, `push:`, and `workflow_dispatch:` workflows, `drift-report: true` runs the
+state-only overview, cost anomalies (v0.5.4+), and optional actual costs against a deployed Pulumi
+stack state, writes the report to `$GITHUB_STEP_SUMMARY`, and upserts one open tracking issue
+located by a hidden marker (`<!-- finfocus-drift-report:<key> -->`). The issue body is rebuilt from
+scratch on every run and is never read back as state.
+
+```yaml
+name: nightly-cost-drift
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+concurrency:
+  group: finfocus-drift-report
+  cancel-in-progress: false
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: pulumi stack export --stack prod > state.json
+      - uses: rshade/finfocus-action@v3
+        with:
+          install-plugins: aws-public,aws-ce
+          state-only: true
+          pulumi-state-json: state.json
+          include-actual-costs: true
+          include-anomalies: true
+          drift-report: true
+```
+
+- `drift-report` requires `state-only: true` and an existing `pulumi-state-json` file (exported
+  with `pulumi stack export`). On pull request events it is ignored with an info log.
+- `permissions: issues: write` is required to create or update the tracking issue; if missing
+  (HTTP 403/404 or empty token), the action warns and keeps the step summary without failing.
+- An issue opened by someone without repository access is never updated, even when its body holds the
+  marker.
+- Use a `concurrency` group so two overlapping runs do not both create a tracking issue.
+- Set `drift-report-issue: false` to write only `$GITHUB_STEP_SUMMARY`.
+- Use `drift-report-key` to maintain separate tracking issues per stack or environment. When empty,
+  the action uses `pulumi-stack`, else the stack in `pulumi-state-json`, else `default`.
+- Outputs `drift-report-issue-number` and `drift-report-issue-url` report the tracking issue when
+  written.
+
 ### What-If Cost Estimates
 
 Estimate the cost of a single resource with specific properties — without changing any Pulumi

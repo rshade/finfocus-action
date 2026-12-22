@@ -1,3 +1,5 @@
+const fs = require('fs');
+
 // Manual mock for @actions/core (ESM module)
 const debug = jest.fn();
 const info = jest.fn();
@@ -17,6 +19,26 @@ const endGroup = jest.fn();
 const saveState = jest.fn();
 const getState = jest.fn();
 
+let summaryBuffer = '';
+const summary = {
+  addRaw(text) {
+    summaryBuffer += text;
+    return summary;
+  },
+  emptyBuffer() {
+    summaryBuffer = '';
+    return summary;
+  },
+  async write() {
+    const filePath = process.env.GITHUB_STEP_SUMMARY;
+    if (filePath) {
+      fs.appendFileSync(filePath, summaryBuffer, 'utf8');
+    }
+    summaryBuffer = '';
+    return summary;
+  },
+};
+
 module.exports = {
   debug,
   info,
@@ -35,4 +57,5 @@ module.exports = {
   endGroup,
   saveState,
   getState,
+  summary,
 };

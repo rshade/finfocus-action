@@ -4157,7 +4157,7 @@ const {
   Readable,
   Duplex,
   PassThrough
-} = __nccwpck_require__(9456)
+} = __nccwpck_require__(7075)
 const {
   InvalidArgumentError,
   InvalidReturnValueError,
@@ -4633,7 +4633,7 @@ module.exports.RequestHandler = RequestHandler
 
 
 const assert = __nccwpck_require__(4589)
-const { finished, PassThrough } = __nccwpck_require__(9456)
+const { finished, PassThrough } = __nccwpck_require__(7075)
 const { InvalidArgumentError, InvalidReturnValueError } = __nccwpck_require__(8707)
 const util = __nccwpck_require__(3440)
 const { getResolveErrorBodyCallback } = __nccwpck_require__(7655)
@@ -4991,7 +4991,7 @@ module.exports.connect = __nccwpck_require__(2279)
 
 
 const assert = __nccwpck_require__(4589)
-const { Readable } = __nccwpck_require__(9456)
+const { Readable } = __nccwpck_require__(7075)
 const { RequestAbortedError, NotSupportedError, InvalidArgumentError, AbortError } = __nccwpck_require__(8707)
 const util = __nccwpck_require__(3440)
 const { ReadableStreamFrom } = __nccwpck_require__(3440)
@@ -7112,7 +7112,7 @@ module.exports = {
 const assert = __nccwpck_require__(4589)
 const { kDestroyed, kBodyUsed, kListeners, kBody } = __nccwpck_require__(6443)
 const { IncomingMessage } = __nccwpck_require__(7067)
-const stream = __nccwpck_require__(9456)
+const stream = __nccwpck_require__(7075)
 const net = __nccwpck_require__(7030)
 const { Blob } = __nccwpck_require__(4573)
 const nodeUtil = __nccwpck_require__(7975)
@@ -9565,7 +9565,7 @@ module.exports = connectH1
 
 
 const assert = __nccwpck_require__(4589)
-const { pipeline } = __nccwpck_require__(9456)
+const { pipeline } = __nccwpck_require__(7075)
 const util = __nccwpck_require__(3440)
 const {
   RequestContentLengthMismatchError,
@@ -14771,7 +14771,7 @@ module.exports = {
 
 
 
-const { Transform } = __nccwpck_require__(9456)
+const { Transform } = __nccwpck_require__(7075)
 const { Console } = __nccwpck_require__(7540)
 
 const PERSISTENT = process.versions.icu ? '✅' : 'Y '
@@ -17198,7 +17198,7 @@ module.exports = {
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 
-const { Transform } = __nccwpck_require__(9456)
+const { Transform } = __nccwpck_require__(7075)
 const { isASCIINumber, isValidLastEventId } = __nccwpck_require__(4811)
 
 /**
@@ -17604,7 +17604,7 @@ module.exports = {
 
 
 
-const { pipeline } = __nccwpck_require__(9456)
+const { pipeline } = __nccwpck_require__(7075)
 const { fetching } = __nccwpck_require__(4398)
 const { makeRequest } = __nccwpck_require__(9967)
 const { webidl } = __nccwpck_require__(5893)
@@ -18151,7 +18151,7 @@ const { kState } = __nccwpck_require__(3627)
 const { webidl } = __nccwpck_require__(5893)
 const { Blob } = __nccwpck_require__(4573)
 const assert = __nccwpck_require__(4589)
-const { isErrored, isDisturbed } = __nccwpck_require__(9456)
+const { isErrored, isDisturbed } = __nccwpck_require__(7075)
 const { isArrayBuffer } = __nccwpck_require__(3429)
 const { serializeAMimeType } = __nccwpck_require__(1900)
 const { multipartFormDataParser } = __nccwpck_require__(116)
@@ -21278,7 +21278,7 @@ const {
   subresourceSet
 } = __nccwpck_require__(4495)
 const EE = __nccwpck_require__(8474)
-const { Readable, pipeline, finished } = __nccwpck_require__(9456)
+const { Readable, pipeline, finished } = __nccwpck_require__(7075)
 const { addAbortListener, isErrored, isReadable, bufferToLowerCasedHeaderName } = __nccwpck_require__(3440)
 const { dataURLProcessor, serializeAMimeType, minimizeSupportedMimeType } = __nccwpck_require__(1900)
 const { getGlobalDispatcher } = __nccwpck_require__(2581)
@@ -25176,7 +25176,7 @@ module.exports = {
 
 
 
-const { Transform } = __nccwpck_require__(9456)
+const { Transform } = __nccwpck_require__(7075)
 const zlib = __nccwpck_require__(8522)
 const { redirectStatusSet, referrerPolicySet: referrerPolicyTokens, badPortsSet } = __nccwpck_require__(4495)
 const { getGlobalOrigin } = __nccwpck_require__(1059)
@@ -29632,7 +29632,7 @@ module.exports = { PerMessageDeflate }
 
 
 
-const { Writable } = __nccwpck_require__(9456)
+const { Writable } = __nccwpck_require__(7075)
 const assert = __nccwpck_require__(4589)
 const { parserStates, opcodes, states, emptyBuffer, sentCloseFrameState } = __nccwpck_require__(736)
 const { kReadyState, kSentClose, kResponse, kReceivedClose } = __nccwpck_require__(1216)
@@ -34425,7 +34425,7 @@ module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:queryst
 
 /***/ }),
 
-/***/ 9456:
+/***/ 7075:
 /***/ ((module) => {
 
 module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:stream");
@@ -37743,8 +37743,6 @@ var main_core = __nccwpck_require__(2398);
 var external_fs_ = __nccwpck_require__(9896);
 // EXTERNAL MODULE: external "os"
 var external_os_ = __nccwpck_require__(857);
-// EXTERNAL MODULE: ./src/types.ts
-var types = __nccwpck_require__(6141);
 ;// CONCATENATED MODULE: ./node_modules/@actions/github/lib/context.js
 
 
@@ -42745,6 +42743,8 @@ function getOctokit(token, options, ...additionalPlugins) {
     return new GitHubWithPlugins(getOctokitOptions(token, options));
 }
 //# sourceMappingURL=github.js.map
+// EXTERNAL MODULE: ./src/types.ts
+var types = __nccwpck_require__(6141);
 ;// CONCATENATED MODULE: ./src/bypass.ts
 
 
@@ -43428,6 +43428,291 @@ async function readVendorBudgets(config) {
 
 // EXTERNAL MODULE: ./src/install.ts + 6 modules
 var install = __nccwpck_require__(8638);
+// EXTERNAL MODULE: external "path"
+var external_path_ = __nccwpck_require__(6928);
+;// CONCATENATED MODULE: ./src/anomalies.ts
+
+
+
+
+
+
+
+
+
+const ANOMALIES_MIN_VERSION = '0.5.4';
+const ANOMALY_DAILY_BACKFILL_MIN_VERSION = '0.5.5';
+const PULUMI_URN_STACK = /^urn:pulumi:([^:]+)::/;
+/**
+ * Build arguments for `finfocus cost anomalies --output json`.
+ * Returns `undefined` when neither a Pulumi state file nor a Pulumi plan file
+ * exists (including Terraform-only runs, since `cost anomalies` has no
+ * Terraform state flag). Never forwards `resource-filter`.
+ */
+function anomaliesArgs(config) {
+    const inputArgs = [];
+    if (config.pulumiStateJsonPath && external_fs_.existsSync(config.pulumiStateJsonPath)) {
+        inputArgs.push('--pulumi-state', config.pulumiStateJsonPath);
+    }
+    // pulumi-plan-json defaults to plan.json, so a file there is not this run's input in Terraform mode.
+    const input = (0,projected_input/* resolveProjectedInput */.fG)(config);
+    if (input.kind === 'pulumi-plan' && input.path && external_fs_.existsSync(input.path)) {
+        inputArgs.push('--pulumi-json', input.path);
+    }
+    if (inputArgs.length === 0) {
+        return undefined;
+    }
+    return ['cost', 'anomalies', '--output', 'json', ...inputArgs];
+}
+/**
+ * Build arguments for `finfocus cost history collect-daily`.
+ */
+function collectDailyArgs(stack, statePath) {
+    return [
+        'cost',
+        'history',
+        'collect-daily',
+        '--stack',
+        stack,
+        '--pulumi-state',
+        statePath,
+        '--output',
+        'json',
+    ];
+}
+/**
+ * Read the Pulumi stack name from the first `urn:pulumi:<stack>::...` in a
+ * Pulumi state JSON file. Returns `undefined` if the file is missing, invalid,
+ * or has no matching resource URN.
+ */
+function stackFromState(statePath) {
+    if (!statePath || !external_fs_.existsSync(statePath)) {
+        return undefined;
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(external_fs_.readFileSync(statePath, 'utf8'));
+    }
+    catch {
+        return undefined;
+    }
+    if (!parsed || typeof parsed !== 'object') {
+        return undefined;
+    }
+    const deployment = parsed.deployment;
+    if (!deployment || typeof deployment !== 'object') {
+        return undefined;
+    }
+    const resources = deployment.resources;
+    if (!Array.isArray(resources)) {
+        return undefined;
+    }
+    for (const resource of resources) {
+        if (!resource || typeof resource !== 'object') {
+            continue;
+        }
+        const urn = resource.urn;
+        if (typeof urn !== 'string') {
+            continue;
+        }
+        const match = PULUMI_URN_STACK.exec(urn);
+        if (match && match[1]) {
+            return match[1];
+        }
+    }
+    return undefined;
+}
+/**
+ * Compute the prefix for a unique run-scoped `FINFOCUS_HISTORY_DIR` path so a daily store left on
+ * a self-hosted runner by an earlier job cannot feed the current run.
+ */
+function resolveHistoryDir() {
+    const baseDir = process.env.RUNNER_TEMP || external_os_.tmpdir();
+    const runId = process.env.GITHUB_RUN_ID || String(process.pid);
+    const runAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
+    return external_path_.join(baseDir, `finfocus-history-${runId}-${runAttempt}`);
+}
+function dateRange(value) {
+    if (typeof value === 'string')
+        return value;
+    if (!value || typeof value !== 'object')
+        return undefined;
+    const { start, end } = value;
+    if (typeof start !== 'string' || typeof end !== 'string')
+        return undefined;
+    return [start, end].map((date) => date.split('T')[0]).join(' – ');
+}
+function parseAnomaly(value) {
+    if (!value || typeof value !== 'object')
+        return undefined;
+    const row = value;
+    const period = dateRange(row.period);
+    if (typeof row.resource !== 'string' ||
+        typeof row.type !== 'string' ||
+        typeof row.currency !== 'string' ||
+        typeof row.method !== 'string' ||
+        typeof row.severity !== 'string' ||
+        !period ||
+        ![row.baseline, row.observed, row.deviation].every(Number.isFinite) ||
+        (row.percentDrift !== undefined && !Number.isFinite(row.percentDrift)))
+        return undefined;
+    return { ...row, period, baselineWindow: dateRange(row.baselineWindow) };
+}
+/**
+ * Parse and validate `finfocus cost anomalies --output json` stdout using the
+ * shared `unwrapJson` helper. Requires numeric `considered` and array `anomalies`.
+ */
+function parseAnomalyReport(stdout) {
+    let parsed;
+    try {
+        parsed = unwrapJson(stdout);
+    }
+    catch {
+        return undefined;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return undefined;
+    }
+    const report = parsed;
+    if (typeof report.considered !== 'number' || !Array.isArray(report.anomalies)) {
+        return undefined;
+    }
+    const anomalies = [];
+    for (const value of report.anomalies) {
+        const row = parseAnomaly(value);
+        if (!row)
+            return undefined;
+        anomalies.push(row);
+    }
+    return { considered: report.considered, anomalies };
+}
+function buildExecEnv(historyDir) {
+    const env = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (value !== undefined) {
+            env[key] = value;
+        }
+    }
+    env.FINFOCUS_HISTORY_DIR = historyDir;
+    return env;
+}
+async function runCollectDaily(stack, statePath, env, debug) {
+    const args = collectDailyArgs(stack, statePath);
+    if (debug) {
+        main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+    }
+    let output;
+    try {
+        output = await main_exec/* getExecOutput */.H('finfocus', args, {
+            silent: !debug,
+            ignoreReturnCode: true,
+            env,
+        });
+    }
+    catch (error) {
+        main_core/* warning */.$e(`cost history collect-daily failed; running drift-only anomalies: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+    }
+    if (output.exitCode === 0) {
+        main_core/* info */.pq('Daily cost history backfill completed.');
+        return;
+    }
+    if (output.exitCode === 1) {
+        try {
+            const report = unwrapJson(output.stdout);
+            if (report && typeof report === 'object' && !Array.isArray(report)) {
+                const messages = Array.isArray(report.errors)
+                    ? report.errors
+                        .map((err) => (typeof err?.message === 'string' ? err.message : undefined))
+                        .filter((msg) => Boolean(msg))
+                    : [];
+                const detail = messages.length > 0 ? messages.join('; ') : 'partial daily collection reported errors';
+                main_core/* warning */.$e(`cost history collect-daily completed with warnings: ${detail}`);
+                return;
+            }
+        }
+        catch {
+            // Fall through to generic warning below.
+        }
+    }
+    const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
+    const reason = envelope
+        ? (0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode)
+        : `exit code ${output.exitCode}`;
+    main_core/* warning */.$e(`cost history collect-daily failed (${reason}); running drift-only anomalies.`);
+}
+/**
+ * Run `finfocus cost anomalies` (and optional `cost history collect-daily`
+ * backfill) against a fresh, run-scoped `FINFOCUS_HISTORY_DIR`, removing the
+ * directory afterwards.
+ *
+ * Returns `undefined` when skipped by the version gate, missing inputs, or an
+ * invalid JSON shape. Throws when `finfocus cost anomalies` itself fails so
+ * the top-level `behavior-on-error` handler in `src/main.ts` decides how to
+ * handle it.
+ */
+async function executeAnomalies(config, installedVersion) {
+    const version = installedVersion ?? (await (0,install/* getFinfocusVersion */.g5)());
+    if (!(0,install/* isAtLeastVersion */.LE)(version, ANOMALIES_MIN_VERSION)) {
+        main_core/* warning */.$e(`include-anomalies needs finfocus v${ANOMALIES_MIN_VERSION} or later`);
+        return undefined;
+    }
+    const args = anomaliesArgs(config);
+    if (!args) {
+        main_core/* warning */.$e('Skipping cost anomalies: no Pulumi plan or state file found. ' +
+            'finfocus cost anomalies has no Terraform state flag.');
+        return undefined;
+    }
+    const historyDir = external_fs_.mkdtempSync(resolveHistoryDir() + '-');
+    const env = buildExecEnv(historyDir);
+    const debug = config.debug === true;
+    try {
+        if (config.anomalyDailyBackfill) {
+            if (!(0,install/* isAtLeastVersion */.LE)(version, ANOMALY_DAILY_BACKFILL_MIN_VERSION)) {
+                main_core/* warning */.$e(`anomaly-daily-backfill needs finfocus v${ANOMALY_DAILY_BACKFILL_MIN_VERSION} or later; running drift-only anomalies.`);
+            }
+            else if (!config.pulumiStateJsonPath || !external_fs_.existsSync(config.pulumiStateJsonPath)) {
+                main_core/* warning */.$e('anomaly-daily-backfill requires a Pulumi state file (pulumi-state-json); running drift-only anomalies.');
+            }
+            else {
+                const stack = config.pulumiStack?.trim() || stackFromState(config.pulumiStateJsonPath);
+                if (!stack) {
+                    main_core/* warning */.$e('anomaly-daily-backfill could not determine a Pulumi stack name from pulumi-stack or pulumi-state-json; running drift-only anomalies.');
+                }
+                else {
+                    await runCollectDaily(stack, config.pulumiStateJsonPath, env, debug);
+                }
+            }
+        }
+        if (debug) {
+            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+        }
+        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
+            silent: !debug,
+            ignoreReturnCode: true,
+            env,
+        });
+        if (output.exitCode !== 0) {
+            const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
+            if (envelope) {
+                throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
+            }
+            throw new Error(`finfocus ${args.join(' ')} failed with exit code ${output.exitCode}.\n` +
+                `Stderr: ${output.stderr}\n` +
+                `Stdout: ${output.stdout}`);
+        }
+        const report = parseAnomalyReport(output.stdout);
+        if (!report) {
+            main_core/* warning */.$e('finfocus cost anomalies JSON contains invalid counts or anomaly rows; skipping anomalies section.');
+            return undefined;
+        }
+        return report;
+    }
+    finally {
+        external_fs_.rmSync(historyDir, { recursive: true, force: true });
+    }
+}
+
 ;// CONCATENATED MODULE: ./src/cost-push.ts
 
 
@@ -43646,8 +43931,6 @@ function failedScoringWarnings(report) {
     return scoring.warnings ?? [];
 }
 
-// EXTERNAL MODULE: external "path"
-var external_path_ = __nccwpck_require__(6928);
 ;// CONCATENATED MODULE: ./src/plugin-specs.ts
 /**
  * Plugin specifiers accepted by `finfocus plugin install` (finfocus v0.4.0+).
@@ -43987,289 +44270,6 @@ async function executeForecast(planPath, config, version) {
     }
     const stdout = await runFinFocus(args, config.debug === true);
     return parseForecastDocument(stdout, months);
-}
-
-;// CONCATENATED MODULE: ./src/anomalies.ts
-
-
-
-
-
-
-
-
-
-const ANOMALIES_MIN_VERSION = '0.5.4';
-const ANOMALY_DAILY_BACKFILL_MIN_VERSION = '0.5.5';
-const PULUMI_URN_STACK = /^urn:pulumi:([^:]+)::/;
-/**
- * Build arguments for `finfocus cost anomalies --output json`.
- * Returns `undefined` when neither a Pulumi state file nor a Pulumi plan file
- * exists (including Terraform-only runs, since `cost anomalies` has no
- * Terraform state flag). Never forwards `resource-filter`.
- */
-function anomaliesArgs(config) {
-    const inputArgs = [];
-    if (config.pulumiStateJsonPath && external_fs_.existsSync(config.pulumiStateJsonPath)) {
-        inputArgs.push('--pulumi-state', config.pulumiStateJsonPath);
-    }
-    // pulumi-plan-json defaults to plan.json, so a file there is not this run's input in Terraform mode.
-    const input = (0,projected_input/* resolveProjectedInput */.fG)(config);
-    if (input.kind === 'pulumi-plan' && input.path && external_fs_.existsSync(input.path)) {
-        inputArgs.push('--pulumi-json', input.path);
-    }
-    if (inputArgs.length === 0) {
-        return undefined;
-    }
-    return ['cost', 'anomalies', '--output', 'json', ...inputArgs];
-}
-/**
- * Build arguments for `finfocus cost history collect-daily`.
- */
-function collectDailyArgs(stack, statePath) {
-    return [
-        'cost',
-        'history',
-        'collect-daily',
-        '--stack',
-        stack,
-        '--pulumi-state',
-        statePath,
-        '--output',
-        'json',
-    ];
-}
-/**
- * Read the Pulumi stack name from the first `urn:pulumi:<stack>::...` in a
- * Pulumi state JSON file. Returns `undefined` if the file is missing, invalid,
- * or has no matching resource URN.
- */
-function stackFromState(statePath) {
-    if (!statePath || !external_fs_.existsSync(statePath)) {
-        return undefined;
-    }
-    let parsed;
-    try {
-        parsed = JSON.parse(external_fs_.readFileSync(statePath, 'utf8'));
-    }
-    catch {
-        return undefined;
-    }
-    if (!parsed || typeof parsed !== 'object') {
-        return undefined;
-    }
-    const deployment = parsed.deployment;
-    if (!deployment || typeof deployment !== 'object') {
-        return undefined;
-    }
-    const resources = deployment.resources;
-    if (!Array.isArray(resources)) {
-        return undefined;
-    }
-    for (const resource of resources) {
-        if (!resource || typeof resource !== 'object') {
-            continue;
-        }
-        const urn = resource.urn;
-        if (typeof urn !== 'string') {
-            continue;
-        }
-        const match = PULUMI_URN_STACK.exec(urn);
-        if (match && match[1]) {
-            return match[1];
-        }
-    }
-    return undefined;
-}
-/**
- * Compute the prefix for a unique run-scoped `FINFOCUS_HISTORY_DIR` path so a daily store left on
- * a self-hosted runner by an earlier job cannot feed the current run.
- */
-function resolveHistoryDir() {
-    const baseDir = process.env.RUNNER_TEMP || external_os_.tmpdir();
-    const runId = process.env.GITHUB_RUN_ID || String(process.pid);
-    const runAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
-    return external_path_.join(baseDir, `finfocus-history-${runId}-${runAttempt}`);
-}
-function dateRange(value) {
-    if (typeof value === 'string')
-        return value;
-    if (!value || typeof value !== 'object')
-        return undefined;
-    const { start, end } = value;
-    if (typeof start !== 'string' || typeof end !== 'string')
-        return undefined;
-    return [start, end].map((date) => date.split('T')[0]).join(' – ');
-}
-function parseAnomaly(value) {
-    if (!value || typeof value !== 'object')
-        return undefined;
-    const row = value;
-    const period = dateRange(row.period);
-    if (typeof row.resource !== 'string' ||
-        typeof row.type !== 'string' ||
-        typeof row.currency !== 'string' ||
-        typeof row.method !== 'string' ||
-        typeof row.severity !== 'string' ||
-        !period ||
-        ![row.baseline, row.observed, row.deviation].every(Number.isFinite) ||
-        (row.percentDrift !== undefined && !Number.isFinite(row.percentDrift)))
-        return undefined;
-    return { ...row, period, baselineWindow: dateRange(row.baselineWindow) };
-}
-/**
- * Parse and validate `finfocus cost anomalies --output json` stdout using the
- * shared `unwrapJson` helper. Requires numeric `considered` and array `anomalies`.
- */
-function parseAnomalyReport(stdout) {
-    let parsed;
-    try {
-        parsed = unwrapJson(stdout);
-    }
-    catch {
-        return undefined;
-    }
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return undefined;
-    }
-    const report = parsed;
-    if (typeof report.considered !== 'number' || !Array.isArray(report.anomalies)) {
-        return undefined;
-    }
-    const anomalies = [];
-    for (const value of report.anomalies) {
-        const row = parseAnomaly(value);
-        if (!row)
-            return undefined;
-        anomalies.push(row);
-    }
-    return { considered: report.considered, anomalies };
-}
-function buildExecEnv(historyDir) {
-    const env = {};
-    for (const [key, value] of Object.entries(process.env)) {
-        if (value !== undefined) {
-            env[key] = value;
-        }
-    }
-    env.FINFOCUS_HISTORY_DIR = historyDir;
-    return env;
-}
-async function runCollectDaily(stack, statePath, env, debug) {
-    const args = collectDailyArgs(stack, statePath);
-    if (debug) {
-        main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
-    }
-    let output;
-    try {
-        output = await main_exec/* getExecOutput */.H('finfocus', args, {
-            silent: !debug,
-            ignoreReturnCode: true,
-            env,
-        });
-    }
-    catch (error) {
-        main_core/* warning */.$e(`cost history collect-daily failed; running drift-only anomalies: ${error instanceof Error ? error.message : String(error)}`);
-        return;
-    }
-    if (output.exitCode === 0) {
-        main_core/* info */.pq('Daily cost history backfill completed.');
-        return;
-    }
-    if (output.exitCode === 1) {
-        try {
-            const report = unwrapJson(output.stdout);
-            if (report && typeof report === 'object' && !Array.isArray(report)) {
-                const messages = Array.isArray(report.errors)
-                    ? report.errors
-                        .map((err) => (typeof err?.message === 'string' ? err.message : undefined))
-                        .filter((msg) => Boolean(msg))
-                    : [];
-                const detail = messages.length > 0 ? messages.join('; ') : 'partial daily collection reported errors';
-                main_core/* warning */.$e(`cost history collect-daily completed with warnings: ${detail}`);
-                return;
-            }
-        }
-        catch {
-            // Fall through to generic warning below.
-        }
-    }
-    const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
-    const reason = envelope
-        ? (0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode)
-        : `exit code ${output.exitCode}`;
-    main_core/* warning */.$e(`cost history collect-daily failed (${reason}); running drift-only anomalies.`);
-}
-/**
- * Run `finfocus cost anomalies` (and optional `cost history collect-daily`
- * backfill) against a fresh, run-scoped `FINFOCUS_HISTORY_DIR`, removing the
- * directory afterwards.
- *
- * Returns `undefined` when skipped by the version gate, missing inputs, or an
- * invalid JSON shape. Throws when `finfocus cost anomalies` itself fails so
- * the top-level `behavior-on-error` handler in `src/main.ts` decides how to
- * handle it.
- */
-async function executeAnomalies(config, installedVersion) {
-    const version = installedVersion ?? (await (0,install/* getFinfocusVersion */.g5)());
-    if (!(0,install/* isAtLeastVersion */.LE)(version, ANOMALIES_MIN_VERSION)) {
-        main_core/* warning */.$e(`include-anomalies needs finfocus v${ANOMALIES_MIN_VERSION} or later`);
-        return undefined;
-    }
-    const args = anomaliesArgs(config);
-    if (!args) {
-        main_core/* warning */.$e('Skipping cost anomalies: no Pulumi plan or state file found. ' +
-            'finfocus cost anomalies has no Terraform state flag.');
-        return undefined;
-    }
-    const historyDir = external_fs_.mkdtempSync(resolveHistoryDir() + '-');
-    const env = buildExecEnv(historyDir);
-    const debug = config.debug === true;
-    try {
-        if (config.anomalyDailyBackfill) {
-            if (!(0,install/* isAtLeastVersion */.LE)(version, ANOMALY_DAILY_BACKFILL_MIN_VERSION)) {
-                main_core/* warning */.$e(`anomaly-daily-backfill needs finfocus v${ANOMALY_DAILY_BACKFILL_MIN_VERSION} or later; running drift-only anomalies.`);
-            }
-            else if (!config.pulumiStateJsonPath || !external_fs_.existsSync(config.pulumiStateJsonPath)) {
-                main_core/* warning */.$e('anomaly-daily-backfill requires a Pulumi state file (pulumi-state-json); running drift-only anomalies.');
-            }
-            else {
-                const stack = config.pulumiStack?.trim() || stackFromState(config.pulumiStateJsonPath);
-                if (!stack) {
-                    main_core/* warning */.$e('anomaly-daily-backfill could not determine a Pulumi stack name from pulumi-stack or pulumi-state-json; running drift-only anomalies.');
-                }
-                else {
-                    await runCollectDaily(stack, config.pulumiStateJsonPath, env, debug);
-                }
-            }
-        }
-        if (debug) {
-            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
-        }
-        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
-            silent: !debug,
-            ignoreReturnCode: true,
-            env,
-        });
-        if (output.exitCode !== 0) {
-            const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
-            if (envelope) {
-                throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
-            }
-            throw new Error(`finfocus ${args.join(' ')} failed with exit code ${output.exitCode}.\n` +
-                `Stderr: ${output.stderr}\n` +
-                `Stdout: ${output.stdout}`);
-        }
-        const report = parseAnomalyReport(output.stdout);
-        if (!report) {
-            main_core/* warning */.$e('finfocus cost anomalies JSON contains invalid counts or anomaly rows; skipping anomalies section.');
-            return undefined;
-        }
-        return report;
-    }
-    finally {
-        external_fs_.rmSync(historyDir, { recursive: true, force: true });
-    }
 }
 
 // EXTERNAL MODULE: ./src/totals.ts
@@ -46175,6 +46175,127 @@ ${resourceTable}${providerBreakdown}${actualCostSection}${anomaliesSection}${unp
     const fits = beforeLifecycle.length + supportLifecycleSection.length + afterLifecycle.length <= 65_536;
     return beforeLifecycle + (fits ? supportLifecycleSection : '') + afterLifecycle;
 }
+/**
+ * Renders a scheduled/push/workflow_dispatch cost drift report from the current
+ * run's sections and metadata. Omits PR-only diff / "Monthly change" rows and
+ * never reads anything from a previous issue body.
+ */
+function formatDriftReport(sections, meta, report, config) {
+    const { recommendations: recommendationsReport, actualCosts: actualCostReport, sustainability: sustainabilityReport, budget: budgetStatus, stateOnly: stateOnlyReport, anomalies: anomalyReport, } = sections;
+    const metaLines = [`- **Key:** \`${meta.key}\``];
+    if (meta.stack) {
+        metaLines.push(`- **Stack:** \`${meta.stack}\``);
+    }
+    if (meta.sha) {
+        metaLines.push(`- **Commit:** \`${meta.sha}\``);
+    }
+    if (meta.runUrl) {
+        metaLines.push(`- **Run:** [View workflow run](${meta.runUrl})`);
+    }
+    metaLines.push(`- **Run time:** ${meta.runTime}`);
+    const totals = report ? (0,src_totals/* monthlyTotals */.Pp)(report) : undefined;
+    const currency = stateOnlyReport?.summary.currency || totals?.currency || 'USD';
+    const projectedMonthly = stateOnlyReport?.summary.projectedMonthly ?? totals?.displayed;
+    const summaryRows = [];
+    if (projectedMonthly !== undefined) {
+        summaryRows.push(`| **Projected Monthly** | ${projectedMonthly.toFixed(2)} ${currency} |`);
+    }
+    if (actualCostReport) {
+        summaryRows.push(`| **Actual (${config?.actualCostsPeriod || '7d'})** | ${actualCostReport.total.toFixed(2)} ${actualCostReport.currency} |`);
+    }
+    else if (stateOnlyReport) {
+        summaryRows.push(`| **Actual month-to-date** | ${stateOnlyReport.summary.totalActualMTD.toFixed(2)} ${currency} |`);
+    }
+    const summaryTable = summaryRows.length > 0
+        ? `\n\n| Metric | Value |\n| :--- | ---: |\n${summaryRows.join('\n')}\n`
+        : '';
+    let resourceTable = '';
+    if (report) {
+        const resources = report.resources ?? report.summary?.resources ?? [];
+        if (resources.length > 0) {
+            const sortedResources = [...resources].sort((a, b) => b.monthly - a.monthly);
+            const isDetailed = config?.detailedComment === true;
+            if (isDetailed) {
+                const resourceRows = sortedResources
+                    .map((r) => {
+                    const name = r.resourceId.split('::').pop() || r.resourceId;
+                    const notes = r.notes ? `<br/>*${r.notes}*` : '';
+                    return `| ${name} | ${r.resourceType} | ${r.monthly.toFixed(2)} ${currency} | ${notes} |`;
+                })
+                    .join('\n');
+                resourceTable = `
+
+<details>
+<summary><strong>📋 Full Resource Breakdown</strong> (${sortedResources.length} resources)</summary>
+
+| Resource | Type | Monthly Cost | Notes |
+| :--- | :--- | ---: | :--- |
+${resourceRows}
+
+</details>
+`;
+            }
+            else {
+                const topResources = sortedResources.filter((r) => r.monthly > 0).slice(0, 10);
+                if (topResources.length > 0) {
+                    const resourceRows = topResources
+                        .map((r) => {
+                        const name = r.resourceId.split('::').pop() || r.resourceId;
+                        return `| ${name} | ${r.resourceType} | ${r.monthly.toFixed(2)} ${currency} |`;
+                    })
+                        .join('\n');
+                    resourceTable = `
+
+<details>
+<summary><strong>📊 Top Resources</strong> (${topResources.length} of ${resources.length})</summary>
+
+| Resource | Type | Monthly Cost |
+| :--- | :--- | ---: |
+${resourceRows}
+
+</details>
+`;
+                }
+            }
+        }
+    }
+    let actualCostSection = '';
+    if (actualCostReport && actualCostReport.items.length > 0) {
+        const actualRows = [...actualCostReport.items]
+            .sort((a, b) => b.cost - a.cost)
+            .map((item) => `| ${item.name} | ${item.cost.toFixed(2)} ${item.currency} |`)
+            .join('\n');
+        actualCostSection = `
+
+<details>
+<summary><strong>💵 Actual Costs</strong> (${actualCostReport.startDate} to ${actualCostReport.endDate})</summary>
+
+| ${config?.actualCostsGroupBy || 'Provider'} | Cost |
+| :--- | ---: |
+| **Total** | **${actualCostReport.total.toFixed(2)} ${actualCostReport.currency}** |
+${actualRows}
+
+</details>
+`;
+    }
+    const anomaliesSection = meta.anomaliesUnavailableReason
+        ? `\n\n### Cost Anomalies\n\n${meta.anomaliesUnavailableReason}\n`
+        : formatAnomaliesSection(anomalyReport, config?.maxResourcesDisplayed);
+    const budgetSection = formatBudgetSection(budgetStatus);
+    const unpricedResourcesSection = totals ? formatUnpricedResourcesSection(totals.errors) : '';
+    const stateOnlySection = stateOnlyReport ? formatStateOnlySection(stateOnlyReport) : '';
+    const recommendationsSection = formatRecommendationsSection(recommendationsReport);
+    const sustainabilitySection = sustainabilityReport
+        ? formatSustainabilitySection(sustainabilityReport, config, report)
+        : '';
+    return `## Scheduled Cost Drift Report
+
+${metaLines.join('\n')}${summaryTable}${budgetSection}${resourceTable}${actualCostSection}${anomaliesSection}${unpricedResourcesSection}${stateOnlySection}${recommendationsSection}${sustainabilitySection}
+
+---
+<sub>Estimates by [finfocus](https://github.com/rshade/finfocus)</sub>
+`;
+}
 
 ;// CONCATENATED MODULE: ./src/comment.ts
 
@@ -46250,6 +46371,248 @@ class Commenter {
     commentBody(report, config, sections) {
         const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
         return formatCommentBody(report, config, sections, `${this.marker}\n${label}`);
+    }
+}
+
+;// CONCATENATED MODULE: ./src/summary.ts
+
+/**
+ * Writes Markdown to `$GITHUB_STEP_SUMMARY` via `@actions/core`.
+ * No-op with a debug log when `GITHUB_STEP_SUMMARY` is unset.
+ */
+async function writeStepSummary(markdown) {
+    if (!process.env.GITHUB_STEP_SUMMARY?.trim()) {
+        main_core/* debug */.Yz('GITHUB_STEP_SUMMARY is not set; skipping step summary.');
+        return;
+    }
+    await main_core/* summary */.z.addRaw(markdown).write();
+}
+
+;// CONCATENATED MODULE: ./src/report-issue.ts
+
+
+
+
+const DEFAULT_DRIFT_REPORT_LABEL = 'finfocus-drift-report';
+const GITHUB_ISSUE_BODY_LIMIT = 65536;
+const DRIFT_REPORT_KEY_PATTERN = /^[A-Za-z0-9._:-]{1,64}$/;
+const DEFAULT_LABEL_COLOR = '0e8a16';
+const DEFAULT_LABEL_DESCRIPTION = 'Automated finfocus cost drift report';
+/**
+ * Returns true when the workflow event is a pull request event
+ * (`pull_request`, `pull_request_target`, or any payload carrying `pull_request`).
+ */
+function isPullRequestEvent(eventName, payload) {
+    if (eventName === 'pull_request' || eventName === 'pull_request_target') {
+        return true;
+    }
+    return Boolean(payload && payload.pull_request);
+}
+/**
+ * Validates and resolves the tracking issue key for a drift report.
+ * Priority: `drift-report-key` -> `pulumi-stack` -> stack in `pulumi-state-json` -> `'default'`.
+ */
+function resolveDriftReportKey(config) {
+    const explicit = config.driftReportKey?.trim();
+    if (explicit) {
+        if (!DRIFT_REPORT_KEY_PATTERN.test(explicit)) {
+            throw new Error(`Invalid drift-report-key "${explicit}". Use 1-64 letters, digits, dots, underscores, colons, or hyphens.`);
+        }
+        return explicit;
+    }
+    const stack = config.pulumiStack?.trim() || stackFromState(config.pulumiStateJsonPath);
+    if (stack && /^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+){0,2}$/.test(stack)) {
+        return stack;
+    }
+    return 'default';
+}
+/**
+ * Hidden HTML marker used solely to locate the open tracking issue.
+ */
+function buildDriftReportMarker(key) {
+    return `<!-- finfocus-drift-report:${key} -->`;
+}
+/**
+ * Builds drift report header metadata solely from the current run's context.
+ */
+function buildDriftReportMeta(key, options) {
+    const context = github_context;
+    const serverUrl = context.serverUrl || 'https://github.com';
+    const { owner, repo } = context.repo;
+    const runUrl = owner && repo && context.runId
+        ? `${serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`
+        : '';
+    return {
+        key,
+        stack: options?.stack,
+        sha: context.sha || '',
+        runUrl,
+        runTime: (options?.now ?? new Date()).toISOString(),
+        anomaliesUnavailableReason: options?.anomaliesUnavailableReason,
+    };
+}
+function replaceDetailsSection(markdown, summaryMatch, replacement) {
+    const pattern = new RegExp(`<details(?:\\s+open)?>\\s*<summary>[^<]*<strong>[^<]*(?:${summaryMatch})[\\s\\S]*?<\\/details>`, 'g');
+    return markdown.replace(pattern, replacement);
+}
+/**
+ * Combines the hidden marker and rendered report markdown, truncating anomaly
+ * and resource tables if the body would exceed GitHub's issue body limit.
+ * The marker and header are never dropped.
+ */
+function buildIssueBody(marker, markdown, meta, maxLength = GITHUB_ISSUE_BODY_LIMIT) {
+    const full = `${marker}\n${markdown}`;
+    if (full.length <= maxLength) {
+        return full;
+    }
+    const notice = '\n\n> [!NOTE]\n> This report was truncated to fit the GitHub issue body limit. ' +
+        (meta.runUrl
+            ? `See the [workflow step summary](${meta.runUrl}) and report artifact for full details.`
+            : 'See the workflow step summary and report artifact for full details.');
+    let body = full;
+    body = replaceDetailsSection(body, 'Cost Anomalies', '<details>\n<summary><strong>🚨 Cost Anomalies</strong> (truncated)</summary>\n\n' +
+        'Anomaly table truncated due to GitHub issue body size limit. ' +
+        'See the workflow step summary and report artifact.\n\n</details>');
+    if (body.length + notice.length > maxLength) {
+        body = replaceDetailsSection(body, 'Full Resource Breakdown|Top Resources', '<details>\n<summary><strong>📊 Resources</strong> (truncated)</summary>\n\n' +
+            'Resource table truncated due to GitHub issue body size limit. ' +
+            'See the workflow step summary and report artifact.\n\n</details>');
+    }
+    if (body.length + notice.length <= maxLength) {
+        return `${body}${notice}`;
+    }
+    const budget = Math.max(0, maxLength - notice.length);
+    const headerEnd = body.indexOf('\n\n', marker.length + 1);
+    const minKeep = headerEnd === -1 ? marker.length : headerEnd;
+    const keepLength = Math.max(minKeep, budget);
+    return `${body.slice(0, keepLength)}${notice}`.slice(0, maxLength);
+}
+function getHttpStatus(error) {
+    if (error && typeof error === 'object' && 'status' in error) {
+        const status = error.status;
+        return typeof status === 'number' ? status : undefined;
+    }
+    return undefined;
+}
+/** An overlapping run can create the label first; GitHub then answers 422 `already_exists`. */
+function isAlreadyExists(error) {
+    const errors = error
+        ?.response?.data?.errors;
+    return (getHttpStatus(error) === 422 && Boolean(errors?.some((item) => item.code === 'already_exists')));
+}
+function errorMessage(error) {
+    return error instanceof Error ? error.message : String(error);
+}
+const TRUSTED_ASSOCIATIONS = ['OWNER', 'MEMBER', 'COLLABORATOR'];
+/**
+ * The marker is public text, so anyone who can open an issue can copy it. Only
+ * an issue from a bot (the workflow token) or someone with repository access can
+ * be the tracking issue.
+ */
+function isTrustedAuthor(issue) {
+    return (issue.user?.type === 'Bot' || TRUSTED_ASSOCIATIONS.includes(issue.author_association ?? ''));
+}
+/**
+ * Upserts a single open tracking issue per drift-report key.
+ * The previous issue body is inspected only for the hidden marker; no content
+ * from it is ever parsed or carried forward into the new report.
+ */
+class IssueReporter {
+    async upsertIssue(report, token, meta, config, sections) {
+        if (!token?.trim()) {
+            main_core/* warning */.$e('github-token is empty; skipping drift report issue. Grant "permissions: issues: write" to create or update the tracking issue.');
+            return undefined;
+        }
+        const label = config?.driftReportLabel?.trim() || DEFAULT_DRIFT_REPORT_LABEL;
+        const marker = buildDriftReportMarker(meta.key);
+        const title = `Cost drift report: ${meta.key}`;
+        const rendered = formatDriftReport(sections ?? {}, meta, report, config);
+        const body = buildIssueBody(marker, rendered, meta);
+        const octokit = getOctokit(token);
+        const { owner, repo } = github_context.repo;
+        try {
+            await this.ensureLabel(octokit, owner, repo, label);
+            const issues = (await octokit.paginate(octokit.rest.issues.listForRepo, {
+                owner,
+                repo,
+                state: 'open',
+                per_page: 100,
+            }));
+            const existing = issues.find((item) => item.pull_request === undefined && item.body?.startsWith(marker) && isTrustedAuthor(item));
+            if (existing) {
+                main_core/* info */.pq(`Updating drift report issue #${existing.number} (${meta.key})`);
+                const hasLabel = existing.labels?.some((entry) => (typeof entry === 'string' ? entry : entry.name) === label);
+                if (!hasLabel) {
+                    await octokit.rest.issues.addLabels({
+                        owner,
+                        repo,
+                        issue_number: existing.number,
+                        labels: [label],
+                    });
+                }
+                const updated = await octokit.rest.issues.update({
+                    owner,
+                    repo,
+                    issue_number: existing.number,
+                    title,
+                    body,
+                });
+                return {
+                    number: updated.data.number,
+                    url: updated.data.html_url,
+                    created: false,
+                };
+            }
+            main_core/* info */.pq(`Creating drift report issue (${meta.key})`);
+            const created = await octokit.rest.issues.create({
+                owner,
+                repo,
+                title,
+                body,
+                labels: [label],
+            });
+            return {
+                number: created.data.number,
+                url: created.data.html_url,
+                created: true,
+            };
+        }
+        catch (error) {
+            const status = getHttpStatus(error);
+            if (status === 403 || status === 404) {
+                main_core/* warning */.$e(`Failed to upsert drift report issue (HTTP ${status}). ` +
+                    'Ensure the workflow token has "permissions: issues: write". ' +
+                    `The step summary was already written. (${errorMessage(error)})`);
+                return undefined;
+            }
+            throw error;
+        }
+    }
+    async ensureLabel(octokit, owner, repo, label) {
+        try {
+            await octokit.rest.issues.getLabel({ owner, repo, name: label });
+        }
+        catch (error) {
+            if (getHttpStatus(error) === 404) {
+                main_core/* info */.pq(`Creating label "${label}" for drift report issues`);
+                try {
+                    await octokit.rest.issues.createLabel({
+                        owner,
+                        repo,
+                        name: label,
+                        color: DEFAULT_LABEL_COLOR,
+                        description: DEFAULT_LABEL_DESCRIPTION,
+                    });
+                }
+                catch (createError) {
+                    if (!isAlreadyExists(createError)) {
+                        throw createError;
+                    }
+                }
+                return;
+            }
+            throw error;
+        }
     }
 }
 
@@ -46572,6 +46935,10 @@ function objectField(parent, key) {
 
 
 
+
+
+
+
 function parseBoolean(value, defaultValue) {
     if (!value || value.trim() === '')
         return defaultValue;
@@ -46739,6 +47106,10 @@ async function run() {
         const includeActualCosts = parseBoolean(includeActualCostsRaw, false);
         const includeAnomalies = parseBoolean(main_core/* getInput */.V4('include_anomalies'), false);
         const anomalyDailyBackfill = parseBoolean(main_core/* getInput */.V4('anomaly_daily_backfill'), false);
+        const driftReport = parseBoolean(main_core/* getInput */.V4('drift_report'), false);
+        const driftReportKey = main_core/* getInput */.V4('drift_report_key') || '';
+        const driftReportLabel = main_core/* getInput */.V4('drift_report_label') || 'finfocus-drift-report';
+        const driftReportIssue = parseBoolean(main_core/* getInput */.V4('drift_report_issue'), true);
         const actualCostsPeriod = main_core/* getInput */.V4('actual_costs_period') || '7d';
         const pulumiStateJsonPath = main_core/* getInput */.V4('pulumi_state_json') || '';
         const terraformStatePath = main_core/* getInput */.V4('terraform_state') || '';
@@ -46809,6 +47180,10 @@ async function run() {
             includeActualCosts,
             includeAnomalies,
             anomalyDailyBackfill,
+            driftReport,
+            driftReportKey,
+            driftReportLabel,
+            driftReportIssue,
             actualCostsPeriod,
             pulumiStateJsonPath,
             terraformStatePath,
@@ -46904,6 +47279,20 @@ async function run() {
             }
         }
         validateBudgetScope(config);
+        const driftReportActive = Boolean(config.driftReport) &&
+            !isPullRequestEvent(github_context.eventName, github_context.payload);
+        if (config.driftReport && !driftReportActive) {
+            main_core/* info */.pq('drift-report is ignored on pull request events.');
+        }
+        if (driftReportActive) {
+            if (!config.stateOnly) {
+                throw new Error('drift-report requires state-only: true and pulumi-state-json. Export the stack state with `pulumi stack export > state.json`.');
+            }
+            if (!config.pulumiStateJsonPath || !external_fs_.existsSync(config.pulumiStateJsonPath)) {
+                throw new Error(`drift-report requires an existing pulumi-state-json file (got "${config.pulumiStateJsonPath || '(empty)'}"). Export the stack state with \`pulumi stack export > state.json\`.`);
+            }
+            config.includeAnomalies = true;
+        }
         const pushCheck = validateCostPushInputs(config);
         if (pushCheck.error) {
             throw new Error(pushCheck.error);
@@ -47261,14 +47650,22 @@ async function run() {
             main_core/* endGroup */.N4();
         }
         let anomalyReport;
+        let anomaliesUnavailableReason;
         if (config.includeAnomalies) {
             main_core/* info */.pq('');
             main_core/* startGroup */.Oh('🚨 Running cost anomaly detection');
-            anomalyReport = await analyzer.runAnomalies(config, installedVersion);
-            if (anomalyReport) {
-                main_core/* setOutput */.uH('anomaly-count', anomalyReport.anomalies.length.toString());
-                main_core/* setOutput */.uH('anomalies-considered', anomalyReport.considered.toString());
-                main_core/* info */.pq(`🚨 Anomalies: ${anomalyReport.anomalies.length} found among ${anomalyReport.considered} resources`);
+            const version = installedVersion ?? (await (0,install/* getFinfocusVersion */.g5)());
+            if (driftReportActive && !(0,install/* isAtLeastVersion */.LE)(version, ANOMALIES_MIN_VERSION)) {
+                anomaliesUnavailableReason = `Cost anomalies require finfocus v${ANOMALIES_MIN_VERSION} or later.`;
+                main_core/* warning */.$e(`include-anomalies needs finfocus v${ANOMALIES_MIN_VERSION} or later`);
+            }
+            else {
+                anomalyReport = await analyzer.runAnomalies(config, version);
+                if (anomalyReport) {
+                    main_core/* setOutput */.uH('anomaly-count', anomalyReport.anomalies.length.toString());
+                    main_core/* setOutput */.uH('anomalies-considered', anomalyReport.considered.toString());
+                    main_core/* info */.pq(`🚨 Anomalies: ${anomalyReport.anomalies.length} found among ${anomalyReport.considered} resources`);
+                }
             }
             main_core/* endGroup */.N4();
         }
@@ -47474,7 +47871,7 @@ async function run() {
                 bypassActor = verification.actor;
                 bypassBanner = formatBypassBanner(verification, gateFailures);
                 main_core/* warning */.$e(formatBypassWarning(verification, gateFailures));
-                await main_core/* summary */.z.addRaw(bypassBanner).write();
+                await writeStepSummary(bypassBanner);
             }
             else {
                 main_core/* warning */.$e(`Bypass label "${config.bypassLabel}" did not authorize a bypass: ${verification.reason}`);
@@ -47487,21 +47884,21 @@ async function run() {
         }
         main_core/* setOutput */.uH('gate-bypassed', gateBypassed ? 'true' : 'false');
         main_core/* setOutput */.uH('gate-bypass-actor', bypassActor);
+        const commentSections = {
+            recommendations: recommendationsReport,
+            actualCosts: actualCostReport,
+            sustainability: sustainabilityReport,
+            budget: budgetStatus,
+            estimate: estimateReport,
+            cluster: clusterReport,
+            stateOnly: stateOnlyReport,
+            anomalies: anomalyReport,
+            bypassBanner,
+        };
         const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
         const shouldPost = config.postComment && Boolean(config.githubToken);
         if (commentPath || shouldPost) {
             const commentReport = (0,display/* annotateReportForComment */.NX)(report, projectedInput, config);
-            const commentSections = {
-                recommendations: recommendationsReport,
-                actualCosts: actualCostReport,
-                sustainability: sustainabilityReport,
-                budget: budgetStatus,
-                estimate: estimateReport,
-                cluster: clusterReport,
-                stateOnly: stateOnlyReport,
-                anomalies: anomalyReport,
-                bypassBanner,
-            };
             if (commentPath) {
                 main_core/* info */.pq('');
                 main_core/* startGroup */.Oh('💬 Writing PR comment body');
@@ -47521,6 +47918,32 @@ async function run() {
             }
             else if (config.postComment) {
                 main_core/* info */.pq('post-comment is set but github-token is empty. Skipping the GitHub comment.');
+            }
+        }
+        if (driftReportActive) {
+            const driftKey = resolveDriftReportKey(config);
+            const driftStack = config.pulumiStack?.trim() || stackFromState(config.pulumiStateJsonPath);
+            const driftMeta = buildDriftReportMeta(driftKey, {
+                stack: driftStack,
+                anomaliesUnavailableReason,
+            });
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('📝 Writing drift report step summary');
+            const driftMarkdown = formatDriftReport(commentSections, driftMeta, report, config);
+            await writeStepSummary(driftMarkdown);
+            main_core/* endGroup */.N4();
+            main_core/* setOutput */.uH('drift-report-issue-number', '');
+            main_core/* setOutput */.uH('drift-report-issue-url', '');
+            if (config.driftReportIssue) {
+                main_core/* info */.pq('');
+                main_core/* startGroup */.Oh('📌 Upserting drift report tracking issue');
+                const issueReporter = new IssueReporter();
+                const issueResult = await issueReporter.upsertIssue(report, config.githubToken, driftMeta, config, commentSections);
+                if (issueResult) {
+                    main_core/* setOutput */.uH('drift-report-issue-number', String(issueResult.number));
+                    main_core/* setOutput */.uH('drift-report-issue-url', issueResult.url);
+                }
+                main_core/* endGroup */.N4();
             }
         }
         if (!gateBypassed) {

@@ -1,4 +1,4 @@
-import { FinfocusReport, ActionConfiguration, EquivalencyMetrics, Recommendation, EstimateReport, AnomalyReport, CommentSections } from './types.js';
+import { FinfocusReport, ActionConfiguration, EquivalencyMetrics, Recommendation, EstimateReport, AnomalyReport, CommentSections, DriftReportMeta } from './types.js';
 /**
  * Calculate achievable savings from recommendations by taking the max per resource+action_type group.
  *
@@ -59,3 +59,9 @@ export declare function formatAnomaliesSection(report?: AnomalyReport, maxRows?:
  * @returns A markdown string containing the assembled comment body.
  */
 export declare function formatCommentBody(report: FinfocusReport, config?: ActionConfiguration, sections?: CommentSections, prefix?: string): string;
+/**
+ * Renders a scheduled/push/workflow_dispatch cost drift report from the current
+ * run's sections and metadata. Omits PR-only diff / "Monthly change" rows and
+ * never reads anything from a previous issue body.
+ */
+export declare function formatDriftReport(sections: CommentSections, meta: DriftReportMeta, report?: FinfocusReport, config?: ActionConfiguration): string;

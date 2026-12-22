@@ -99,6 +99,14 @@ export interface ActionConfiguration {
     includeAnomalies?: boolean;
     /** Backfill a fresh run-scoped daily cost store via `cost history collect-daily` (finfocus v0.5.5+). */
     anomalyDailyBackfill?: boolean;
+    /** Write a scheduled/push/workflow_dispatch drift report to step summary and optional tracking issue. */
+    driftReport?: boolean;
+    /** Key naming the drift report tracking issue; defaults to pulumi-stack, state URN stack, or 'default'. */
+    driftReportKey?: string;
+    /** Label applied to the drift report tracking issue. */
+    driftReportLabel?: string;
+    /** Upsert one open tracking issue for the drift report (true/false). */
+    driftReportIssue?: boolean;
     /** Filled after analysis. */
     forecast?: {
         source: 'cli' | 'fallback';
@@ -516,6 +524,27 @@ export interface GateFailure {
 }
 export interface ICommenter {
     upsertComment(report: FinfocusReport, token: string, config?: ActionConfiguration, sections?: CommentSections): Promise<void>;
+}
+/**
+ * Header metadata for a scheduled/push/workflow_dispatch drift report,
+ * built solely from the current run's `github.context`.
+ */
+export interface DriftReportMeta {
+    key: string;
+    stack?: string;
+    sha: string;
+    runUrl: string;
+    runTime: string;
+    /** Set when finfocus < v0.5.4 prevented running cost anomalies. */
+    anomaliesUnavailableReason?: string;
+}
+export interface DriftIssueResult {
+    number: number;
+    url: string;
+    created: boolean;
+}
+export interface IIssueReporter {
+    upsertIssue(report: FinfocusReport, token: string, meta: DriftReportMeta, config?: ActionConfiguration, sections?: CommentSections): Promise<DriftIssueResult | undefined>;
 }
 /**
  * Exit codes the action uses when checking budget thresholds.

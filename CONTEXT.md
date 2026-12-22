@@ -67,6 +67,9 @@ hide rows from the comment.
 - **Format**: Generates markdown tables, TUI-style budget boxes, progress bars,
   and plugin decline notes
 - **Comment**: Upserts PR comments with cost analysis (via GitHub API)
+- **Drift Report**: On non-PR events with `drift-report: true`, writes the
+  cost drift report to `$GITHUB_STEP_SUMMARY` and upserts one open tracking
+  issue identified by a hidden marker (via GitHub API, `issues: write`)
 - **Guard**: Fails the workflow when `fail-on-cost-increase`,
   `fail-on-budget-breach`, or `fail-on-carbon-increase` is exceeded
 - **Export**: Sets step outputs and, with `generate-artifact`, writes a JSON or
@@ -132,8 +135,8 @@ finfocus-action
   │    └─ Resolve finfocus-version: latest
   │
   ├─> GitHub API (via @actions/github)
-  │    ├─ Read: PR number, existing comments
-  │    └─ Write: Create/update PR comments
+  │    ├─ Read: PR number, existing comments, open drift report issues/labels
+  │    └─ Write: Create/update PR comments, drift report tracking issue/label (`issues: write`)
   │
   └─> GitHub Actions Runtime (via @actions/core)
        ├─ Inputs: Read workflow configuration
@@ -147,8 +150,13 @@ finfocus-action
 **Standard Mode (default)**:
 
 ```text
-Install finfocus → Run cost analysis → Post PR comment → Check guardrails
+Install finfocus → Run cost analysis → Post PR comment (or drift report) → Check guardrails
 ```
+
+With `drift-report: true` on non-PR events (`schedule`, `push`,
+`workflow_dispatch`), standard mode uses the same analysis flow with a step
+summary and tracking-issue sink instead of a PR comment. It is not a separate
+CLI mode, and the previous tracking issue body is never read back as state.
 
 **Analyzer Mode** (`analyzer-mode: true`):
 
