@@ -6,9 +6,30 @@ import * as os from 'os';
 import { IPluginManager, ActionConfiguration } from './types.js';
 import { assertInstallablePlugin, parsePluginSpec, registryNamesFromList } from './plugin-specs.js';
 
+function pluginInstallEnv(githubToken?: string): Record<string, string> | undefined {
+  const token = githubToken?.trim();
+  if (!token || process.env.GITHUB_TOKEN?.trim()) {
+    return undefined;
+  }
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) {
+      env[key] = value;
+    }
+  }
+  env.GITHUB_TOKEN = token;
+  return env;
+}
+
+/** finfocus has no anonymous fallback, so a GitHub Enterprise Server token fails the install. */
+function tokenRejected(stderr: string): boolean {
+  return /unexpected status: 401\b/.test(stderr);
+}
+
 export class PluginManager implements IPluginManager {
   async installPlugins(plugins: string[], config?: ActionConfiguration): Promise<void> {
     const debug = config?.debug === true;
+    let installEnv = pluginInstallEnv(config?.githubToken);
 
     if (debug) {
       core.info(`=== PluginManager: Starting plugin installation ===`);
@@ -46,10 +67,19 @@ export class PluginManager implements IPluginManager {
 
       try {
         const installStart = Date.now();
-        const output = await exec.getExecOutput('finfocus', args, {
-          silent: !debug,
-          ignoreReturnCode: true,
-        });
+        const options = { silent: !debug, ignoreReturnCode: true };
+        let output = await exec.getExecOutput(
+          'finfocus',
+          args,
+          installEnv ? { ...options, env: installEnv } : options,
+        );
+        if (installEnv && output.exitCode !== 0 && tokenRejected(output.stderr)) {
+          core.warning(
+            `GitHub rejected github-token while installing ${trimmedPlugin} (HTTP 401). Retrying without it.`,
+          );
+          installEnv = undefined;
+          output = await exec.getExecOutput('finfocus', args, options);
+        }
 
         if (debug) {
           core.info(`  Installation took: ${Date.now() - installStart}ms`);
