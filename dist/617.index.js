@@ -6,11 +6,13 @@ export const modules = {
 /***/ ((__unused_webpack_module, __webpack_exports__, __webpack_require__) => {
 
 /* harmony export */ __webpack_require__.d(__webpack_exports__, {
+/* harmony export */   carbonPercentHasNoBaseline: () => (/* binding */ carbonPercentHasNoBaseline),
 /* harmony export */   checkBudgetThreshold: () => (/* binding */ checkBudgetThreshold),
 /* harmony export */   checkBudgetThresholdWithExitCodes: () => (/* binding */ checkBudgetThresholdWithExitCodes),
 /* harmony export */   checkCarbonThreshold: () => (/* binding */ checkCarbonThreshold),
 /* harmony export */   checkPluginBudgets: () => (/* binding */ checkPluginBudgets),
 /* harmony export */   checkStackBudget: () => (/* binding */ checkStackBudget),
+/* harmony export */   isCarbonThreshold: () => (/* binding */ isCarbonThreshold),
 /* harmony export */   pluginStackCurrencyError: () => (/* binding */ pluginStackCurrencyError),
 /* harmony export */   stackTotalError: () => (/* binding */ stackTotalError)
 /* harmony export */ });
@@ -206,6 +208,14 @@ function checkThreshold(threshold, diff, currency) {
     }
     return false;
 }
+/** Absolute carbon thresholds: "10", "10kg", "10.5kgCO2e". */
+const CARBON_ABSOLUTE = /^(\d+(\.\d{1,2})?)(kg|kgCO2e)?$/i;
+/** Percent carbon thresholds: "10%". */
+const CARBON_PERCENT = /^(\d+(\.\d{1,2})?)%$/;
+/** Whether `checkCarbonThreshold` can evaluate this threshold. */
+function isCarbonThreshold(threshold) {
+    return CARBON_ABSOLUTE.test(threshold) || CARBON_PERCENT.test(threshold);
+}
 /**
  * Determines whether a carbon threshold is exceeded.
  *
@@ -219,12 +229,8 @@ function checkThreshold(threshold, diff, currency) {
 function checkCarbonThreshold(threshold, diff, baseTotal) {
     if (!threshold)
         return false;
-    // Pattern for absolute: "10kg", "10.5kgCO2e", etc.
-    // Pattern for percent: "10%"
-    const absRegex = /^(\d+(\.\d{1,2})?)(kg|kgCO2e)?$/i;
-    const pctRegex = /^(\d+(\.\d{1,2})?)%$/;
-    const absMatch = threshold.match(absRegex);
-    const pctMatch = threshold.match(pctRegex);
+    const absMatch = threshold.match(CARBON_ABSOLUTE);
+    const pctMatch = threshold.match(CARBON_PERCENT);
     if (absMatch) {
         const limitValue = parseFloat(absMatch[1]);
         return diff > limitValue;
@@ -238,6 +244,13 @@ function checkCarbonThreshold(threshold, diff, baseTotal) {
     }
     _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(`Malformed carbon threshold input: "${threshold}". Expected format like "10kg" or "10%". Skipping guardrail.`);
     return false;
+}
+/**
+ * Whether a percent carbon threshold cannot judge this increase because the
+ * baseline is zero, as with a plan that only creates resources.
+ */
+function carbonPercentHasNoBaseline(threshold, diff, baseTotal) {
+    return threshold.trim().endsWith('%') && diff > 0 && baseTotal <= 0;
 }
 /**
  * Returns why `budget-scope: stack` cannot evaluate a report's stack total, or

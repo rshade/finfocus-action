@@ -111,7 +111,7 @@ inputs:
     required: false
     default: 'true'
   fail-on-carbon-increase:
-    description: 'Threshold (e.g., "10%", "10kg") to fail if the carbon footprint increases. Skipped when finfocus does not report a carbon diff. The comment omits Carbon Change in that case.'
+    description: 'Threshold (e.g., "10%", "10kg") to fail if the carbon footprint increases. Requires finfocus v0.5.16 or later to compute a carbon diff from beforeSustainability; older versions skip the check with a warning and omit Carbon Change from the comment.'
     required: false
     default: ''
   budget-amount:

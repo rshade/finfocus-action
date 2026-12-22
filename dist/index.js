@@ -38647,6 +38647,99 @@ function sumCarbonFootprint(resources, warn = true) {
     }
     return totalCO2e;
 }
+/** Whether the after side can be compared with a before side. A delete has none. */
+function hasUsableAfterCarbon(resource) {
+    if ((resource.operation ?? resource.change) === 'delete') {
+        return true;
+    }
+    const after = resource.sustainability?.carbon_footprint;
+    if (after?.value === undefined || after.value === null) {
+        return false;
+    }
+    return after.value === 0 || normalizeCarbonToKg(after.value, after.unit) !== undefined;
+}
+/**
+ * Whether finfocus has no carbon data for a changed resource, before or after,
+ * as for an IAM role. Any error other than "no cost data" means the footprint is
+ * unknown, not absent.
+ */
+function hasNoCarbonData(resource) {
+    return (typeof resource.sustainability?.carbon_footprint?.value !== 'number' &&
+        typeof resource.beforeSustainability?.carbon_footprint?.value !== 'number' &&
+        [resource.error, resource.beforeError].every((error) => !error || error.code === 'NO_COST_DATA'));
+}
+/**
+ * Computes the plan-level carbon footprint diff (after minus before, in kgCO2e)
+ * from finfocus v0.5.16+ `beforeSustainability` entries.
+ *
+ * Returns `undefined` when:
+ * - No plan resource carries `beforeSustainability` (older finfocus < v0.5.16).
+ * - Any carbon footprint, before or after, is missing where the other side has
+ *   one, or has an unknown unit or invalid value.
+ *
+ * A changed resource with no carbon data on either side adds 0.
+ *
+ * For `create` resources in a report that uses `beforeSustainability`, before-side
+ * carbon is treated as 0, and a create without carbon data adds 0, unless no
+ * create in the plan has any. `same` rows and unchanged stack resources contribute 0
+ * to the diff.
+ */
+function calculateCarbonDiff(planResources, planAfterCO2e, supportsBefore) {
+    const hasAnyBefore = planResources.some((resource) => resource.beforeSustainability !== undefined && resource.beforeSustainability !== null);
+    // Creates have a known zero baseline even though the CLI omits their old metrics.
+    const hasCreateWithCarbon = planResources.some((resource) => (resource.operation ?? resource.change) === 'create' &&
+        typeof resource.sustainability?.carbon_footprint?.value === 'number');
+    if (!hasAnyBefore && !(supportsBefore && hasCreateWithCarbon)) {
+        return undefined;
+    }
+    let planBeforeCO2e = 0;
+    let withoutCarbonData = 0;
+    for (const resource of planResources) {
+        const label = `${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}`.trim();
+        const before = resource.beforeSustainability;
+        if ((resource.operation ?? resource.change) === 'same') {
+            planBeforeCO2e += sumCarbonFootprint([resource], false);
+            continue;
+        }
+        if (hasNoCarbonData(resource)) {
+            withoutCarbonData += 1;
+            continue;
+        }
+        if (!hasUsableAfterCarbon(resource)) {
+            main_core/* warning */.$e(`Cannot calculate carbon diff: ${label} has no usable carbon footprint after the change. Skipping carbon diff.`);
+            return undefined;
+        }
+        if (before === undefined || before === null) {
+            const op = resource.operation ?? resource.change;
+            if (op === 'create') {
+                continue;
+            }
+            main_core/* warning */.$e(`Cannot calculate carbon diff: partial beforeSustainability data — non-create resource ${label} is missing beforeSustainability. Skipping carbon diff.`);
+            return undefined;
+        }
+        const footprint = before.carbon_footprint;
+        if (footprint?.value === undefined || footprint.value === null) {
+            main_core/* warning */.$e(`Cannot calculate carbon diff: beforeSustainability for ${label} has no carbon_footprint value. Skipping carbon diff.`);
+            return undefined;
+        }
+        if (footprint.value === 0) {
+            continue;
+        }
+        const kg = normalizeCarbonToKg(footprint.value, footprint.unit);
+        if (kg === undefined) {
+            const reason = Number.isFinite(footprint.value) && footprint.value >= 0
+                ? `unrecognized unit "${footprint.unit}"`
+                : 'invalid value';
+            main_core/* warning */.$e(`Cannot calculate carbon diff: beforeSustainability carbon_footprint for ${label} has ${reason} (value ${footprint.value}, unit "${footprint.unit}"). Skipping carbon diff.`);
+            return undefined;
+        }
+        planBeforeCO2e += kg;
+    }
+    if (withoutCarbonData > 0) {
+        main_core/* info */.pq(`Carbon change does not count ${withoutCarbonData} changed resource(s) with no carbon data before or after.`);
+    }
+    return planAfterCO2e - planBeforeCO2e;
+}
 const INPUT_LABELS = {
     'pulumi-plan': 'Pulumi plan file',
     'terraform-plan': 'Terraform plan file',
@@ -38806,16 +38899,20 @@ class Analyzer {
                 `Raw output: ${output.stdout.substring(0, 500)}...`, { cause: err });
         }
     }
-    calculateSustainabilityMetrics(report) {
+    calculateSustainabilityMetrics(report, supportsBefore = false) {
+        const planResources = report.resources ?? report.summary?.resources ?? [];
         const totalCO2e = sumCarbonFootprint((0,src_totals/* pricedResources */.b8)(report));
-        // finfocus projected JSON has a per-resource footprint and no carbon diff.
-        // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
+        const planAfterCO2e = (0,src_totals/* monthlyTotals */.Pp)(report).stack !== undefined
+            ? sumCarbonFootprint(planResources, false)
+            : totalCO2e;
+        const totalCO2eDiff = calculateCarbonDiff(planResources, planAfterCO2e, supportsBefore);
         // Both the footprint and displayed cost cover the same resources (plan plus
         // unchanged stack resources when the stack total is used).
         const totalCost = (0,src_totals/* monthlyTotals */.Pp)(report).displayed;
         const carbonIntensity = totalCost > 0 ? (totalCO2e * 1000) / totalCost : 0;
         return {
             totalCO2e,
+            totalCO2eDiff,
             carbonIntensity,
         };
     }
@@ -46022,9 +46119,10 @@ async function run() {
             main_core/* info */.pq(`Installation took: ${Date.now() - installStartTime}ms`);
         }
         main_core/* endGroup */.N4();
+        let installedVersion;
         const versionedInputs = (0,install/* versionedInputsInUse */.T2)(config);
         if (versionedInputs.length > 0) {
-            const installedVersion = await (0,install/* getFinfocusVersion */.g5)();
+            installedVersion = await (0,install/* getFinfocusVersion */.g5)();
             for (const input of versionedInputs) {
                 const versionError = (0,install/* inputVersionError */.D5)(input, installedVersion);
                 if (versionError) {
@@ -46194,7 +46292,7 @@ async function run() {
         if (config.includeSustainability) {
             main_core/* info */.pq('');
             main_core/* startGroup */.Oh('🌱 Running sustainability analysis');
-            const { totalCO2e, totalCO2eDiff, carbonIntensity } = analyzer.calculateSustainabilityMetrics(report);
+            const { totalCO2e, totalCO2eDiff, carbonIntensity } = analyzer.calculateSustainabilityMetrics(report, (0,install/* isAtLeastVersion */.LE)((installedVersion ??= await (0,install/* getFinfocusVersion */.g5)()), '0.5.16'));
             sustainabilityReport = {
                 totalCO2e,
                 totalCO2eDiff,
@@ -46436,13 +46534,18 @@ async function run() {
                 main_core/* warning */.$e('fail-on-carbon-increase is set, but finfocus did not report a carbon diff. The carbon guardrail was skipped.');
             }
             else {
-                const { checkCarbonThreshold } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
+                const { carbonPercentHasNoBaseline, checkCarbonThreshold, isCarbonThreshold } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
                 const baseTotal = sustainabilityReport.totalCO2e - sustainabilityReport.totalCO2eDiff;
                 const failed = checkCarbonThreshold(config.failOnCarbonIncrease, sustainabilityReport.totalCO2eDiff, baseTotal);
                 if (failed) {
                     throw new errors/* GuardrailError */.KW(`Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`);
                 }
-                main_core/* info */.pq(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
+                if (carbonPercentHasNoBaseline(config.failOnCarbonIncrease, sustainabilityReport.totalCO2eDiff, baseTotal)) {
+                    main_core/* warning */.$e(`fail-on-carbon-increase is ${config.failOnCarbonIncrease}, but there is no carbon before this change to compare with. The carbon guardrail was skipped; use an absolute threshold such as 10kg to gate new stacks.`);
+                }
+                else if (isCarbonThreshold(config.failOnCarbonIncrease)) {
+                    main_core/* info */.pq(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
+                }
             }
             main_core/* endGroup */.N4();
         }

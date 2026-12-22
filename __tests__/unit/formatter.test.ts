@@ -290,6 +290,54 @@ describe('formatCommentBody', () => {
     expect(result).toContain('313.75 miles');
   });
 
+  it('should show signed negative Carbon Change for a decrease', () => {
+    const sustainabilityReport = {
+      totalCO2e: 80,
+      totalCO2eDiff: -12.5,
+      carbonIntensity: 1.5,
+    };
+
+    const config: ActionConfiguration = {
+      includeSustainability: true,
+      sustainabilityEquivalents: false,
+    } as ActionConfiguration;
+
+    const result = formatCommentBody(
+      mockReport,
+      config,
+      undefined,
+      undefined,
+      sustainabilityReport,
+    );
+
+    expect(result).toContain('Carbon Change');
+    expect(result).toContain('-12.50 kgCO₂e/month');
+  });
+
+  it('should omit Carbon Change row when totalCO2eDiff is undefined', () => {
+    const sustainabilityReport = {
+      totalCO2e: 80,
+      totalCO2eDiff: undefined,
+      carbonIntensity: 1.5,
+    };
+
+    const config: ActionConfiguration = {
+      includeSustainability: true,
+      sustainabilityEquivalents: false,
+    } as ActionConfiguration;
+
+    const result = formatCommentBody(
+      mockReport,
+      config,
+      undefined,
+      undefined,
+      sustainabilityReport,
+    );
+
+    expect(result).toContain('Carbon Footprint');
+    expect(result).not.toContain('Carbon Change');
+  });
+
   describe('Budget Status Display', () => {
     it('should use GitHub alert syntax when budget is configured', () => {
       const budgetStatus = {

@@ -12,7 +12,7 @@ export declare function normalizeCarbonToKg(value: number, unit: string | undefi
 export declare function sumCarbonFootprint(resources: FinfocusResource[], warn?: boolean): number;
 export declare class Analyzer implements IAnalyzer {
     runAnalysis(planPath: string, config?: ActionConfiguration): Promise<FinfocusReport>;
-    calculateSustainabilityMetrics(report: FinfocusReport): {
+    calculateSustainabilityMetrics(report: FinfocusReport, supportsBefore?: boolean): {
         totalCO2e: number;
         totalCO2eDiff?: number;
         carbonIntensity: number;

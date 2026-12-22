@@ -101,6 +101,130 @@ export function sumCarbonFootprint(resources: FinfocusResource[], warn: boolean 
   return totalCO2e;
 }
 
+/** Whether the after side can be compared with a before side. A delete has none. */
+function hasUsableAfterCarbon(resource: FinfocusResource): boolean {
+  if ((resource.operation ?? resource.change) === 'delete') {
+    return true;
+  }
+  const after = resource.sustainability?.carbon_footprint;
+  if (after?.value === undefined || after.value === null) {
+    return false;
+  }
+  return after.value === 0 || normalizeCarbonToKg(after.value, after.unit) !== undefined;
+}
+
+/**
+ * Whether finfocus has no carbon data for a changed resource, before or after,
+ * as for an IAM role. Any error other than "no cost data" means the footprint is
+ * unknown, not absent.
+ */
+function hasNoCarbonData(resource: FinfocusResource): boolean {
+  return (
+    typeof resource.sustainability?.carbon_footprint?.value !== 'number' &&
+    typeof resource.beforeSustainability?.carbon_footprint?.value !== 'number' &&
+    [resource.error, resource.beforeError].every((error) => !error || error.code === 'NO_COST_DATA')
+  );
+}
+
+/**
+ * Computes the plan-level carbon footprint diff (after minus before, in kgCO2e)
+ * from finfocus v0.5.16+ `beforeSustainability` entries.
+ *
+ * Returns `undefined` when:
+ * - No plan resource carries `beforeSustainability` (older finfocus < v0.5.16).
+ * - Any carbon footprint, before or after, is missing where the other side has
+ *   one, or has an unknown unit or invalid value.
+ *
+ * A changed resource with no carbon data on either side adds 0.
+ *
+ * For `create` resources in a report that uses `beforeSustainability`, before-side
+ * carbon is treated as 0, and a create without carbon data adds 0, unless no
+ * create in the plan has any. `same` rows and unchanged stack resources contribute 0
+ * to the diff.
+ */
+function calculateCarbonDiff(
+  planResources: FinfocusResource[],
+  planAfterCO2e: number,
+  supportsBefore: boolean,
+): number | undefined {
+  const hasAnyBefore = planResources.some(
+    (resource) =>
+      resource.beforeSustainability !== undefined && resource.beforeSustainability !== null,
+  );
+  // Creates have a known zero baseline even though the CLI omits their old metrics.
+  const hasCreateWithCarbon = planResources.some(
+    (resource) =>
+      (resource.operation ?? resource.change) === 'create' &&
+      typeof resource.sustainability?.carbon_footprint?.value === 'number',
+  );
+  if (!hasAnyBefore && !(supportsBefore && hasCreateWithCarbon)) {
+    return undefined;
+  }
+
+  let planBeforeCO2e = 0;
+  let withoutCarbonData = 0;
+  for (const resource of planResources) {
+    const label = `${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}`.trim();
+    const before = resource.beforeSustainability;
+
+    if ((resource.operation ?? resource.change) === 'same') {
+      planBeforeCO2e += sumCarbonFootprint([resource], false);
+      continue;
+    }
+    if (hasNoCarbonData(resource)) {
+      withoutCarbonData += 1;
+      continue;
+    }
+    if (!hasUsableAfterCarbon(resource)) {
+      core.warning(
+        `Cannot calculate carbon diff: ${label} has no usable carbon footprint after the change. Skipping carbon diff.`,
+      );
+      return undefined;
+    }
+
+    if (before === undefined || before === null) {
+      const op = resource.operation ?? resource.change;
+      if (op === 'create') {
+        continue;
+      }
+      core.warning(
+        `Cannot calculate carbon diff: partial beforeSustainability data — non-create resource ${label} is missing beforeSustainability. Skipping carbon diff.`,
+      );
+      return undefined;
+    }
+
+    const footprint = before.carbon_footprint;
+    if (footprint?.value === undefined || footprint.value === null) {
+      core.warning(
+        `Cannot calculate carbon diff: beforeSustainability for ${label} has no carbon_footprint value. Skipping carbon diff.`,
+      );
+      return undefined;
+    }
+    if (footprint.value === 0) {
+      continue;
+    }
+    const kg = normalizeCarbonToKg(footprint.value, footprint.unit);
+    if (kg === undefined) {
+      const reason =
+        Number.isFinite(footprint.value) && footprint.value >= 0
+          ? `unrecognized unit "${footprint.unit}"`
+          : 'invalid value';
+      core.warning(
+        `Cannot calculate carbon diff: beforeSustainability carbon_footprint for ${label} has ${reason} (value ${footprint.value}, unit "${footprint.unit}"). Skipping carbon diff.`,
+      );
+      return undefined;
+    }
+    planBeforeCO2e += kg;
+  }
+
+  if (withoutCarbonData > 0) {
+    core.info(
+      `Carbon change does not count ${withoutCarbonData} changed resource(s) with no carbon data before or after.`,
+    );
+  }
+  return planAfterCO2e - planBeforeCO2e;
+}
+
 const INPUT_LABELS: Record<ProjectedInputKind, string> = {
   'pulumi-plan': 'Pulumi plan file',
   'terraform-plan': 'Terraform plan file',
@@ -288,15 +412,22 @@ export class Analyzer implements IAnalyzer {
     }
   }
 
-  calculateSustainabilityMetrics(report: FinfocusReport): {
+  calculateSustainabilityMetrics(
+    report: FinfocusReport,
+    supportsBefore = false,
+  ): {
     totalCO2e: number;
     totalCO2eDiff?: number;
     carbonIntensity: number;
   } {
+    const planResources = report.resources ?? report.summary?.resources ?? [];
     const totalCO2e = sumCarbonFootprint(pricedResources(report));
+    const planAfterCO2e =
+      monthlyTotals(report).stack !== undefined
+        ? sumCarbonFootprint(planResources, false)
+        : totalCO2e;
+    const totalCO2eDiff = calculateCarbonDiff(planResources, planAfterCO2e, supportsBefore);
 
-    // finfocus projected JSON has a per-resource footprint and no carbon diff.
-    // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
     // Both the footprint and displayed cost cover the same resources (plan plus
     // unchanged stack resources when the stack total is used).
     const totalCost = monthlyTotals(report).displayed;
@@ -304,6 +435,7 @@ export class Analyzer implements IAnalyzer {
 
     return {
       totalCO2e,
+      totalCO2eDiff,
       carbonIntensity,
     };
   }

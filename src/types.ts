@@ -218,6 +218,8 @@ export interface FinfocusResource {
   endDate?: string;
   sustainability?: FinfocusSustainabilityData;
   supportLifecycle?: ISupportLifecycle;
+  /** Before-side sustainability metrics for `update` or `delete` resources (finfocus v0.5.16+, #2492). */
+  beforeSustainability?: Record<string, FinfocusSustainabilityMetric>;
 }
 
 export interface EquivalencyMetrics {
@@ -341,7 +343,10 @@ export interface IAnalyzer {
     config: ActionConfiguration,
   ): Promise<void>;
   setupAnalyzerMode(config?: ActionConfiguration): Promise<void>;
-  calculateSustainabilityMetrics(report: FinfocusReport): {
+  calculateSustainabilityMetrics(
+    report: FinfocusReport,
+    supportsBefore?: boolean,
+  ): {
     totalCO2e: number;
     totalCO2eDiff?: number;
     carbonIntensity: number;
