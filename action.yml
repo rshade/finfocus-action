@@ -78,6 +78,22 @@ inputs:
     description: 'Backfill a fresh run-scoped daily cost store with `finfocus cost history collect-daily` before running cost anomalies (finfocus v0.5.5+). Requires pulumi-state-json. Below v0.5.5, warns and runs drift-only anomalies.'
     required: false
     default: 'false'
+  drift-report:
+    description: 'Write a scheduled/push/workflow_dispatch drift report to $GITHUB_STEP_SUMMARY and optionally upsert one tracking issue. Requires state-only: true and pulumi-state-json. Ignored on pull request events.'
+    required: false
+    default: 'false'
+  drift-report-key:
+    description: 'Key naming the drift report tracking issue. When empty, uses pulumi-stack, else the stack in pulumi-state-json, else default.'
+    required: false
+    default: ''
+  drift-report-label:
+    description: 'GitHub label applied to the drift report tracking issue.'
+    required: false
+    default: 'finfocus-drift-report'
+  drift-report-issue:
+    description: 'Whether to create or update the drift report tracking issue (true/false). When false, writes only the step summary.'
+    required: false
+    default: 'true'
   actual-costs-period:
     description: 'Time period for actual costs: 7d, 30d, mtd (month-to-date), or custom YYYY-MM-DD'
     required: false
@@ -345,6 +361,12 @@ outputs:
   gate-failures:
     description: 'JSON array of failed policy gates ({ gate, threshold, observed, message }).'
     value: ${{ steps.run.outputs.gate-failures }}
+  drift-report-issue-number:
+    description: 'Issue number of the created or updated drift report tracking issue, or empty when no issue was written.'
+    value: ${{ steps.run.outputs.drift-report-issue-number }}
+  drift-report-issue-url:
+    description: 'URL of the created or updated drift report tracking issue, or empty when no issue was written.'
+    value: ${{ steps.run.outputs.drift-report-issue-url }}
 
 runs:
   using: 'composite'
@@ -373,6 +395,10 @@ runs:
         INPUT_INCLUDE_ACTUAL_COSTS: ${{ inputs.include-actual-costs }}
         INPUT_INCLUDE_ANOMALIES: ${{ inputs.include-anomalies }}
         INPUT_ANOMALY_DAILY_BACKFILL: ${{ inputs.anomaly-daily-backfill }}
+        INPUT_DRIFT_REPORT: ${{ inputs.drift-report }}
+        INPUT_DRIFT_REPORT_KEY: ${{ inputs.drift-report-key }}
+        INPUT_DRIFT_REPORT_LABEL: ${{ inputs.drift-report-label }}
+        INPUT_DRIFT_REPORT_ISSUE: ${{ inputs.drift-report-issue }}
         INPUT_ACTUAL_COSTS_PERIOD: ${{ inputs.actual-costs-period }}
         INPUT_PULUMI_STATE_JSON: ${{ inputs.pulumi-state-json }}
         INPUT_TERRAFORM_STATE: ${{ inputs.terraform-state }}

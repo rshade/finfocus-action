@@ -3,6 +3,7 @@ import {
   calculateAchievableSavings,
   formatEstimateSection,
   formatAnomaliesSection,
+  formatDriftReport,
 } from '../../src/formatter.js';
 import {
   FinfocusReport,
@@ -1429,5 +1430,95 @@ describe('formatAnomaliesSection', () => {
     expect(section).toContain('| i-1 |');
     expect(section).not.toContain('| i-2 |');
     expect(section).toContain('and 2 more');
+  });
+});
+
+describe('formatDriftReport', () => {
+  const meta = {
+    key: 'prod',
+    stack: 'prod',
+    sha: 'abc1234',
+    runUrl: 'https://github.com/owner/repo/actions/runs/123',
+    runTime: '2026-12-21T06:17:00.000Z',
+  };
+
+  it('renders header metadata, state-only total, and omits PR diff rows', () => {
+    const output = formatDriftReport(
+      {
+        stateOnly: {
+          summary: {
+            totalActualMTD: 45.2,
+            projectedMonthly: 120.5,
+            projectedDelta: 10,
+            potentialSavings: 15,
+            currency: 'USD',
+          },
+        },
+      },
+      meta,
+      {
+        summary: { totalMonthly: 120.5, totalHourly: 0.165, currency: 'USD' },
+        diff: { monthly_cost_change: 10, percent_change: 9 },
+      },
+    );
+
+    expect(output).toContain('## Scheduled Cost Drift Report');
+    expect(output).toContain('**Key:** `prod`');
+    expect(output).toContain('**Stack:** `prod`');
+    expect(output).toContain('**Commit:** `abc1234`');
+    expect(output).toContain('https://github.com/owner/repo/actions/runs/123');
+    expect(output).toContain('2026-12-21T06:17:00.000Z');
+    expect(output).toContain('120.50 USD');
+    expect(output).toContain('45.20 USD');
+    expect(output).not.toContain('Cost Diff');
+    expect(output).not.toContain('% Change');
+    expect(output).not.toContain('Monthly change');
+  });
+
+  it('renders anomalies and actual costs when provided', () => {
+    const output = formatDriftReport(
+      {
+        actualCosts: {
+          total: 52.34,
+          currency: 'USD',
+          startDate: '2026-12-01',
+          endDate: '2026-12-21',
+          items: [{ name: 'aws', cost: 52.34, currency: 'USD' }],
+        },
+        anomalies: {
+          considered: 3,
+          anomalies: [
+            {
+              resource: 'urn:pulumi:prod::app::aws:ec2/instance:Instance::api',
+              type: 'aws:ec2/instance:Instance',
+              period: '2026-12',
+              baseline: 100,
+              observed: 150,
+              deviation: 50,
+              percentDrift: 50,
+              severity: 'warning',
+              method: 'drift',
+              currency: 'USD',
+            },
+          ],
+        },
+      },
+      meta,
+    );
+
+    expect(output).toContain('Actual Costs');
+    expect(output).toContain('52.34 USD');
+    expect(output).toContain('Cost Anomalies');
+    expect(output).toContain('| api |');
+  });
+
+  it('replaces anomalies section with one v0.5.4 gate line when unavailable', () => {
+    const output = formatDriftReport(
+      {},
+      { ...meta, anomaliesUnavailableReason: 'Cost anomalies require finfocus v0.5.4 or later.' },
+    );
+
+    expect(output).toContain('### Cost Anomalies');
+    expect(output).toContain('Cost anomalies require finfocus v0.5.4 or later.');
   });
 });

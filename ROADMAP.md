@@ -95,7 +95,7 @@ upstream finfocus feature first.
 
 ### Advanced Analytics
 
-- [ ] #153 Scheduled drift report to step summary and one tracking issue [L]
+- [x] #153 Scheduled drift report to step summary and one tracking issue [L]
 - **What-If Scenarios**: Simulate cost impact of configuration changes.
   Single-resource estimates shipped in #89 (`estimate-spec`); plan-based
   `--modify` is not exposed

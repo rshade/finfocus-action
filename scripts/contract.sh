@@ -1001,6 +1001,34 @@ EOF
     fi
   fi
 
+  # 26. Scheduled drift report contract check on v0.5.4+ (issue #153).
+  if version_at_least "$version" "0.5.4"; then
+    local drift_tmp="$tmp/drift-report"
+    mkdir -p "$drift_tmp"
+    local drift_summary="$drift_tmp/step-summary.md"
+    : > "$drift_summary"
+    GITHUB_REPOSITORY="${GITHUB_REPOSITORY:-local/contract}" \
+    GITHUB_EVENT_NAME="schedule" \
+    GITHUB_EVENT_PATH="" \
+    GITHUB_STEP_SUMMARY="$drift_summary" \
+    invoke_action "$drift_tmp" \
+      INPUT_GITHUB_TOKEN="" \
+      INPUT_STATE_ONLY="true" \
+      INPUT_PULUMI_STATE_JSON="$state_fixture" \
+      INPUT_PULUMI_PLAN_JSON="$drift_tmp/no-plan.json" \
+      INPUT_DRIFT_REPORT="true" \
+      INPUT_INCLUDE_ANOMALIES="true" \
+      INPUT_INCLUDE_RECOMMENDATIONS="false" \
+      INPUT_GENERATE_ARTIFACT="false"
+    if grep -q 'Scheduled Cost Drift Report' "$drift_summary" && grep -q 'Cost Anomalies' "$drift_summary"; then
+      pass "drift report: summary contains heading and anomalies section"
+    else
+      fail "drift report: summary missing heading or anomalies section"
+    fi
+  else
+    pass "drift report: skipped contract run on finfocus $version (< 0.5.4)"
+  fi
+
   echo
   if [ "$failures" -gt 0 ]; then
     echo "contract: $failures check(s) FAILED"

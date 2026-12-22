@@ -12,6 +12,7 @@ import {
   StateOnlyReport,
   AnomalyReport,
   CommentSections,
+  DriftReportMeta,
   isV041Diff,
 } from './types.js';
 import { normalizeCarbonToKg } from './analyze.js';
@@ -1066,4 +1067,150 @@ ${resourceTable}${providerBreakdown}${actualCostSection}${anomaliesSection}${unp
   const fits =
     beforeLifecycle.length + supportLifecycleSection.length + afterLifecycle.length <= 65_536;
   return beforeLifecycle + (fits ? supportLifecycleSection : '') + afterLifecycle;
+}
+
+/**
+ * Renders a scheduled/push/workflow_dispatch cost drift report from the current
+ * run's sections and metadata. Omits PR-only diff / "Monthly change" rows and
+ * never reads anything from a previous issue body.
+ */
+export function formatDriftReport(
+  sections: CommentSections,
+  meta: DriftReportMeta,
+  report?: FinfocusReport,
+  config?: ActionConfiguration,
+): string {
+  const {
+    recommendations: recommendationsReport,
+    actualCosts: actualCostReport,
+    sustainability: sustainabilityReport,
+    budget: budgetStatus,
+    stateOnly: stateOnlyReport,
+    anomalies: anomalyReport,
+  } = sections;
+
+  const metaLines: string[] = [`- **Key:** \`${meta.key}\``];
+  if (meta.stack) {
+    metaLines.push(`- **Stack:** \`${meta.stack}\``);
+  }
+  if (meta.sha) {
+    metaLines.push(`- **Commit:** \`${meta.sha}\``);
+  }
+  if (meta.runUrl) {
+    metaLines.push(`- **Run:** [View workflow run](${meta.runUrl})`);
+  }
+  metaLines.push(`- **Run time:** ${meta.runTime}`);
+
+  const totals = report ? monthlyTotals(report) : undefined;
+  const currency = stateOnlyReport?.summary.currency || totals?.currency || 'USD';
+  const projectedMonthly = stateOnlyReport?.summary.projectedMonthly ?? totals?.displayed;
+
+  const summaryRows: string[] = [];
+  if (projectedMonthly !== undefined) {
+    summaryRows.push(`| **Projected Monthly** | ${projectedMonthly.toFixed(2)} ${currency} |`);
+  }
+  if (actualCostReport) {
+    summaryRows.push(
+      `| **Actual (${config?.actualCostsPeriod || '7d'})** | ${actualCostReport.total.toFixed(2)} ${actualCostReport.currency} |`,
+    );
+  } else if (stateOnlyReport) {
+    summaryRows.push(
+      `| **Actual month-to-date** | ${stateOnlyReport.summary.totalActualMTD.toFixed(2)} ${currency} |`,
+    );
+  }
+
+  const summaryTable =
+    summaryRows.length > 0
+      ? `\n\n| Metric | Value |\n| :--- | ---: |\n${summaryRows.join('\n')}\n`
+      : '';
+
+  let resourceTable = '';
+  if (report) {
+    const resources = report.resources ?? report.summary?.resources ?? [];
+    if (resources.length > 0) {
+      const sortedResources = [...resources].sort((a, b) => b.monthly - a.monthly);
+      const isDetailed = config?.detailedComment === true;
+      if (isDetailed) {
+        const resourceRows = sortedResources
+          .map((r) => {
+            const name = r.resourceId.split('::').pop() || r.resourceId;
+            const notes = r.notes ? `<br/>*${r.notes}*` : '';
+            return `| ${name} | ${r.resourceType} | ${r.monthly.toFixed(2)} ${currency} | ${notes} |`;
+          })
+          .join('\n');
+        resourceTable = `
+
+<details>
+<summary><strong>📋 Full Resource Breakdown</strong> (${sortedResources.length} resources)</summary>
+
+| Resource | Type | Monthly Cost | Notes |
+| :--- | :--- | ---: | :--- |
+${resourceRows}
+
+</details>
+`;
+      } else {
+        const topResources = sortedResources.filter((r) => r.monthly > 0).slice(0, 10);
+        if (topResources.length > 0) {
+          const resourceRows = topResources
+            .map((r) => {
+              const name = r.resourceId.split('::').pop() || r.resourceId;
+              return `| ${name} | ${r.resourceType} | ${r.monthly.toFixed(2)} ${currency} |`;
+            })
+            .join('\n');
+          resourceTable = `
+
+<details>
+<summary><strong>📊 Top Resources</strong> (${topResources.length} of ${resources.length})</summary>
+
+| Resource | Type | Monthly Cost |
+| :--- | :--- | ---: |
+${resourceRows}
+
+</details>
+`;
+        }
+      }
+    }
+  }
+
+  let actualCostSection = '';
+  if (actualCostReport && actualCostReport.items.length > 0) {
+    const actualRows = [...actualCostReport.items]
+      .sort((a, b) => b.cost - a.cost)
+      .map((item) => `| ${item.name} | ${item.cost.toFixed(2)} ${item.currency} |`)
+      .join('\n');
+    actualCostSection = `
+
+<details>
+<summary><strong>💵 Actual Costs</strong> (${actualCostReport.startDate} to ${actualCostReport.endDate})</summary>
+
+| ${config?.actualCostsGroupBy || 'Provider'} | Cost |
+| :--- | ---: |
+| **Total** | **${actualCostReport.total.toFixed(2)} ${actualCostReport.currency}** |
+${actualRows}
+
+</details>
+`;
+  }
+
+  const anomaliesSection = meta.anomaliesUnavailableReason
+    ? `\n\n### Cost Anomalies\n\n${meta.anomaliesUnavailableReason}\n`
+    : formatAnomaliesSection(anomalyReport, config?.maxResourcesDisplayed);
+
+  const budgetSection = formatBudgetSection(budgetStatus);
+  const unpricedResourcesSection = totals ? formatUnpricedResourcesSection(totals.errors) : '';
+  const stateOnlySection = stateOnlyReport ? formatStateOnlySection(stateOnlyReport) : '';
+  const recommendationsSection = formatRecommendationsSection(recommendationsReport);
+  const sustainabilitySection = sustainabilityReport
+    ? formatSustainabilitySection(sustainabilityReport, config, report)
+    : '';
+
+  return `## Scheduled Cost Drift Report
+
+${metaLines.join('\n')}${summaryTable}${budgetSection}${resourceTable}${actualCostSection}${anomaliesSection}${unpricedResourcesSection}${stateOnlySection}${recommendationsSection}${sustainabilitySection}
+
+---
+<sub>Estimates by [finfocus](https://github.com/rshade/finfocus)</sub>
+`;
 }

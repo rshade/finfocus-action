@@ -1,4 +1,5 @@
 import * as core from '@actions/core';
+import * as github from '@actions/github';
 import * as fs from 'fs';
 import * as os from 'os';
 import {
@@ -25,13 +26,14 @@ import { reportFromStateOnly } from './v04.js';
 import { readVendorBudgets, vendorBudgetStatuses } from './vendor-budgets.js';
 import {
   Installer,
-  isAtLeastVersion,
   getFinfocusVersion,
   inputVersionError,
+  isAtLeastVersion,
   supportsForecastCommand,
   supportsForecastStateFlag,
   versionedInputsInUse,
 } from './install.js';
+import { ANOMALIES_MIN_VERSION, stackFromState } from './anomalies.js';
 import { runCostPush, validateCostPushInputs } from './cost-push.js';
 import {
   actualCostsSkipReason,
@@ -46,8 +48,15 @@ import { writeReportJson, writeReportNdjson } from './report-output.js';
 import { parseLifecycleWarningDays } from './lifecycle.js';
 import { extractForecastSeries, parseForecastGrowthRate, projectMonthlyCost } from './forecast.js';
 import { carbonOutputs, monthlyTotals, totalOutputs } from './totals.js';
-import { calculateAchievableSavings } from './formatter.js';
+import { calculateAchievableSavings, formatDriftReport } from './formatter.js';
 import { Commenter, parseCommentTag } from './comment.js';
+import { writeStepSummary } from './summary.js';
+import {
+  IssueReporter,
+  buildDriftReportMeta,
+  isPullRequestEvent,
+  resolveDriftReportKey,
+} from './report-issue.js';
 import {
   activeGuardrails,
   GuardrailError,
@@ -242,6 +251,10 @@ async function run(): Promise<void> {
     const includeActualCosts = parseBoolean(includeActualCostsRaw, false);
     const includeAnomalies = parseBoolean(core.getInput('include_anomalies'), false);
     const anomalyDailyBackfill = parseBoolean(core.getInput('anomaly_daily_backfill'), false);
+    const driftReport = parseBoolean(core.getInput('drift_report'), false);
+    const driftReportKey = core.getInput('drift_report_key') || '';
+    const driftReportLabel = core.getInput('drift_report_label') || 'finfocus-drift-report';
+    const driftReportIssue = parseBoolean(core.getInput('drift_report_issue'), true);
     const actualCostsPeriod = core.getInput('actual_costs_period') || '7d';
     const pulumiStateJsonPath = core.getInput('pulumi_state_json') || '';
     const terraformStatePath = core.getInput('terraform_state') || '';
@@ -322,6 +335,10 @@ async function run(): Promise<void> {
       includeActualCosts,
       includeAnomalies,
       anomalyDailyBackfill,
+      driftReport,
+      driftReportKey,
+      driftReportLabel,
+      driftReportIssue,
       actualCostsPeriod,
       pulumiStateJsonPath,
       terraformStatePath,
@@ -428,6 +445,25 @@ async function run(): Promise<void> {
     }
 
     validateBudgetScope(config);
+    const driftReportActive =
+      Boolean(config.driftReport) &&
+      !isPullRequestEvent(github.context.eventName, github.context.payload);
+    if (config.driftReport && !driftReportActive) {
+      core.info('drift-report is ignored on pull request events.');
+    }
+    if (driftReportActive) {
+      if (!config.stateOnly) {
+        throw new Error(
+          'drift-report requires state-only: true and pulumi-state-json. Export the stack state with `pulumi stack export > state.json`.',
+        );
+      }
+      if (!config.pulumiStateJsonPath || !fs.existsSync(config.pulumiStateJsonPath)) {
+        throw new Error(
+          `drift-report requires an existing pulumi-state-json file (got "${config.pulumiStateJsonPath || '(empty)'}"). Export the stack state with \`pulumi stack export > state.json\`.`,
+        );
+      }
+      config.includeAnomalies = true;
+    }
     const pushCheck = validateCostPushInputs(config);
     if (pushCheck.error) {
       throw new Error(pushCheck.error);
@@ -843,16 +879,23 @@ async function run(): Promise<void> {
     }
 
     let anomalyReport: AnomalyReport | undefined;
+    let anomaliesUnavailableReason: string | undefined;
     if (config.includeAnomalies) {
       core.info('');
       core.startGroup('🚨 Running cost anomaly detection');
-      anomalyReport = await analyzer.runAnomalies(config, installedVersion);
-      if (anomalyReport) {
-        core.setOutput('anomaly-count', anomalyReport.anomalies.length.toString());
-        core.setOutput('anomalies-considered', anomalyReport.considered.toString());
-        core.info(
-          `🚨 Anomalies: ${anomalyReport.anomalies.length} found among ${anomalyReport.considered} resources`,
-        );
+      const version = installedVersion ?? (await getFinfocusVersion());
+      if (driftReportActive && !isAtLeastVersion(version, ANOMALIES_MIN_VERSION)) {
+        anomaliesUnavailableReason = `Cost anomalies require finfocus v${ANOMALIES_MIN_VERSION} or later.`;
+        core.warning(`include-anomalies needs finfocus v${ANOMALIES_MIN_VERSION} or later`);
+      } else {
+        anomalyReport = await analyzer.runAnomalies(config, version);
+        if (anomalyReport) {
+          core.setOutput('anomaly-count', anomalyReport.anomalies.length.toString());
+          core.setOutput('anomalies-considered', anomalyReport.considered.toString());
+          core.info(
+            `🚨 Anomalies: ${anomalyReport.anomalies.length} found among ${anomalyReport.considered} resources`,
+          );
+        }
       }
       core.endGroup();
     }
@@ -1113,7 +1156,7 @@ async function run(): Promise<void> {
         bypassActor = verification.actor;
         bypassBanner = formatBypassBanner(verification, gateFailures);
         core.warning(formatBypassWarning(verification, gateFailures));
-        await core.summary.addRaw(bypassBanner).write();
+        await writeStepSummary(bypassBanner);
       } else {
         core.warning(
           `Bypass label "${config.bypassLabel}" did not authorize a bypass: ${verification.reason}`,
@@ -1130,21 +1173,21 @@ async function run(): Promise<void> {
     core.setOutput('gate-bypassed', gateBypassed ? 'true' : 'false');
     core.setOutput('gate-bypass-actor', bypassActor);
 
+    const commentSections: CommentSections = {
+      recommendations: recommendationsReport,
+      actualCosts: actualCostReport,
+      sustainability: sustainabilityReport,
+      budget: budgetStatus,
+      estimate: estimateReport,
+      cluster: clusterReport,
+      stateOnly: stateOnlyReport,
+      anomalies: anomalyReport,
+      bypassBanner,
+    };
     const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
     const shouldPost = config.postComment && Boolean(config.githubToken);
     if (commentPath || shouldPost) {
       const commentReport = annotateReportForComment(report, projectedInput, config);
-      const commentSections: CommentSections = {
-        recommendations: recommendationsReport,
-        actualCosts: actualCostReport,
-        sustainability: sustainabilityReport,
-        budget: budgetStatus,
-        estimate: estimateReport,
-        cluster: clusterReport,
-        stateOnly: stateOnlyReport,
-        anomalies: anomalyReport,
-        bypassBanner,
-      };
       if (commentPath) {
         core.info('');
         core.startGroup('💬 Writing PR comment body');
@@ -1163,6 +1206,41 @@ async function run(): Promise<void> {
         core.endGroup();
       } else if (config.postComment) {
         core.info('post-comment is set but github-token is empty. Skipping the GitHub comment.');
+      }
+    }
+
+    if (driftReportActive) {
+      const driftKey = resolveDriftReportKey(config);
+      const driftStack = config.pulumiStack?.trim() || stackFromState(config.pulumiStateJsonPath);
+      const driftMeta = buildDriftReportMeta(driftKey, {
+        stack: driftStack,
+        anomaliesUnavailableReason,
+      });
+
+      core.info('');
+      core.startGroup('📝 Writing drift report step summary');
+      const driftMarkdown = formatDriftReport(commentSections, driftMeta, report, config);
+      await writeStepSummary(driftMarkdown);
+      core.endGroup();
+
+      core.setOutput('drift-report-issue-number', '');
+      core.setOutput('drift-report-issue-url', '');
+      if (config.driftReportIssue) {
+        core.info('');
+        core.startGroup('📌 Upserting drift report tracking issue');
+        const issueReporter = new IssueReporter();
+        const issueResult = await issueReporter.upsertIssue(
+          report,
+          config.githubToken,
+          driftMeta,
+          config,
+          commentSections,
+        );
+        if (issueResult) {
+          core.setOutput('drift-report-issue-number', String(issueResult.number));
+          core.setOutput('drift-report-issue-url', issueResult.url);
+        }
+        core.endGroup();
       }
     }
 
