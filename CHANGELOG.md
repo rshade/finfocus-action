@@ -1,5 +1,24 @@
 # Changelog
 
+## [3.4.0](https://github.com/rshade/finfocus-action/compare/v3.3.0...v3.4.0) (2026-12-22)
+
+
+### Added
+
+* **anomalies:** add opt-in cost anomalies section ([#222](https://github.com/rshade/finfocus-action/issues/222)) ([6dee755](https://github.com/rshade/finfocus-action/commit/6dee7557dc044d56de98c1faceb45ea9e9a52f64)), refs [#152](https://github.com/rshade/finfocus-action/issues/152)
+* **budget:** add budget-scope input for stack-level gating ([#218](https://github.com/rshade/finfocus-action/issues/218)) ([f72cac1](https://github.com/rshade/finfocus-action/commit/f72cac18c3c5f2d3c889489a2c7157e172b40b76)), refs [#212](https://github.com/rshade/finfocus-action/issues/212)
+* **forecast:** delegate include-forecast to finfocus cost forecast ([#221](https://github.com/rshade/finfocus-action/issues/221)) ([11e64ff](https://github.com/rshade/finfocus-action/commit/11e64ff8be01811d58ea1c29c78b57a1c867503d)), refs [#151](https://github.com/rshade/finfocus-action/issues/151)
+* **guardrails:** add bypass-label override with recorded marker ([#220](https://github.com/rshade/finfocus-action/issues/220)) ([08c99b2](https://github.com/rshade/finfocus-action/commit/08c99b2f5275a77ed18bec9e07d21927bd46fe14)), refs [#139](https://github.com/rshade/finfocus-action/issues/139)
+* **report:** add scheduled drift report to step summary and tracking issue ([#223](https://github.com/rshade/finfocus-action/issues/223)) ([059ab44](https://github.com/rshade/finfocus-action/commit/059ab44e9c661c6532ab4d9474834570623ea976)), refs [#153](https://github.com/rshade/finfocus-action/issues/153)
+* **sustainability:** compute carbon diff from beforeSustainability ([#219](https://github.com/rshade/finfocus-action/issues/219)) ([188366d](https://github.com/rshade/finfocus-action/commit/188366d1395d81390f6ac07e6316df40808c8f1f)), refs [#194](https://github.com/rshade/finfocus-action/issues/194)
+
+
+### Fixed
+
+* **guardrails:** handle beforeError in fail-on-cost-increase ([#217](https://github.com/rshade/finfocus-action/issues/217)) ([8abd3e8](https://github.com/rshade/finfocus-action/commit/8abd3e8f7f298645ec52b895a4637c2b03746610)), refs [#209](https://github.com/rshade/finfocus-action/issues/209)
+* **install:** authenticate GitHub release lookups and plugin installs ([#214](https://github.com/rshade/finfocus-action/issues/214)) ([5fbf550](https://github.com/rshade/finfocus-action/commit/5fbf550aaa205ae59022f5267f5a2c2ef482991d)), refs [#211](https://github.com/rshade/finfocus-action/issues/211)
+* **sustainability:** include unchanged stack resources in carbon total ([#216](https://github.com/rshade/finfocus-action/issues/216)) ([857c167](https://github.com/rshade/finfocus-action/commit/857c167d9ca27604dc06a8d286fcd98585fa2520)), refs [#206](https://github.com/rshade/finfocus-action/issues/206)
+
 ## [3.3.0](https://github.com/rshade/finfocus-action/compare/v3.2.0...v3.3.0) (2026-12-21)
 
 
