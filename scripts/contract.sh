@@ -51,6 +51,10 @@ release_version() {
   "$BIN" --version | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' | head -n1
 }
 
+version_at_least() {
+  [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n1)" = "$2" ]
+}
+
 # Run dist/index.js with the release named by FINFOCUS_BIN in its own HOME
 # under $1, keeping its output in $1/action.log. Extra NAME=value arguments
 # override the default inputs. With ACTION_EXPECT_FAIL=1 the run must fail.
@@ -949,6 +953,26 @@ EOF
 
   # 23. Push mode reaches Pulumi Cloud login, or its version gate (issue #163).
   run_cost_push_action "$tmp"
+
+  # 24. cost forecast shape check (issue #151). On finfocus v0.4.5+, assert
+  # exit 0, a forecast series of length 4 (months 0..3), and numeric values.
+  local version
+  version=$(release_version)
+  if version_at_least "$version" "0.4.5"; then
+    run_cmd "$tmp/forecast.json" "$tmp/err" \
+      "$BIN" cost forecast --pulumi-json "$PLAN" --months 3 --no-history --output json
+    if [ "$EXIT" -eq 0 ] && jq -e '
+      (.finfocus // .) |
+      [.series[] | select(.name == "forecast")] |
+      length == 1 and (.[0].points | length == 4 and all(.[]; (.value | type) == "number" and (.time | type) == "string"))
+    ' "$tmp/forecast.json" >/dev/null; then
+      pass "cost forecast: exit 0, forecast series of length 4 with numeric values"
+    else
+      fail "cost forecast: exit=$EXIT err=$(tail -n1 "$tmp/err")"
+    fi
+  else
+    pass "cost forecast: skipped CLI call on finfocus $version (< 0.4.5)"
+  fi
 
   echo
   if [ "$failures" -gt 0 ]; then

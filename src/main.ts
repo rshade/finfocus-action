@@ -26,6 +26,8 @@ import {
   isAtLeastVersion,
   getFinfocusVersion,
   inputVersionError,
+  supportsForecastCommand,
+  supportsForecastStateFlag,
   versionedInputsInUse,
 } from './install.js';
 import { runCostPush, validateCostPushInputs } from './cost-push.js';
@@ -39,8 +41,8 @@ import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
 import { Analyzer, sumCarbonFootprint } from './analyze.js';
 import { writeReportJson, writeReportNdjson } from './report-output.js';
-import { projectMonthlyCost } from './forecast.js';
 import { parseLifecycleWarningDays } from './lifecycle.js';
+import { extractForecastSeries, parseForecastGrowthRate, projectMonthlyCost } from './forecast.js';
 import { carbonOutputs, monthlyTotals, totalOutputs } from './totals.js';
 import { calculateAchievableSavings } from './formatter.js';
 import { Commenter, parseCommentTag } from './comment.js';
@@ -286,7 +288,12 @@ async function run(): Promise<void> {
     const includeForecast = parseBoolean(core.getInput('include_forecast'), false);
     const forecastMonths = parseForecastMonths(core.getInput('forecast_months'));
     const lifecycleWarningDays = readLifecycleWarningDays(core.getInput('lifecycle_warning_days'));
-    const growthModel = parseGrowthModel(core.getInput('growth_model'));
+    const forecastGrowthRate = parseForecastGrowthRate(core.getInput('forecast_growth_rate'));
+    const growthModelRaw = core.getInput('growth_model');
+    if (growthModelRaw && growthModelRaw.trim() !== '' && growthModelRaw.trim() !== 'linear') {
+      core.warning('growth-model is deprecated and ignored; set forecast-growth-rate.');
+    }
+    const growthModel = parseGrowthModel(growthModelRaw);
     if (outputFormatInput !== 'json' && outputFormatInput !== 'ndjson') {
       core.warning(`output-format "${outputFormatInput}" is not json or ndjson. Using json.`);
     }
@@ -349,6 +356,7 @@ async function run(): Promise<void> {
       outputFormat,
       includeForecast,
       forecastMonths,
+      forecastGrowthRate,
       growthModel,
       lifecycleWarningDays,
     };
@@ -578,13 +586,84 @@ async function run(): Promise<void> {
     if (config.includeForecast) {
       const months = config.forecastMonths ?? 3;
       const model = config.growthModel ?? 'linear';
-      const projected = projectMonthlyCost(totals.displayed, 0, months, model);
-      config.forecast = { months, model, growthRate: 0, projected };
-      core.setOutput('monthly-growth-rate', '0');
-      core.setOutput('forecast-monthly', projected.toFixed(2));
-      core.info(
-        `Forecast holds ${projected.toFixed(2)} ${currency} for ${months} months. No cost history, so the growth rate is 0.`,
-      );
+      const version = installedVersion ?? (await getFinfocusVersion());
+      const useFallback = (fallbackReason: string): void => {
+        if (config!.forecastGrowthRate !== undefined) {
+          core.warning(
+            'forecast-growth-rate is ignored during fallback because the action does not apply growth rates per resource.',
+          );
+        }
+        const projected = projectMonthlyCost(totals.displayed, 0, months, 'linear');
+        config!.forecast = {
+          source: 'fallback',
+          months,
+          model,
+          growthRate: 0,
+          projected,
+          currency,
+          fallbackReason,
+        };
+        core.setOutput('monthly-growth-rate', '0');
+        core.setOutput('forecast-monthly', projected.toFixed(2));
+        core.info(
+          `Forecast holds ${projected.toFixed(2)} ${currency} for ${months} months (${fallbackReason}).`,
+        );
+      };
+
+      if (!supportsForecastCommand(version)) {
+        const reason = `finfocus v0.4.5 or later required (installed v${version.replace(/^v/, '')})`;
+        core.warning(`cost forecast needs ${reason}. Holding the current monthly total.`);
+        useFallback(reason);
+      } else if (
+        !config.terraformPlanJsonPath &&
+        !planFileExists &&
+        !config.terraformStatePath &&
+        config.pulumiStateJsonPath &&
+        !supportsForecastStateFlag(version)
+      ) {
+        const reason = `finfocus v0.5.4 or later required for --pulumi-state (installed v${version.replace(/^v/, '')})`;
+        core.warning(`cost forecast skipped: ${reason}. Holding the current monthly total.`);
+        useFallback(reason);
+      } else if (config.terraformPlanJsonPath && !supportsForecastStateFlag(version)) {
+        const reason = `finfocus v0.5.4 or later required for --terraform-plan (installed v${version.replace(/^v/, '')})`;
+        core.warning(`cost forecast skipped: ${reason}. Holding the current monthly total.`);
+        useFallback(reason);
+      } else {
+        try {
+          const doc = await analyzer.runForecast(config.pulumiPlanJsonPath, config, version);
+          const forecastSeries = extractForecastSeries(doc);
+          if (!forecastSeries || forecastSeries.points.length === 0) {
+            throw new Error('finfocus cost forecast JSON is missing the "forecast" series.');
+          }
+          const lastPoint = forecastSeries.points[forecastSeries.points.length - 1];
+          const growthRate = config.forecastGrowthRate ?? 0;
+          config.forecast = {
+            source: 'cli',
+            months: doc.months,
+            model,
+            growthRate,
+            projected: lastPoint.value,
+            currency: doc.currency || currency,
+            points: forecastSeries.points,
+            series: doc.series,
+            warnings: doc.warnings,
+            budget: doc.budget,
+            cliModel: doc.model,
+          };
+          core.setOutput('monthly-growth-rate', String(growthRate));
+          core.setOutput('forecast-monthly', lastPoint.value.toFixed(2));
+          core.info(
+            `Forecast from finfocus cost forecast: ${lastPoint.value.toFixed(2)} ${doc.currency || currency} at month ${doc.months} (growth rate ${growthRate}).`,
+          );
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          core.warning(
+            `finfocus cost forecast failed (${message}). Falling back to the current monthly total.`,
+          );
+          // The message can hold raw CLI output, so it stays in the log and out of the comment.
+          useFallback('finfocus cost forecast failed; see the action log');
+        }
+      }
     }
     const resourceCount = report.resources?.length ?? report.summary?.resources?.length ?? 0;
     core.setOutput('total-resources', resourceCount.toString());

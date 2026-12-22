@@ -28,6 +28,16 @@ export declare function getFinfocusVersion(): Promise<string>;
  */
 export declare function supportsExitCodes(version: string): boolean;
 /**
+ * Check if the given version ships `finfocus cost forecast`.
+ * Requires finfocus v0.4.5 or higher. Accepts an optional leading "v".
+ */
+export declare function supportsForecastCommand(version: string): boolean;
+/**
+ * Check if the given version supports `--pulumi-state` and `--terraform-plan`
+ * on `finfocus cost forecast`. Requires finfocus v0.5.4 or higher.
+ */
+export declare function supportsForecastStateFlag(version: string): boolean;
+/**
  * Check if the given version can serve as the `pulumi-language-finfocus` language host.
  * Older binaries fail when Pulumi launches them under that name, so the policy pack
  * must not contain the entry for them. Accepts an optional leading "v".
@@ -43,6 +53,11 @@ export declare function inputVersionError(input: VersionedInput, version: string
  * least `min`, so callers treat an unknown binary as the oldest supported one.
  */
 export declare function isAtLeastVersion(version: string, min: string): boolean;
+/**
+ * Compare two semantic versions.
+ * @returns -1 if a < b, 0 if a == b, 1 if a > b
+ */
+export declare function compareVersions(a: string, b: string): number;
 export declare class Installer implements IInstaller {
     install(version: string, config?: ActionConfiguration): Promise<string>;
     private verifyInstallation;

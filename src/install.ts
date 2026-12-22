@@ -49,6 +49,17 @@ export const MIN_FINFOCUS_VERSION = '0.5.0';
 const EXIT_CODE_MIN_VERSION = '0.2.5';
 
 /**
+ * Minimum finfocus version that ships `cost forecast`.
+ */
+const FORECAST_MIN_VERSION = '0.4.5';
+
+/**
+ * Minimum finfocus version that supports `--pulumi-state` and `--terraform-plan`
+ * on `cost forecast`.
+ */
+const FORECAST_STATE_FLAG_MIN_VERSION = '0.5.4';
+
+/**
  * Minimum finfocus version that answers as `pulumi-language-finfocus`, the language host
  * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
  */
@@ -96,6 +107,22 @@ export async function getFinfocusVersion(): Promise<string> {
  */
 export function supportsExitCodes(version: string): boolean {
   return compareVersions(version, EXIT_CODE_MIN_VERSION) >= 0;
+}
+
+/**
+ * Check if the given version ships `finfocus cost forecast`.
+ * Requires finfocus v0.4.5 or higher. Accepts an optional leading "v".
+ */
+export function supportsForecastCommand(version: string): boolean {
+  return isAtLeastVersion(version, FORECAST_MIN_VERSION);
+}
+
+/**
+ * Check if the given version supports `--pulumi-state` and `--terraform-plan`
+ * on `finfocus cost forecast`. Requires finfocus v0.5.4 or higher.
+ */
+export function supportsForecastStateFlag(version: string): boolean {
+  return isAtLeastVersion(version, FORECAST_STATE_FLAG_MIN_VERSION);
 }
 
 /**
@@ -158,7 +185,7 @@ export function isAtLeastVersion(version: string, min: string): boolean {
  * Compare two semantic versions.
  * @returns -1 if a < b, 0 if a == b, 1 if a > b
  */
-function compareVersions(a: string, b: string): number {
+export function compareVersions(a: string, b: string): number {
   const [aMajor, aMinor, aPatch] = a.split('.').map(Number);
   const [bMajor, bMinor, bPatch] = b.split('.').map(Number);
 

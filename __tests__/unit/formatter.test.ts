@@ -1360,3 +1360,100 @@ describe('beforeError cost diff notes', () => {
     expect(result).toContain('| **Cost Diff** | 📈 +50.00 USD |');
   });
 });
+
+describe('formatCommentBody forecast section', () => {
+  const report: FinfocusReport = {
+    summary: { totalMonthly: 7.59, totalHourly: 0.01, currency: 'USD' },
+  };
+
+  it('renders CLI forecast points 0..months, source, budget, and collapsed warnings', () => {
+    const result = formatCommentBody(report, {
+      pulumiPlanJsonPath: 'plan.json',
+      githubToken: '',
+      finfocusVersion: 'latest',
+      installPlugins: [],
+      behaviorOnError: 'fail',
+      postComment: false,
+      threshold: null,
+      analyzerMode: false,
+      detailedComment: false,
+      includeRecommendations: false,
+      logLevel: 'error',
+      debug: false,
+      includeActualCosts: false,
+      actualCostsPeriod: '7d',
+      pulumiStateJsonPath: '',
+      actualCostsGroupBy: 'provider',
+      includeSustainability: false,
+      utilizationRate: '1.0',
+      sustainabilityEquivalents: false,
+      failOnCarbonIncrease: null,
+      forecast: {
+        source: 'cli',
+        months: 3,
+        model: 'linear',
+        growthRate: 0.1,
+        projected: 9.87,
+        currency: 'USD',
+        cliModel: 'growth',
+        points: [
+          { time: '2026-12-01T00:00:00Z', value: 7.59 },
+          { time: '2027-01-01T00:00:00Z', value: 8.35 },
+          { time: '2027-02-01T00:00:00Z', value: 9.11 },
+          { time: '2027-03-01T00:00:00Z', value: 9.87 },
+        ],
+        budget: { limit: 10, currency: 'USD', exceeded: false },
+        warnings: ['plugin declined aws:s3/bucket:Bucket'],
+      },
+    });
+
+    expect(result).toContain('### Cost forecast');
+    expect(result).toContain('Source: `finfocus cost forecast` (growth).');
+    expect(result).not.toContain('No historical cost series');
+    expect(result).toContain('| 0 | 2026-12-01 | $7.59 USD |');
+    expect(result).toContain('| 3 | 2027-03-01 | $9.87 USD |');
+    expect(result).toContain('Budget: $10.00 USD.');
+    expect(result).toContain('<details>');
+    expect(result).toContain('<summary>Forecast warnings (1)</summary>');
+    expect(result).toContain('- plugin declined aws:s3/bucket:Bucket');
+  });
+
+  it('renders fallback forecast holding the current total across months 0..months', () => {
+    const result = formatCommentBody(report, {
+      pulumiPlanJsonPath: 'plan.json',
+      githubToken: '',
+      finfocusVersion: 'latest',
+      installPlugins: [],
+      behaviorOnError: 'fail',
+      postComment: false,
+      threshold: null,
+      analyzerMode: false,
+      detailedComment: false,
+      includeRecommendations: false,
+      logLevel: 'error',
+      debug: false,
+      includeActualCosts: false,
+      actualCostsPeriod: '7d',
+      pulumiStateJsonPath: '',
+      actualCostsGroupBy: 'provider',
+      includeSustainability: false,
+      utilizationRate: '1.0',
+      sustainabilityEquivalents: false,
+      failOnCarbonIncrease: null,
+      forecast: {
+        source: 'fallback',
+        months: 2,
+        model: 'linear',
+        growthRate: 0,
+        projected: 7.59,
+        currency: 'USD',
+        fallbackReason: 'finfocus < v0.4.5',
+      },
+    });
+
+    expect(result).toContain('Source: held at the current total (finfocus < v0.4.5).');
+    expect(result).toContain('| 0 | $7.59 USD |');
+    expect(result).toContain('| 1 | $7.59 USD |');
+    expect(result).toContain('| 2 | $7.59 USD |');
+  });
+});

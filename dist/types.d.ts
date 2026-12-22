@@ -89,16 +89,54 @@ export interface ActionConfiguration {
     outputFormat?: 'json' | 'ndjson';
     includeForecast?: boolean;
     forecastMonths?: number;
+    /** Monthly growth rate fraction passed to `finfocus cost forecast --growth-rate`. */
+    forecastGrowthRate?: number;
+    /** @deprecated Ignored; plugins determine growth type. */
     growthModel?: 'linear' | 'exponential' | 'average';
     /** Days ahead to show support lifecycle changes in the PR comment. */
     lifecycleWarningDays?: number;
-    /** Filled after analysis. Absent growth history uses rate 0. */
+    /** Filled after analysis. */
     forecast?: {
+        source: 'cli' | 'fallback';
         months: number;
         model: 'linear' | 'exponential' | 'average';
         growthRate: number;
         projected: number;
+        currency?: string;
+        points?: ForecastPoint[];
+        series?: ForecastSeries[];
+        warnings?: string[];
+        budget?: ForecastBudget;
+        fallbackReason?: string;
+        cliModel?: string;
     };
+}
+export interface ForecastPoint {
+    time: string;
+    value: number;
+}
+export interface ForecastSeries {
+    name: string;
+    points: ForecastPoint[];
+}
+export interface ForecastBudget {
+    limit?: number;
+    amount?: number;
+    currency?: string;
+    period?: string;
+    exceeded?: boolean;
+    exceededAt?: string;
+    [key: string]: unknown;
+}
+export interface ForecastDocument {
+    currency: string;
+    months: number;
+    model?: string;
+    modelOrder?: number[];
+    confidence?: number;
+    budget?: ForecastBudget;
+    series: ForecastSeries[];
+    warnings?: string[];
 }
 export type BudgetScope = 'plan' | 'stack';
 export interface BudgetAlert {
@@ -303,6 +341,7 @@ export interface IAnalyzer {
     runEstimate(config: ActionConfiguration): Promise<EstimateReport | undefined>;
     runCluster(config: ActionConfiguration): Promise<ClusterReport>;
     runStateOnly(config: ActionConfiguration): Promise<StateOnlyReport>;
+    runForecast(planPath: string, config: ActionConfiguration, version: string): Promise<ForecastDocument>;
     applyRecommendationLifecycle(planPath: string | undefined, config: ActionConfiguration): Promise<void>;
     setupAnalyzerMode(config?: ActionConfiguration): Promise<void>;
     calculateSustainabilityMetrics(report: FinfocusReport, supportsBefore?: boolean): {

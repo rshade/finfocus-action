@@ -495,6 +495,11 @@ function percentOfStackBefore(stackTotal: number, before: number): number {
   return (change / before) * 100;
 }
 
+function formatForecastDate(time: string): string {
+  const match = time.match(/^(\d{4}-\d{2}-\d{2})/);
+  return match ? match[1] : time;
+}
+
 function formatForecastSection(
   forecast: ActionConfiguration['forecast'],
   currency: string,
@@ -502,16 +507,71 @@ function formatForecastSection(
   if (!forecast) {
     return '';
   }
-  const symbol = getCurrencySymbol(currency);
+  const fcCurrency = forecast.currency || currency;
+  const symbol = getCurrencySymbol(fcCurrency);
+
+  if (forecast.source === 'cli' && forecast.points && forecast.points.length > 0) {
+    const modelNote = forecast.cliModel ? ` (${forecast.cliModel})` : '';
+    const rows = forecast.points
+      .map(
+        (point, index) =>
+          `| ${index} | ${formatForecastDate(point.time)} | ${symbol}${point.value.toFixed(2)} ${fcCurrency} |`,
+      )
+      .join('\n');
+
+    let budgetLine = '';
+    if (forecast.budget) {
+      const budgetCurrency = forecast.budget.currency || fcCurrency;
+      const budgetSymbol = getCurrencySymbol(budgetCurrency);
+      const limit =
+        typeof forecast.budget.limit === 'number'
+          ? forecast.budget.limit
+          : typeof forecast.budget.amount === 'number'
+            ? forecast.budget.amount
+            : undefined;
+      if (limit !== undefined) {
+        const exceededNote =
+          forecast.budget.exceeded === true
+            ? forecast.budget.exceededAt
+              ? ` (exceeded at ${formatForecastDate(forecast.budget.exceededAt)})`
+              : ' (exceeded)'
+            : '';
+        budgetLine = `\n\nBudget: ${budgetSymbol}${limit.toFixed(2)} ${budgetCurrency}${exceededNote}.`;
+      }
+    }
+
+    const warningsBlock =
+      forecast.warnings && forecast.warnings.length > 0
+        ? `\n\n<details>\n<summary>Forecast warnings (${forecast.warnings.length})</summary>\n\n${forecast.warnings.map((w) => `- ${w}`).join('\n')}\n</details>`
+        : '';
+
+    return `
+
+### Cost forecast
+
+Source: \`finfocus cost forecast\`${modelNote}.
+
+| Month | Date | Projected monthly |
+| :--- | :--- | ---: |
+${rows}${budgetLine}${warningsBlock}
+`;
+  }
+
+  const reason = forecast.fallbackReason || 'finfocus < v0.4.5';
+  const fallbackRows: string[] = [];
+  for (let m = 0; m <= forecast.months; m++) {
+    fallbackRows.push(`| ${m} | ${symbol}${forecast.projected.toFixed(2)} ${fcCurrency} |`);
+  }
+
   return `
 
 ### Cost forecast
 
-No historical cost series is available, so the growth rate is 0. The ${forecast.model} model holds the current monthly total for ${forecast.months} months.
+Source: held at the current total (${reason}).
 
-| Months ahead | Projected monthly |
+| Month | Projected monthly |
 | :--- | ---: |
-| ${forecast.months} | ${symbol}${forecast.projected.toFixed(2)} ${currency} |
+${fallbackRows.join('\n')}
 `;
 }
 
