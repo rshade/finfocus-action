@@ -227,7 +227,7 @@ inputs:
     required: false
     default: 'json'
   include-forecast:
-    description: 'Add a cost forecast section. With no historical cost series the growth rate is 0 and the forecast holds the current monthly total.'
+    description: 'Add a cost forecast section using `finfocus cost forecast` (v0.4.5+). Older CLIs fall back to holding the current monthly total.'
     required: false
     default: 'false'
   forecast-months:
@@ -238,8 +238,12 @@ inputs:
     description: 'Days ahead to warn about support lifecycle changes in the PR comment. Zero shows current warnings only.'
     required: false
     default: '90'
+  forecast-growth-rate:
+    description: 'Monthly growth rate fraction (e.g., 0.05 for 5%) passed to `finfocus cost forecast --growth-rate`. Each pricing plugin chooses how the rate applies. Ignored on fallback.'
+    required: false
+    default: ''
   growth-model:
-    description: 'Forecast model: linear, exponential, or average. Unused while the growth rate is 0.'
+    description: 'Deprecated and ignored; set forecast-growth-rate instead. Each pricing plugin determines its own growth type.'
     required: false
     default: 'linear'
 outputs:
@@ -265,10 +269,10 @@ outputs:
     description: 'Resource count in the projected report, before the comment cap.'
     value: ${{ steps.run.outputs.total-resources }}
   monthly-growth-rate:
-    description: 'Monthly growth rate used by the forecast. 0 when no cost history is available.'
+    description: 'Monthly growth rate passed to finfocus cost forecast (forecast-growth-rate), or 0 when unset or falling back.'
     value: ${{ steps.run.outputs.monthly-growth-rate }}
   forecast-monthly:
-    description: 'Projected monthly cost at forecast-months. Equals the current total when the growth rate is 0.'
+    description: 'Projected monthly cost at forecast-months from the finfocus forecast series (or the current total on fallback).'
     value: ${{ steps.run.outputs.forecast-monthly }}
   policy-pack-path:
     description: 'Path to the set up policy pack directory'
@@ -394,6 +398,7 @@ runs:
         INPUT_INCLUDE_FORECAST: ${{ inputs.include-forecast }}
         INPUT_FORECAST_MONTHS: ${{ inputs.forecast-months }}
         INPUT_LIFECYCLE_WARNING_DAYS: ${{ inputs.lifecycle-warning-days }}
+        INPUT_FORECAST_GROWTH_RATE: ${{ inputs.forecast-growth-rate }}
         INPUT_GROWTH_MODEL: ${{ inputs.growth-model }}
     - name: 'Upload cost report'
       # A tolerated error (behavior-on-error warn or silent) may stop the run

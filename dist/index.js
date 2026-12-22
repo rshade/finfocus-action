@@ -31942,11 +31942,13 @@ __nccwpck_require__.d(__webpack_exports__, {
   g5: () => (/* binding */ getFinfocusVersion),
   D5: () => (/* binding */ inputVersionError),
   LE: () => (/* binding */ isAtLeastVersion),
+  V: () => (/* binding */ supportsForecastCommand),
+  Vl: () => (/* binding */ supportsForecastStateFlag),
   XR: () => (/* binding */ supportsLanguageHost),
   T2: () => (/* binding */ versionedInputsInUse)
 });
 
-// UNUSED EXPORTS: MIN_FINFOCUS_VERSION, supportsExitCodes
+// UNUSED EXPORTS: MIN_FINFOCUS_VERSION, compareVersions, supportsExitCodes
 
 // EXTERNAL MODULE: external "os"
 var external_os_ = __nccwpck_require__(857);
@@ -33606,6 +33608,15 @@ const MIN_FINFOCUS_VERSION = '0.5.0';
  */
 const EXIT_CODE_MIN_VERSION = '0.2.5';
 /**
+ * Minimum finfocus version that ships `cost forecast`.
+ */
+const FORECAST_MIN_VERSION = '0.4.5';
+/**
+ * Minimum finfocus version that supports `--pulumi-state` and `--terraform-plan`
+ * on `cost forecast`.
+ */
+const FORECAST_STATE_FLAG_MIN_VERSION = '0.5.4';
+/**
  * Minimum finfocus version that answers as `pulumi-language-finfocus`, the language host
  * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
  */
@@ -33648,6 +33659,20 @@ async function getFinfocusVersion() {
  */
 function supportsExitCodes(version) {
     return compareVersions(version, EXIT_CODE_MIN_VERSION) >= 0;
+}
+/**
+ * Check if the given version ships `finfocus cost forecast`.
+ * Requires finfocus v0.4.5 or higher. Accepts an optional leading "v".
+ */
+function supportsForecastCommand(version) {
+    return isAtLeastVersion(version, FORECAST_MIN_VERSION);
+}
+/**
+ * Check if the given version supports `--pulumi-state` and `--terraform-plan`
+ * on `finfocus cost forecast`. Requires finfocus v0.5.4 or higher.
+ */
+function supportsForecastStateFlag(version) {
+    return isAtLeastVersion(version, FORECAST_STATE_FLAG_MIN_VERSION);
 }
 /**
  * Check if the given version can serve as the `pulumi-language-finfocus` language host.
@@ -43841,9 +43866,133 @@ class PluginManager {
 
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
+;// CONCATENATED MODULE: ./src/forecast.ts
+
+
+
+
+
+
+
+/**
+ * Project a monthly cost.
+ * `monthlyGrowthRate` is a fraction (0.1 is 10% per month).
+ * Used as the fallback when finfocus cannot run `cost forecast`.
+ */
+function projectMonthlyCost(current, monthlyGrowthRate, months, model) {
+    const periods = Math.max(0, Math.floor(months));
+    if (model === 'exponential') {
+        return current * (1 + monthlyGrowthRate) ** periods;
+    }
+    if (model === 'average') {
+        return current * (1 + monthlyGrowthRate);
+    }
+    return current * (1 + monthlyGrowthRate * periods);
+}
+/**
+ * Parse `forecast-growth-rate` input into a finite fraction, or undefined when unset/invalid.
+ */
+function parseForecastGrowthRate(raw) {
+    if (!raw || raw.trim() === '') {
+        return undefined;
+    }
+    const parsed = Number(raw.trim());
+    if (!Number.isFinite(parsed)) {
+        main_core/* warning */.$e(`forecast-growth-rate "${raw}" is not a valid number. Ignoring.`);
+        return undefined;
+    }
+    return parsed;
+}
+/**
+ * Build CLI arguments for `finfocus cost forecast`.
+ * Returns `undefined` when a state-only run needs `--pulumi-state` (or `--terraform-plan`)
+ * on a CLI older than v0.5.4, or when no supported input file is available.
+ * Never passes `--growth-type`; each pricing plugin supplies its own growth type.
+ */
+function forecastArgs(config, planPath, version) {
+    const months = config.forecastMonths ?? 3;
+    const args = ['cost', 'forecast', '--output', 'json', '--no-history', '--months', String(months)];
+    const input = (0,projected_input/* resolveProjectedInput */.fG)({ ...config, pulumiPlanJsonPath: planPath });
+    if (input.kind === 'terraform-plan' && !(0,install/* supportsForecastStateFlag */.Vl)(version)) {
+        return undefined;
+    }
+    if (input.kind !== 'pulumi-plan' || (planPath && external_fs_.existsSync(planPath))) {
+        args.push(...(0,projected_input/* projectedInputArgs */.O_)(input), ...(0,display/* filterArgs */.et)(config.resourceFilters));
+    }
+    else if (config.pulumiStateJsonPath && (0,install/* supportsForecastStateFlag */.Vl)(version)) {
+        // `overview --state-only` takes no filters, so filtering here would not match its total.
+        args.push('--pulumi-state', config.pulumiStateJsonPath);
+    }
+    else {
+        return undefined;
+    }
+    if (config.forecastGrowthRate !== undefined) {
+        args.push('--growth-rate', String(config.forecastGrowthRate));
+    }
+    return args;
+}
+function isOptionalString(value) {
+    return value == null || typeof value === 'string';
+}
+/**
+ * Parse and validate `finfocus cost forecast --output json` output.
+ * Tolerates both unwrapped documents and a future `{"finfocus": ...}` wrapper.
+ */
+function parseForecastDocument(stdout, expectedMonths) {
+    let doc;
+    try {
+        doc = unwrapJson(stdout);
+    }
+    catch (err) {
+        throw new Error(`finfocus cost forecast printed invalid JSON: ${(0,errors/* jsonErrorWithoutExcerpt */.UY)(err)}`, { cause: err });
+    }
+    if (!doc || typeof doc !== 'object' || !Array.isArray(doc.series)) {
+        throw new Error('finfocus cost forecast JSON is missing series.');
+    }
+    const series = extractForecastSeries(doc);
+    if (!series || !Array.isArray(series.points)) {
+        throw new Error('finfocus cost forecast JSON is missing the "forecast" series.');
+    }
+    if (doc.months !== expectedMonths) {
+        throw new Error('finfocus cost forecast returned an unexpected month count.');
+    }
+    if (![doc.currency, doc.budget?.currency, doc.budget?.exceededAt].every(isOptionalString)) {
+        throw new Error('finfocus cost forecast returned an invalid currency or budget date.');
+    }
+    if (doc.warnings != null && !Array.isArray(doc.warnings)) {
+        throw new Error('finfocus cost forecast returned invalid warnings.');
+    }
+    const expectedLength = expectedMonths + 1;
+    if (series.points.length !== expectedLength) {
+        throw new Error(`finfocus cost forecast "forecast" series has ${series.points.length} point(s); expected ${expectedLength}.`);
+    }
+    for (const point of series.points) {
+        if (typeof point?.value !== 'number' || !Number.isFinite(point.value)) {
+            throw new Error('finfocus cost forecast "forecast" series contains a non-numeric value.');
+        }
+        if (typeof point.time !== 'string') {
+            throw new Error('finfocus cost forecast returned a point without a timestamp.');
+        }
+    }
+    return doc;
+}
+function extractForecastSeries(doc) {
+    return doc.series.find((s) => s.name === 'forecast');
+}
+async function executeForecast(planPath, config, version) {
+    const months = config.forecastMonths ?? 3;
+    const args = forecastArgs(config, planPath, version);
+    if (!args) {
+        throw new Error(`finfocus cost forecast has no supported input for finfocus v${version.replace(/^v/, '')}.`);
+    }
+    const stdout = await runFinFocus(args, config.debug === true);
+    return parseForecastDocument(stdout, months);
+}
+
 // EXTERNAL MODULE: ./src/totals.ts
 var src_totals = __nccwpck_require__(8340);
 ;// CONCATENATED MODULE: ./src/analyze.ts
+
 
 
 
@@ -44257,6 +44406,9 @@ class Analyzer {
     }
     async runStateOnly(config) {
         return executeStateOnly(config);
+    }
+    async runForecast(planPath, config, version) {
+        return executeForecast(planPath, config, version);
     }
     async applyRecommendationLifecycle(planPath, config) {
         return executeRecommendationLifecycle(planPath, config);
@@ -44706,23 +44858,6 @@ function ndjsonResource(resource) {
         hourly: resource.hourly,
         currency: resource.currency,
     };
-}
-
-;// CONCATENATED MODULE: ./src/forecast.ts
-/**
- * Project a monthly cost.
- * `monthlyGrowthRate` is a fraction (0.1 is 10% per month).
- * With no history the caller passes 0, and every model holds the current total.
- */
-function projectMonthlyCost(current, monthlyGrowthRate, months, model) {
-    const periods = Math.max(0, Math.floor(months));
-    if (model === 'exponential') {
-        return current * (1 + monthlyGrowthRate) ** periods;
-    }
-    if (model === 'average') {
-        return current * (1 + monthlyGrowthRate);
-    }
-    return current * (1 + monthlyGrowthRate * periods);
 }
 
 ;// CONCATENATED MODULE: ./src/lifecycle.ts
@@ -45278,20 +45413,67 @@ function percentOfStackBefore(stackTotal, before) {
         return change > 0 ? 100 : 0;
     return (change / before) * 100;
 }
+function formatForecastDate(time) {
+    const match = time.match(/^(\d{4}-\d{2}-\d{2})/);
+    return match ? match[1] : time;
+}
 function formatForecastSection(forecast, currency) {
     if (!forecast) {
         return '';
     }
-    const symbol = getCurrencySymbol(currency);
+    const fcCurrency = forecast.currency || currency;
+    const symbol = getCurrencySymbol(fcCurrency);
+    if (forecast.source === 'cli' && forecast.points && forecast.points.length > 0) {
+        const modelNote = forecast.cliModel ? ` (${forecast.cliModel})` : '';
+        const rows = forecast.points
+            .map((point, index) => `| ${index} | ${formatForecastDate(point.time)} | ${symbol}${point.value.toFixed(2)} ${fcCurrency} |`)
+            .join('\n');
+        let budgetLine = '';
+        if (forecast.budget) {
+            const budgetCurrency = forecast.budget.currency || fcCurrency;
+            const budgetSymbol = getCurrencySymbol(budgetCurrency);
+            const limit = typeof forecast.budget.limit === 'number'
+                ? forecast.budget.limit
+                : typeof forecast.budget.amount === 'number'
+                    ? forecast.budget.amount
+                    : undefined;
+            if (limit !== undefined) {
+                const exceededNote = forecast.budget.exceeded === true
+                    ? forecast.budget.exceededAt
+                        ? ` (exceeded at ${formatForecastDate(forecast.budget.exceededAt)})`
+                        : ' (exceeded)'
+                    : '';
+                budgetLine = `\n\nBudget: ${budgetSymbol}${limit.toFixed(2)} ${budgetCurrency}${exceededNote}.`;
+            }
+        }
+        const warningsBlock = forecast.warnings && forecast.warnings.length > 0
+            ? `\n\n<details>\n<summary>Forecast warnings (${forecast.warnings.length})</summary>\n\n${forecast.warnings.map((w) => `- ${w}`).join('\n')}\n</details>`
+            : '';
+        return `
+
+### Cost forecast
+
+Source: \`finfocus cost forecast\`${modelNote}.
+
+| Month | Date | Projected monthly |
+| :--- | :--- | ---: |
+${rows}${budgetLine}${warningsBlock}
+`;
+    }
+    const reason = forecast.fallbackReason || 'finfocus < v0.4.5';
+    const fallbackRows = [];
+    for (let m = 0; m <= forecast.months; m++) {
+        fallbackRows.push(`| ${m} | ${symbol}${forecast.projected.toFixed(2)} ${fcCurrency} |`);
+    }
     return `
 
 ### Cost forecast
 
-No historical cost series is available, so the growth rate is 0. The ${forecast.model} model holds the current monthly total for ${forecast.months} months.
+Source: held at the current total (${reason}).
 
-| Months ahead | Projected monthly |
+| Month | Projected monthly |
 | :--- | ---: |
-| ${forecast.months} | ${symbol}${forecast.projected.toFixed(2)} ${currency} |
+${fallbackRows.join('\n')}
 `;
 }
 function formatRecommendationsSection(recommendationsReport) {
@@ -46257,7 +46439,12 @@ async function run() {
         const includeForecast = parseBoolean(main_core/* getInput */.V4('include_forecast'), false);
         const forecastMonths = parseForecastMonths(main_core/* getInput */.V4('forecast_months'));
         const lifecycleWarningDays = readLifecycleWarningDays(main_core/* getInput */.V4('lifecycle_warning_days'));
-        const growthModel = parseGrowthModel(main_core/* getInput */.V4('growth_model'));
+        const forecastGrowthRate = parseForecastGrowthRate(main_core/* getInput */.V4('forecast_growth_rate'));
+        const growthModelRaw = main_core/* getInput */.V4('growth_model');
+        if (growthModelRaw && growthModelRaw.trim() !== '' && growthModelRaw.trim() !== 'linear') {
+            main_core/* warning */.$e('growth-model is deprecated and ignored; set forecast-growth-rate.');
+        }
+        const growthModel = parseGrowthModel(growthModelRaw);
         if (outputFormatInput !== 'json' && outputFormatInput !== 'ndjson') {
             main_core/* warning */.$e(`output-format "${outputFormatInput}" is not json or ndjson. Using json.`);
         }
@@ -46319,6 +46506,7 @@ async function run() {
             outputFormat,
             includeForecast,
             forecastMonths,
+            forecastGrowthRate,
             growthModel,
             lifecycleWarningDays,
         };
@@ -46520,11 +46708,77 @@ async function run() {
         if (config.includeForecast) {
             const months = config.forecastMonths ?? 3;
             const model = config.growthModel ?? 'linear';
-            const projected = projectMonthlyCost(totals.displayed, 0, months, model);
-            config.forecast = { months, model, growthRate: 0, projected };
-            main_core/* setOutput */.uH('monthly-growth-rate', '0');
-            main_core/* setOutput */.uH('forecast-monthly', projected.toFixed(2));
-            main_core/* info */.pq(`Forecast holds ${projected.toFixed(2)} ${currency} for ${months} months. No cost history, so the growth rate is 0.`);
+            const version = installedVersion ?? (await (0,install/* getFinfocusVersion */.g5)());
+            const useFallback = (fallbackReason) => {
+                if (config.forecastGrowthRate !== undefined) {
+                    main_core/* warning */.$e('forecast-growth-rate is ignored during fallback because the action does not apply growth rates per resource.');
+                }
+                const projected = projectMonthlyCost(totals.displayed, 0, months, 'linear');
+                config.forecast = {
+                    source: 'fallback',
+                    months,
+                    model,
+                    growthRate: 0,
+                    projected,
+                    currency,
+                    fallbackReason,
+                };
+                main_core/* setOutput */.uH('monthly-growth-rate', '0');
+                main_core/* setOutput */.uH('forecast-monthly', projected.toFixed(2));
+                main_core/* info */.pq(`Forecast holds ${projected.toFixed(2)} ${currency} for ${months} months (${fallbackReason}).`);
+            };
+            if (!(0,install/* supportsForecastCommand */.V)(version)) {
+                const reason = `finfocus v0.4.5 or later required (installed v${version.replace(/^v/, '')})`;
+                main_core/* warning */.$e(`cost forecast needs ${reason}. Holding the current monthly total.`);
+                useFallback(reason);
+            }
+            else if (!config.terraformPlanJsonPath &&
+                !planFileExists &&
+                !config.terraformStatePath &&
+                config.pulumiStateJsonPath &&
+                !(0,install/* supportsForecastStateFlag */.Vl)(version)) {
+                const reason = `finfocus v0.5.4 or later required for --pulumi-state (installed v${version.replace(/^v/, '')})`;
+                main_core/* warning */.$e(`cost forecast skipped: ${reason}. Holding the current monthly total.`);
+                useFallback(reason);
+            }
+            else if (config.terraformPlanJsonPath && !(0,install/* supportsForecastStateFlag */.Vl)(version)) {
+                const reason = `finfocus v0.5.4 or later required for --terraform-plan (installed v${version.replace(/^v/, '')})`;
+                main_core/* warning */.$e(`cost forecast skipped: ${reason}. Holding the current monthly total.`);
+                useFallback(reason);
+            }
+            else {
+                try {
+                    const doc = await analyzer.runForecast(config.pulumiPlanJsonPath, config, version);
+                    const forecastSeries = extractForecastSeries(doc);
+                    if (!forecastSeries || forecastSeries.points.length === 0) {
+                        throw new Error('finfocus cost forecast JSON is missing the "forecast" series.');
+                    }
+                    const lastPoint = forecastSeries.points[forecastSeries.points.length - 1];
+                    const growthRate = config.forecastGrowthRate ?? 0;
+                    config.forecast = {
+                        source: 'cli',
+                        months: doc.months,
+                        model,
+                        growthRate,
+                        projected: lastPoint.value,
+                        currency: doc.currency || currency,
+                        points: forecastSeries.points,
+                        series: doc.series,
+                        warnings: doc.warnings,
+                        budget: doc.budget,
+                        cliModel: doc.model,
+                    };
+                    main_core/* setOutput */.uH('monthly-growth-rate', String(growthRate));
+                    main_core/* setOutput */.uH('forecast-monthly', lastPoint.value.toFixed(2));
+                    main_core/* info */.pq(`Forecast from finfocus cost forecast: ${lastPoint.value.toFixed(2)} ${doc.currency || currency} at month ${doc.months} (growth rate ${growthRate}).`);
+                }
+                catch (err) {
+                    const message = err instanceof Error ? err.message : String(err);
+                    main_core/* warning */.$e(`finfocus cost forecast failed (${message}). Falling back to the current monthly total.`);
+                    // The message can hold raw CLI output, so it stays in the log and out of the comment.
+                    useFallback('finfocus cost forecast failed; see the action log');
+                }
+            }
         }
         const resourceCount = report.resources?.length ?? report.summary?.resources?.length ?? 0;
         main_core/* setOutput */.uH('total-resources', resourceCount.toString());

@@ -599,7 +599,26 @@ replace, or import, and prints the plan diff as the net change.
     sort-by: cost
 ```
 
-Pagination, NDJSON output, and cost forecasting are not part of this action yet.
+Pagination and NDJSON output are covered under artifact generation; cost forecasting delegates to `finfocus cost forecast` when available (v0.4.5+) and falls back to holding the current monthly total on older CLIs.
+
+### Cost forecasting
+
+Set `include-forecast: true` to add a forecast section to the PR comment and populate `monthly-growth-rate` and `forecast-monthly`:
+
+```yaml
+- uses: rshade/finfocus-action@v3
+  with:
+    install-plugins: aws-public
+    include-forecast: true
+    forecast-months: 6
+    forecast-growth-rate: '0.05'
+```
+
+- `forecast-months`: Months ahead to project (integer from `1` to `12`, default `3`).
+- `forecast-growth-rate`: Optional monthly growth rate fraction (for example `'0.05'` for 5% per month) passed to `finfocus cost forecast --growth-rate`. Each pricing plugin chooses how the rate applies. Ignored on fallback.
+- `growth-model`: Deprecated and ignored; set `forecast-growth-rate` instead.
+- `--no-history` is always passed so self-hosted runners never pull state from an earlier job.
+- `total-monthly-cost` always remains the `cost projected` total.
 
 ### Several comments on one PR
 

@@ -1,4 +1,4 @@
-import { IAnalyzer, FinfocusReport, FinfocusResource, ActionConfiguration, RecommendationsReport, ActualCostReport, BudgetStatus, EstimateReport, ClusterReport, StateOnlyReport } from './types.js';
+import { IAnalyzer, FinfocusReport, FinfocusResource, ActionConfiguration, RecommendationsReport, ActualCostReport, BudgetStatus, EstimateReport, ClusterReport, ForecastDocument, StateOnlyReport } from './types.js';
 /**
  * Converts a carbon value to kilograms, mirroring finfocus core's NormalizeToKg.
  * Returns undefined for unrecognized units and for negative or non-finite values.
@@ -20,6 +20,7 @@ export declare class Analyzer implements IAnalyzer {
     runRecommendations(planPath: string, config?: ActionConfiguration): Promise<RecommendationsReport>;
     runCluster(config: ActionConfiguration): Promise<ClusterReport>;
     runStateOnly(config: ActionConfiguration): Promise<StateOnlyReport>;
+    runForecast(planPath: string, config: ActionConfiguration, version: string): Promise<ForecastDocument>;
     applyRecommendationLifecycle(planPath: string | undefined, config: ActionConfiguration): Promise<void>;
     runActualCosts(config: ActionConfiguration): Promise<ActualCostReport>;
     runEstimate(config: ActionConfiguration): Promise<EstimateReport | undefined>;

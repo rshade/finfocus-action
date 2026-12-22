@@ -15,9 +15,11 @@ import {
   EstimateReport,
   EstimateSpec,
   ClusterReport,
+  ForecastDocument,
   StateOnlyReport,
   isV041Diff,
 } from './types.js';
+import { executeForecast } from './forecast.js';
 import { parseErrorEnvelope, formatEnvelopeError, jsonErrorWithoutExcerpt } from './errors.js';
 import {
   executeCluster,
@@ -532,6 +534,14 @@ export class Analyzer implements IAnalyzer {
 
   async runStateOnly(config: ActionConfiguration): Promise<StateOnlyReport> {
     return executeStateOnly(config);
+  }
+
+  async runForecast(
+    planPath: string,
+    config: ActionConfiguration,
+    version: string,
+  ): Promise<ForecastDocument> {
+    return executeForecast(planPath, config, version);
   }
 
   async applyRecommendationLifecycle(

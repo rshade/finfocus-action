@@ -7,6 +7,8 @@ import {
   Installer,
   getFinfocusVersion,
   supportsExitCodes,
+  supportsForecastCommand,
+  supportsForecastStateFlag,
   supportsLanguageHost,
   isAtLeastVersion,
   inputVersionError,
@@ -503,5 +505,35 @@ describe('supportsLanguageHost', () => {
     ['0.0.0', false],
   ])('returns %s -> %s', (version, expected) => {
     expect(supportsLanguageHost(version)).toBe(expected);
+  });
+});
+
+describe('supportsForecastCommand', () => {
+  it.each([
+    ['0.4.4', false],
+    ['v0.4.4', false],
+    ['0.4.5', true],
+    ['v0.4.5', true],
+    ['0.5.3', true],
+    ['0.5.4', true],
+    ['0.0.0', false],
+    ['invalid', false],
+  ])('returns %s -> %s', (version, expected) => {
+    expect(supportsForecastCommand(version)).toBe(expected);
+  });
+});
+
+describe('supportsForecastStateFlag', () => {
+  it.each([
+    ['0.4.4', false],
+    ['0.4.5', false],
+    ['0.5.3', false],
+    ['v0.5.3', false],
+    ['0.5.4', true],
+    ['v0.5.4', true],
+    ['0.5.9', true],
+    ['0.0.0', false],
+  ])('returns %s -> %s', (version, expected) => {
+    expect(supportsForecastStateFlag(version)).toBe(expected);
   });
 });
