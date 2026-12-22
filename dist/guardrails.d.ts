@@ -41,6 +41,8 @@ export declare function checkBudgetThresholdWithJson(config: ActionConfiguration
  */
 export declare function checkBudgetThreshold(config: ActionConfiguration, report: FinfocusReport): BudgetThresholdResult;
 export declare function checkThreshold(threshold: string | null, diff: number, currency: string): boolean;
+/** Whether `checkCarbonThreshold` can evaluate this threshold. */
+export declare function isCarbonThreshold(threshold: string): boolean;
 /**
  * Determines whether a carbon threshold is exceeded.
  *
@@ -52,6 +54,11 @@ export declare function checkThreshold(threshold: string | null, diff: number, c
  * @returns `true` if the provided `diff` exceeds the parsed threshold, `false` otherwise. Malformed thresholds or percent checks with `baseTotal <= 0` return `false`.
  */
 export declare function checkCarbonThreshold(threshold: string | null, diff: number, baseTotal: number): boolean;
+/**
+ * Whether a percent carbon threshold cannot judge this increase because the
+ * baseline is zero, as with a plan that only creates resources.
+ */
+export declare function carbonPercentHasNoBaseline(threshold: string, diff: number, baseTotal: number): boolean;
 /**
  * Returns why `budget-scope: stack` cannot evaluate a report's stack total, or
  * undefined when `totals.stack` is available.

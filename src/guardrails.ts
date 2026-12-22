@@ -234,6 +234,16 @@ export function checkThreshold(threshold: string | null, diff: number, currency:
   return false;
 }
 
+/** Absolute carbon thresholds: "10", "10kg", "10.5kgCO2e". */
+const CARBON_ABSOLUTE = /^(\d+(\.\d{1,2})?)(kg|kgCO2e)?$/i;
+/** Percent carbon thresholds: "10%". */
+const CARBON_PERCENT = /^(\d+(\.\d{1,2})?)%$/;
+
+/** Whether `checkCarbonThreshold` can evaluate this threshold. */
+export function isCarbonThreshold(threshold: string): boolean {
+  return CARBON_ABSOLUTE.test(threshold) || CARBON_PERCENT.test(threshold);
+}
+
 /**
  * Determines whether a carbon threshold is exceeded.
  *
@@ -251,13 +261,8 @@ export function checkCarbonThreshold(
 ): boolean {
   if (!threshold) return false;
 
-  // Pattern for absolute: "10kg", "10.5kgCO2e", etc.
-  // Pattern for percent: "10%"
-  const absRegex = /^(\d+(\.\d{1,2})?)(kg|kgCO2e)?$/i;
-  const pctRegex = /^(\d+(\.\d{1,2})?)%$/;
-
-  const absMatch = threshold.match(absRegex);
-  const pctMatch = threshold.match(pctRegex);
+  const absMatch = threshold.match(CARBON_ABSOLUTE);
+  const pctMatch = threshold.match(CARBON_PERCENT);
 
   if (absMatch) {
     const limitValue = parseFloat(absMatch[1]);
@@ -275,6 +280,18 @@ export function checkCarbonThreshold(
     `Malformed carbon threshold input: "${threshold}". Expected format like "10kg" or "10%". Skipping guardrail.`,
   );
   return false;
+}
+
+/**
+ * Whether a percent carbon threshold cannot judge this increase because the
+ * baseline is zero, as with a plan that only creates resources.
+ */
+export function carbonPercentHasNoBaseline(
+  threshold: string,
+  diff: number,
+  baseTotal: number,
+): boolean {
+  return threshold.trim().endsWith('%') && diff > 0 && baseTotal <= 0;
 }
 
 /**

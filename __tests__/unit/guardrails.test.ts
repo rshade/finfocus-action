@@ -1,5 +1,7 @@
 import {
   checkThreshold,
+  carbonPercentHasNoBaseline,
+  isCarbonThreshold,
   checkCarbonThreshold,
   checkBudgetThresholdWithExitCodes,
   checkBudgetThresholdWithJson,
@@ -18,6 +20,7 @@ import {
 } from '../../src/types.js';
 import { vendorBudgetStatuses } from '../../src/vendor-budgets.js';
 import { monthlyTotals } from '../../src/totals.js';
+import { Analyzer } from '../../src/analyze.js';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
@@ -85,6 +88,160 @@ describe('Guardrails', () => {
 
     it('should handle zero base total for percent threshold', () => {
       expect(checkCarbonThreshold('10%', 10, 0)).toBe(false);
+    });
+  });
+
+  describe('carbon guardrail with beforeSustainability metrics', () => {
+    const analyzer = new Analyzer();
+
+    it('should fail when carbon increase exceeds absolute or percent threshold', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 100, totalHourly: 0.137, currency: 'USD' },
+        resources: [
+          {
+            resourceType: 'aws:ec2/instance:Instance',
+            resourceId: 'web',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 100,
+            hourly: 0.137,
+            operation: 'update',
+            sustainability: {
+              gCO2e: { value: 30000, unit: 'gCO2e' },
+              carbon_footprint: { value: 30000, unit: 'gCO2e' },
+            },
+            beforeSustainability: {
+              gCO2e: { value: 20000, unit: 'gCO2e' },
+              carbon_footprint: { value: 20000, unit: 'gCO2e' },
+            },
+          },
+        ],
+      };
+
+      const metrics = analyzer.calculateSustainabilityMetrics(report);
+      expect(metrics.totalCO2eDiff).toBeCloseTo(10, 5);
+      const baseTotal = metrics.totalCO2e - metrics.totalCO2eDiff!;
+
+      expect(checkCarbonThreshold('5kg', metrics.totalCO2eDiff!, baseTotal)).toBe(true);
+      expect(checkCarbonThreshold('20%', metrics.totalCO2eDiff!, baseTotal)).toBe(true);
+    });
+
+    it('should pass when carbon increase is under threshold', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 100, totalHourly: 0.137, currency: 'USD' },
+        resources: [
+          {
+            resourceType: 'aws:ec2/instance:Instance',
+            resourceId: 'web',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 100,
+            hourly: 0.137,
+            operation: 'update',
+            sustainability: {
+              gCO2e: { value: 22000, unit: 'gCO2e' },
+              carbon_footprint: { value: 22000, unit: 'gCO2e' },
+            },
+            beforeSustainability: {
+              gCO2e: { value: 20000, unit: 'gCO2e' },
+              carbon_footprint: { value: 20000, unit: 'gCO2e' },
+            },
+          },
+        ],
+      };
+
+      const metrics = analyzer.calculateSustainabilityMetrics(report);
+      expect(metrics.totalCO2eDiff).toBeCloseTo(2, 5);
+      const baseTotal = metrics.totalCO2e - metrics.totalCO2eDiff!;
+
+      expect(checkCarbonThreshold('5kg', metrics.totalCO2eDiff!, baseTotal)).toBe(false);
+      expect(checkCarbonThreshold('20%', metrics.totalCO2eDiff!, baseTotal)).toBe(false);
+    });
+
+    it('should pass when carbon decreases (negative diff)', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 50, totalHourly: 0.068, currency: 'USD' },
+        resources: [
+          {
+            resourceType: 'aws:ec2/instance:Instance',
+            resourceId: 'web',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 50,
+            hourly: 0.068,
+            operation: 'update',
+            sustainability: {
+              gCO2e: { value: 10000, unit: 'gCO2e' },
+              carbon_footprint: { value: 10000, unit: 'gCO2e' },
+            },
+            beforeSustainability: {
+              gCO2e: { value: 25000, unit: 'gCO2e' },
+              carbon_footprint: { value: 25000, unit: 'gCO2e' },
+            },
+          },
+        ],
+      };
+
+      const metrics = analyzer.calculateSustainabilityMetrics(report);
+      expect(metrics.totalCO2eDiff).toBeCloseTo(-15, 5);
+      const baseTotal = metrics.totalCO2e - metrics.totalCO2eDiff!;
+
+      expect(checkCarbonThreshold('1kg', metrics.totalCO2eDiff!, baseTotal)).toBe(false);
+      expect(checkCarbonThreshold('1%', metrics.totalCO2eDiff!, baseTotal)).toBe(false);
+    });
+
+    it('should use unchanged stack carbon in baseTotal for percent threshold checks', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 50, totalHourly: 0.068, currency: 'USD' },
+        resources: [
+          {
+            resourceType: 'aws:ec2/instance:Instance',
+            resourceId: 'web',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 50,
+            hourly: 0.068,
+            operation: 'update',
+            sustainability: {
+              gCO2e: { value: 30000, unit: 'gCO2e' },
+              carbon_footprint: { value: 30000, unit: 'gCO2e' },
+            },
+            beforeSustainability: {
+              gCO2e: { value: 20000, unit: 'gCO2e' },
+              carbon_footprint: { value: 20000, unit: 'gCO2e' },
+            },
+          },
+        ],
+        stack: {
+          totalMonthly: 250,
+          currency: 'USD',
+          resources: 2,
+          complete: true,
+          unchanged: [
+            {
+              resourceType: 'aws:rds/instance:Instance',
+              resourceId: 'db',
+              adapter: 'aws-public',
+              currency: 'USD',
+              monthly: 200,
+              hourly: 0.274,
+              sustainability: {
+                gCO2e: { value: 180000, unit: 'gCO2e' },
+                carbon_footprint: { value: 180000, unit: 'gCO2e' },
+              },
+            },
+          ],
+        },
+      };
+
+      const metrics = analyzer.calculateSustainabilityMetrics(report);
+      // diff = 30 - 20 = +10 kg; total = 210 kg; baseTotal = 200 kg (180 unchanged + 20 before) -> +5%
+      expect(metrics.totalCO2eDiff).toBeCloseTo(10, 5);
+      const baseTotal = metrics.totalCO2e - metrics.totalCO2eDiff!;
+      expect(baseTotal).toBeCloseTo(200, 5);
+
+      expect(checkCarbonThreshold('4%', metrics.totalCO2eDiff!, baseTotal)).toBe(true);
+      expect(checkCarbonThreshold('10%', metrics.totalCO2eDiff!, baseTotal)).toBe(false);
     });
   });
 
@@ -833,6 +990,23 @@ describe('Guardrails', () => {
     it('passes a budget with no alerts', () => {
       expect(checkPluginBudgets([{ configured: true, amount: 5 }]).passed).toBe(true);
     });
+  });
+
+  it.each([
+    ['10', true],
+    ['10.5kgCO2e', true],
+    ['10%', true],
+    ['10 tons', false],
+    ['ten%', false],
+  ])('recognizes carbon threshold %s: %s', (threshold, valid) => {
+    expect(isCarbonThreshold(threshold)).toBe(valid);
+  });
+
+  it('flags only a percent carbon threshold with an increase from zero', () => {
+    expect(carbonPercentHasNoBaseline('10%', 15, 0)).toBe(true);
+    expect(carbonPercentHasNoBaseline('10%', 15, 5)).toBe(false);
+    expect(carbonPercentHasNoBaseline('10%', 0, 0)).toBe(false);
+    expect(carbonPercentHasNoBaseline('10kg', 15, 0)).toBe(false);
   });
 
   describe('checkStackBudget and stackTotalError', () => {

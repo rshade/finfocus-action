@@ -56,7 +56,7 @@ metrics, configure the following inputs.
 | `include-sustainability`| Include carbon footprint and sustainability metrics (`true`/`false`). | No | `true` |
 | `utilization-rate` | Assumed utilization rate for sustainability calculations (0.0 to 1.0). | No | `1.0` |
 | `sustainability-equivalents` | Show impact equivalents like trees, miles driven (`true`/`false`). | No | `true` |
-| `fail-on-carbon-increase` | Threshold (e.g., "10%", "10kg") to fail if carbon increases. Skipped, with a warning, when finfocus reports no carbon diff. | No | `""` |
+| `fail-on-carbon-increase` | Threshold (e.g., "10%", "10kg") to fail if carbon increases. Requires finfocus v0.5.16 or later for before-side carbon (`beforeSustainability`); older versions skip the check with a warning. A percent threshold also needs carbon before the change, so it is skipped with a warning for a plan that only creates resources; use an absolute threshold there. A changed resource with no carbon data before or after, such as an IAM role, counts as zero and the log says how many there were. | No | `""` |
 
 ### Budget Tracking
 

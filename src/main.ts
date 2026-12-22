@@ -16,6 +16,7 @@ import { reportFromStateOnly } from './v04.js';
 import { readVendorBudgets, vendorBudgetStatuses } from './vendor-budgets.js';
 import {
   Installer,
+  isAtLeastVersion,
   getFinfocusVersion,
   inputVersionError,
   versionedInputsInUse,
@@ -422,9 +423,10 @@ async function run(): Promise<void> {
     }
     core.endGroup();
 
+    let installedVersion: string | undefined;
     const versionedInputs = versionedInputsInUse(config);
     if (versionedInputs.length > 0) {
-      const installedVersion = await getFinfocusVersion();
+      installedVersion = await getFinfocusVersion();
       for (const input of versionedInputs) {
         const versionError = inputVersionError(input, installedVersion);
         if (versionError) {
@@ -612,8 +614,10 @@ async function run(): Promise<void> {
     if (config.includeSustainability) {
       core.info('');
       core.startGroup('🌱 Running sustainability analysis');
-      const { totalCO2e, totalCO2eDiff, carbonIntensity } =
-        analyzer.calculateSustainabilityMetrics(report);
+      const { totalCO2e, totalCO2eDiff, carbonIntensity } = analyzer.calculateSustainabilityMetrics(
+        report,
+        isAtLeastVersion((installedVersion ??= await getFinfocusVersion()), '0.5.16'),
+      );
 
       sustainabilityReport = {
         totalCO2e,
@@ -943,7 +947,8 @@ async function run(): Promise<void> {
           'fail-on-carbon-increase is set, but finfocus did not report a carbon diff. The carbon guardrail was skipped.',
         );
       } else {
-        const { checkCarbonThreshold } = await import('./guardrails.js');
+        const { carbonPercentHasNoBaseline, checkCarbonThreshold, isCarbonThreshold } =
+          await import('./guardrails.js');
         const baseTotal = sustainabilityReport.totalCO2e - sustainabilityReport.totalCO2eDiff;
         const failed = checkCarbonThreshold(
           config.failOnCarbonIncrease,
@@ -956,7 +961,19 @@ async function run(): Promise<void> {
             `Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`,
           );
         }
-        core.info(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
+        if (
+          carbonPercentHasNoBaseline(
+            config.failOnCarbonIncrease,
+            sustainabilityReport.totalCO2eDiff,
+            baseTotal,
+          )
+        ) {
+          core.warning(
+            `fail-on-carbon-increase is ${config.failOnCarbonIncrease}, but there is no carbon before this change to compare with. The carbon guardrail was skipped; use an absolute threshold such as 10kg to gate new stacks.`,
+          );
+        } else if (isCarbonThreshold(config.failOnCarbonIncrease)) {
+          core.info(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
+        }
       }
       core.endGroup();
     }

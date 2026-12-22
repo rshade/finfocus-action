@@ -1,0 +1,74 @@
+{
+  "finfocus": {
+    "summary": {
+      "totalMonthly": 150,
+      "totalHourly": 0.2055,
+      "currency": "USD"
+    },
+    "resources": [
+      {
+        "resourceType": "aws:ec2/instance:Instance",
+        "resourceId": "app-server",
+        "adapter": "aws-public",
+        "currency": "USD",
+        "monthly": 100,
+        "hourly": 0.137,
+        "operation": "update",
+        "sustainability": {
+          "gCO2e": { "value": 30000, "unit": "gCO2e" },
+          "carbon_footprint": { "value": 30000, "unit": "gCO2e" }
+        },
+        "beforeSustainability": {
+          "gCO2e": { "value": 20000, "unit": "gCO2e" },
+          "carbon_footprint": { "value": 20000, "unit": "gCO2e" }
+        }
+      },
+      {
+        "resourceType": "aws:ec2/instance:Instance",
+        "resourceId": "worker",
+        "adapter": "aws-public",
+        "currency": "USD",
+        "monthly": 50,
+        "hourly": 0.0685,
+        "operation": "create",
+        "sustainability": {
+          "gCO2e": { "value": 15, "unit": "kgCO2e" },
+          "carbon_footprint": { "value": 15, "unit": "kgCO2e" }
+        }
+      },
+      {
+        "resourceType": "aws:ec2/instance:Instance",
+        "resourceId": "old-worker",
+        "adapter": "aws-public",
+        "currency": "USD",
+        "monthly": 0,
+        "hourly": 0,
+        "operation": "delete",
+        "beforeSustainability": {
+          "gCO2e": { "value": 5000, "unit": "gCO2e" },
+          "carbon_footprint": { "value": 5000, "unit": "gCO2e" }
+        }
+      }
+    ],
+    "stack": {
+      "totalMonthly": 250,
+      "currency": "USD",
+      "resources": 4,
+      "complete": true,
+      "unchanged": [
+        {
+          "resourceType": "aws:rds/instance:Instance",
+          "resourceId": "db",
+          "adapter": "aws-public",
+          "currency": "USD",
+          "monthly": 100,
+          "hourly": 0.137,
+          "sustainability": {
+            "gCO2e": { "value": 100, "unit": "kgCO2e" },
+            "carbon_footprint": { "value": 100, "unit": "kgCO2e" }
+          }
+        }
+      ]
+    }
+  }
+}

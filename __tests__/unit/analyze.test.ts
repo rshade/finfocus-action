@@ -1,6 +1,8 @@
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
+import * as path from 'path';
 import * as core from '@actions/core';
+import type { FinfocusReport } from '../../src/types.js';
 import { Analyzer, normalizeCarbonToKg } from '../../src/analyze.js';
 
 jest.mock('@actions/exec');
@@ -855,6 +857,371 @@ describe('calculateSustainabilityMetrics units', () => {
       ],
     };
     expect(analyzer.calculateSustainabilityMetrics(report).totalCO2e).toBe(4);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+});
+
+describe('calculateSustainabilityMetrics beforeSustainability diff (finfocus v0.5.16+)', () => {
+  const analyzer = new Analyzer();
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('computes positive carbon diff from mixed create/update/delete with unchanged stack resources', () => {
+    const fixturePath = path.join(
+      __dirname,
+      '../fixtures/finfocus-v0.5.16/cost-projected-before-sustainability.json',
+    );
+    const realFs = jest.requireActual<typeof fs>('fs');
+    const report = JSON.parse(realFs.readFileSync(fixturePath, 'utf8')).finfocus;
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    // plan after: 30kg (update) + 15kg (create) + 0kg (delete) = 45kg
+    // plan before: 20kg (update) + 0kg (create) + 5kg (delete) = 25kg
+    // unchanged stack resource: 100kg (contributes 0 to diff, included in totalCO2e)
+    expect(metrics.totalCO2e).toBeCloseTo(145, 5);
+    expect(metrics.totalCO2eDiff).toBeCloseTo(20, 5);
+    expect(metrics.carbonIntensity).toBeCloseTo((145 * 1000) / 250, 5);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('uses zero as the baseline for a create-only plan on supported CLIs', () => {
+    const report = {
+      summary: { totalHourly: 1, totalMonthly: 100, currency: 'USD' },
+      resources: [{
+        resourceType: 'instance', resourceId: 'web', operation: 'create',
+        monthly: 100, hourly: 1, adapter: 'aws', currency: 'USD',
+        sustainability: { carbon_footprint: { value: 2500, unit: 'gCO2e' } },
+      }],
+    };
+    expect(analyzer.calculateSustainabilityMetrics(report).totalCO2eDiff).toBeUndefined();
+    expect(analyzer.calculateSustainabilityMetrics(report, true).totalCO2eDiff).toBe(2.5);
+  });
+
+  it('ignores unchanged resources without carbon data in a create-only plan', () => {
+    const row = (resourceId: string, operation: string, sustainability?: any) => ({
+      resourceType: 't', resourceId, operation, sustainability,
+      monthly: 1, hourly: 1, adapter: 'aws', currency: 'USD',
+    });
+    const report: any = {
+      summary: { totalHourly: 1, totalMonthly: 2, currency: 'USD' },
+      resources: [
+        row('role', 'same'),
+        row('web', 'create', { carbon_footprint: { value: 2500, unit: 'gCO2e' } }),
+      ],
+    };
+    expect(analyzer.calculateSustainabilityMetrics(report, true).totalCO2eDiff).toBe(2.5);
+    report.resources.pop();
+    expect(analyzer.calculateSustainabilityMetrics(report, true).totalCO2eDiff).toBeUndefined();
+  });
+
+  it.each([
+    ['one create has no carbon data', [2500, undefined], 2.5],
+    ['every create reports zero', [0, undefined], 0],
+    ['no create has carbon data', [undefined, undefined], undefined],
+    ['one create has an unreadable value', [2500, -1], undefined],
+  ])('create-only plan where %s', (_name, values, expected) => {
+    const report: any = {
+      summary: { totalHourly: 1, totalMonthly: 2, currency: 'USD' },
+      resources: values.map((value, i) => ({
+        resourceType: 't', resourceId: `r${i}`, operation: 'create',
+        monthly: 1, hourly: 1, adapter: 'aws', currency: 'USD',
+        sustainability: value === undefined ? undefined : { carbon_footprint: { value, unit: 'gCO2e' } },
+      })),
+    };
+    expect(analyzer.calculateSustainabilityMetrics(report, true).totalCO2eDiff).toBe(expected);
+  });
+
+  describe('changed resources with no carbon data on either side', () => {
+    const noData = { code: 'NO_COST_DATA', message: 'No pricing information available' };
+    const kg = (value: number) => ({ carbon_footprint: { value, unit: 'kgCO2e' } });
+    const diffOf = (rows: any[]) =>
+      analyzer.calculateSustainabilityMetrics(
+        {
+          summary: { totalHourly: 1, totalMonthly: 2, currency: 'USD' },
+          resources: rows.map((row, i) => ({
+            resourceType: 't', resourceId: `r${i}`, monthly: 1, hourly: 1,
+            adapter: 'aws', currency: 'USD', ...row,
+          })),
+        } as any,
+        true,
+      ).totalCO2eDiff;
+    const web = { operation: 'update', sustainability: kg(30), beforeSustainability: kg(10) };
+
+    it.each([
+      ['updated', { operation: 'update', error: noData, beforeError: noData }],
+      ['updated without an error', { operation: 'update' }],
+      ['deleted', { operation: 'delete', beforeError: noData }],
+    ])('counts an %s one as zero and says so', (_name, row) => {
+      expect(diffOf([web, row])).toBe(20);
+      expect(core.info).toHaveBeenCalledWith(expect.stringContaining('does not count 1 changed'));
+      expect(core.warning).not.toHaveBeenCalled();
+    });
+
+    it('allows one beside a create with no other before side', () => {
+      expect(diffOf([{ operation: 'update' }, { operation: 'create', sustainability: kg(5) }])).toBe(5);
+    });
+
+    it.each([
+      ['a failed lookup', { operation: 'update', beforeError: { code: 'PLUGIN_ERROR', message: 'x' } }],
+      ['a failed lookup on a create', { operation: 'create', error: { code: 'PLUGIN_ERROR', message: 'x' } }],
+      ['carbon only after', { operation: 'update', sustainability: kg(5) }],
+      ['carbon only before', { operation: 'update', beforeSustainability: kg(5) }],
+    ])('still gives no diff for %s', (_name, row) => {
+      expect(diffOf([web, row])).toBeUndefined();
+      expect(core.warning).toHaveBeenCalled();
+    });
+  });
+
+  it('keeps totalCO2eDiff undefined for older reports without beforeSustainability', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 100, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'web',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 25, unit: 'kgCO2e' } },
+        },
+      ],
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    expect(metrics.totalCO2e).toBeCloseTo(25, 5);
+    expect(metrics.totalCO2eDiff).toBeUndefined();
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('computes negative carbon diff on decrease or delete', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 50, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'web',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 10, unit: 'kgCO2e' } },
+          beforeSustainability: { carbon_footprint: { value: 30, unit: 'kgCO2e' } },
+        },
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'retired',
+          operation: 'delete',
+          beforeSustainability: { carbon_footprint: { value: 5000, unit: 'gCO2e' } },
+        },
+      ],
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    expect(metrics.totalCO2e).toBeCloseTo(10, 5);
+    expect(metrics.totalCO2eDiff).toBeCloseTo(-25, 5);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('normalizes mixed units between sustainability and beforeSustainability', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 100, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'web',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 15, unit: 'kgCO2e/month' } },
+          beforeSustainability: { carbon_footprint: { value: 5000, unit: 'gCO2e' } },
+        },
+      ],
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    expect(metrics.totalCO2e).toBeCloseTo(15, 5);
+    expect(metrics.totalCO2eDiff).toBeCloseTo(10, 5);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('warns and leaves totalCO2eDiff undefined when non-create resource lacks beforeSustainability', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 100, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'with-before',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 20, unit: 'kgCO2e' } },
+          beforeSustainability: { carbon_footprint: { value: 10, unit: 'kgCO2e' } },
+        },
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'missing-before',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 30, unit: 'kgCO2e' } },
+        },
+      ],
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    expect(metrics.totalCO2e).toBeCloseTo(50, 5);
+    expect(metrics.totalCO2eDiff).toBeUndefined();
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('partial beforeSustainability'));
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('missing-before'));
+  });
+
+  it('warns and leaves totalCO2eDiff undefined when beforeSustainability has an unknown unit', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 100, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'bad-unit',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 20, unit: 'kgCO2e' } },
+          beforeSustainability: { carbon_footprint: { value: 10, unit: 'stone' } },
+        },
+      ],
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    expect(metrics.totalCO2e).toBeCloseTo(20, 5);
+    expect(metrics.totalCO2eDiff).toBeUndefined();
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('beforeSustainability'));
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('"stone"'));
+  });
+
+  it.each([
+    ['after unit is unknown', { value: 15, unit: 'stone' }, { value: 20, unit: 'kgCO2e' }],
+    ['after footprint is missing', undefined, { value: 20, unit: 'kgCO2e' }],
+    ['before footprint is missing', { value: 15, unit: 'kgCO2e' }, undefined],
+  ])('leaves totalCO2eDiff undefined when the %s', (_name, after, before) => {
+    const report = {
+      summary: { totalHourly: 1, totalMonthly: 50, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'incomplete',
+          operation: 'update',
+          sustainability: after && { carbon_footprint: after },
+          beforeSustainability: before ? { carbon_footprint: before } : {},
+        },
+      ],
+    } as unknown as FinfocusReport;
+
+    expect(analyzer.calculateSustainabilityMetrics(report).totalCO2eDiff).toBeUndefined();
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('incomplete'));
+  });
+
+  it('counts a same row as zero change even without carbon data', () => {
+    const row = { adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0, resourceType: 'aws_instance' };
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 50, currency: 'USD' },
+      resources: [
+        {
+          ...row,
+          resourceId: 'updated',
+          operation: 'update',
+          sustainability: { carbon_footprint: { value: 30, unit: 'kgCO2e' } },
+          beforeSustainability: { carbon_footprint: { value: 20, unit: 'kgCO2e' } },
+        },
+        {
+          ...row,
+          resourceId: 'same-with-carbon',
+          operation: 'same',
+          sustainability: { carbon_footprint: { value: 100, unit: 'kgCO2e' } },
+        },
+        { ...row, resourceId: 'same-without-carbon', operation: 'same' },
+      ],
+    };
+
+    expect(analyzer.calculateSustainabilityMetrics(report).totalCO2eDiff).toBeCloseTo(10, 5);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('treats unchanged stack resources as zero contribution to totalCO2eDiff', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 50, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'updated',
+          change: 'update',
+          sustainability: { carbon_footprint: { value: 30, unit: 'kgCO2e' } },
+          beforeSustainability: { carbon_footprint: { value: 20, unit: 'kgCO2e' } },
+        },
+      ],
+      stack: {
+        totalMonthly: 250,
+        currency: 'USD',
+        resources: 2,
+        complete: true,
+        unchanged: [
+          {
+            adapter: 'aws', currency: 'USD', hourly: 0,
+            resourceType: 'aws:rds/instance:Instance',
+            resourceId: 'stable-db',
+            monthly: 200,
+            sustainability: { carbon_footprint: { value: 500, unit: 'kgCO2e' } },
+          },
+        ],
+      },
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    expect(metrics.totalCO2e).toBeCloseTo(530, 5);
+    expect(metrics.totalCO2eDiff).toBeCloseTo(10, 5);
+    // baseTotal in main.ts = totalCO2e - totalCO2eDiff = 520 (500 unchanged + 20 before)
+    expect(metrics.totalCO2e - (metrics.totalCO2eDiff ?? 0)).toBeCloseTo(520, 5);
+    expect(core.warning).not.toHaveBeenCalled();
+  });
+
+  it('uses change field to recognize Pulumi create resources alongside update/delete', () => {
+    const report: FinfocusReport = {
+      summary: { totalHourly: 1, totalMonthly: 100, currency: 'USD' },
+      resources: [
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'new-box',
+          change: 'create',
+          sustainability: { carbon_footprint: { value: 12, unit: 'kgCO2e' } },
+        },
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'updated-box',
+          change: 'update',
+          sustainability: { carbon_footprint: { value: 25, unit: 'kgCO2e' } },
+          beforeSustainability: { carbon_footprint: { value: 20, unit: 'kgCO2e' } },
+        },
+        {
+          adapter: 'aws', currency: 'USD', monthly: 0, hourly: 0,
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'deleted-box',
+          change: 'delete',
+          beforeSustainability: { carbon_footprint: { value: 7, unit: 'kgCO2e' } },
+        },
+      ],
+    };
+
+    const metrics = analyzer.calculateSustainabilityMetrics(report);
+
+    // after: 12 + 25 + 0 = 37; before: 0 + 20 + 7 = 27; diff = +10
+    expect(metrics.totalCO2e).toBeCloseTo(37, 5);
+    expect(metrics.totalCO2eDiff).toBeCloseTo(10, 5);
     expect(core.warning).not.toHaveBeenCalled();
   });
 });
