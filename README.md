@@ -18,6 +18,8 @@ for setup and examples.
   increases exceed your defined thresholds.
 - 🔍 **Pulumi Analyzer Mode**: Integrate deeply with the Pulumi engine for policy enforcement during
   `preview`.
+- 🧱 **Terraform and OpenTofu**: Price a saved plan or a state file with the same comment and gates.
+- 📅 **Scheduled Reports**: Track drift in one GitHub issue, or push deployed costs to Pulumi Cloud.
 - 🔌 **Plugin Support**: Support for various cloud providers and cost estimation plugins.
 
 ## Usage
@@ -25,7 +27,7 @@ for setup and examples.
 ### Standard Configuration (PR Commenter)
 
 This mode runs after you've generated a Pulumi plan JSON. It parses the plan, calculates costs, and
-posts a comment to the PR.
+posts a comment to the PR. The job needs `pull-requests: write` to post it.
 
 ```yaml
 - name: Generate Plan JSON
@@ -33,7 +35,7 @@ posts a comment to the PR.
   env:
     PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
 
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -42,6 +44,8 @@ posts a comment to the PR.
     fail-on-carbon-increase: '10kg' # Fail if carbon increase > 10kg
     install-plugins: aws-public
 ```
+
+[Other Inputs](#other-inputs) lists the inputs that the sections below don't cover in a table.
 
 ### Configuration with Actual Costs
 
@@ -55,7 +59,7 @@ metrics, configure the following inputs.
 | `anomaly-daily-backfill` | Collect daily costs with `finfocus cost history collect-daily` before looking for anomalies (`true`/`false`). Needs finfocus v0.5.5 or later and `pulumi-state-json`. The store lasts for one run. | No | `false` |
 | `actual-costs-period` | Time period for actual costs: `7d`, `30d`, `mtd` (month-to-date), or custom `YYYY-MM-DD`. | No | `7d` |
 | `actual-costs-group-by` | Group actual costs by: `resource`, `type`, `provider`, `daily`, `monthly`. | No | `provider` |
-| `include-sustainability`| Include carbon footprint and sustainability metrics (`true`/`false`). | No | `true` |
+| `include-sustainability` | Include carbon footprint and sustainability metrics (`true`/`false`). | No | `true` |
 | `utilization-rate` | Assumed utilization rate for sustainability calculations (0.0 to 1.0). | No | `1.0` |
 | `sustainability-equivalents` | Show impact equivalents like trees, miles driven (`true`/`false`). | No | `true` |
 | `fail-on-carbon-increase` | Threshold (e.g., "10%", "10kg") to fail if carbon increases. Requires finfocus v0.5.16 or later for before-side carbon (`beforeSustainability`); older versions skip the check with a warning. A percent threshold also needs carbon before the change, so it is skipped with a warning for a plan that only creates resources; use an absolute threshold there. A changed resource with no carbon data before or after, such as an IAM role, counts as zero and the log says how many there were. | No | `""` |
@@ -66,7 +70,7 @@ Compare the projected monthly cost of a plan with a monthly, quarterly, or yearl
 optionally fail the job when it goes over.
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -162,7 +166,7 @@ can read its state; see [Stack Total](#stack-total).
 > **Note:** The budget health and scoped-budget features were removed because finfocus has no
 > `budget status` command in v0.4.0. Budget enforcement works via `--exit-on-threshold` with the
 > action-owned exit code 10. The action merges the budget as `cost.budgets.global` into
-> `config.hujson` in `$FINFOCUS_HOME`, or `~/.finfocus` when that variable is unset. finfocus v0.4
+> `config.hujson` in `$FINFOCUS_HOME`, else `$PULUMI_HOME/finfocus`, else `~/.finfocus`. finfocus
 > ignores `config.yaml` once `config.hujson` exists, which plugin install creates.
 
 **Removed inputs and outputs (breaking):**
@@ -196,7 +200,7 @@ projected diff with a value such as `100USD` and does not require a budget.
 
 `fail-on-budget-breach: true` runs
 `finfocus cost projected --pulumi-json <plan> --exit-on-threshold --exit-code 10`.
-finfocus v0.4 and v0.5 reserve exit codes 0 (success), 1 (`internal_error`) and 2
+finfocus reserves exit codes 0 (success), 1 (`internal_error`) and 2
 (`validation_error`, for example a bad plan path). Exit 10 is owned by the action
 and means the budget was breached. A budget alone does not fail the job.
 
@@ -228,7 +232,7 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # Install your project's dependencies and the Pulumi CLI here.
       - name: Generate Plan JSON
         run: pulumi preview --json > plan.json
@@ -256,7 +260,8 @@ How verification works:
   events API.
 - An approval does not carry over to new commits. A run started by a push or by
   reopening the PR never accepts the label. When a gate fails in such a run, the
-  action also removes the earlier label, which needs `pull-requests: write`. Apply the label again to approve the new commit.
+  action also removes the earlier label, which needs `pull-requests: write`. Apply
+  the label again to approve the new commit.
 - On fork PRs the token is read-only, so the old label stays. Remove it yourself
   after a push or reopen: a later label change can otherwise reuse the old approval.
 - The actor must be a human GitHub user (`type === "User"`); bot and app actors
@@ -272,14 +277,14 @@ When a bypass succeeds, the action records the same marker in the job log
 and the PR comment banner, and sets `gate-bypassed`, `gate-bypass-actor`, and
 `gate-failures`.
 
-### Terraform State Input (finfocus v0.4.0)
+### Terraform State Input
 
 Non-Pulumi users can point the action at a Terraform state file instead of a
 Pulumi plan. The action passes it to `finfocus cost projected
 --terraform-state`, which is mutually exclusive with `--pulumi-json`:
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     terraform-state: terraform.tfstate
     github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -426,7 +431,7 @@ jobs:
   drift:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - run: pulumi stack export --stack prod > state.json
       - uses: rshade/finfocus-action@v3
         with:
@@ -460,7 +465,7 @@ resource in the plan, so the comment shows one estimated monthly and hourly cost
 migrating this resource save", use the recommendations section.
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -474,11 +479,10 @@ migrating this resource save", use the recommendations section.
 | `estimate-spec` | JSON object with `provider` and `resource_type` (Pulumi type token), plus optional `properties` (string:string map) and `region`. Empty disables the feature. | No | `""` |
 
 Invalid JSON or a spec missing `provider`/`resource_type` logs a warning and skips the estimate
-without failing the action. The feature is tested against **finfocus v0.4.0**. The plan-based
-`--modify` mode is not exposed: in v0.4.0 it cannot match Pulumi URNs (resource IDs contain
-colons, which the modify parser splits on).
+without failing the action. The plan-based `--modify` mode of `finfocus cost estimate` is not
+exposed.
 
-### Cluster costs (finfocus v0.4.0+)
+### Cluster costs
 
 `include-cluster-costs` runs `finfocus cost cluster` and adds a cluster section to the
 PR comment. The runner needs a kubeconfig and the `kubernetes` plugin. Group with
@@ -486,7 +490,7 @@ PR comment. The runner needs a kubeconfig and the `kubernetes` plugin. Group wit
 or `label:<key>`.
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     install-plugins: aws-public,kubernetes
@@ -522,7 +526,7 @@ environment variable. The scorer also reads optional
 or in the config file, and it only checks that the variables are set.
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   env:
     SCORER_API_KEY: ${{ secrets.SCORER_API_KEY }}
   with:
@@ -546,7 +550,7 @@ configures `jev`, and it warns when `install-plugins` still lists it. To move:
    `"plugin": "jev"`, change it to `"scorer"` or delete it. The action leaves
    an existing section alone.
 
-### Dismissals and snoozes (finfocus v0.4.0+)
+### Dismissals and snoozes
 
 By default the action does not pass `--include-dismissed`, and it drops any
 recommendation whose status is `Dismissed` or `Snoozed`. A PR comment does not
@@ -555,13 +559,13 @@ repeat them.
 To record a dismissal or snooze on the runner before the comment is built:
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     dismiss-recommendations: >
       [{"id":"rec-123","reason":"business-constraint"}]
     snooze-recommendations: >
-      [{"id":"rec-456","until":"2026-04-01","reason":"deferred"}]
+      [{"id":"rec-456","until":"2027-04-01","reason":"deferred"}]
 ```
 
 Reasons are `not-applicable`, `already-implemented`, `business-constraint`,
@@ -569,7 +573,7 @@ Reasons are `not-applicable`, `already-implemented`, `business-constraint`,
 `note`. `until` is `YYYY-MM-DD` or RFC3339. Set
 `include-dismissed-recommendations: true` to show them anyway.
 
-### State-only overview (finfocus v0.3.5+, tested on v0.4.0 and v0.4.3)
+### State-only overview
 
 `--state-only` is a flag on `finfocus overview`, not on `cost projected`. It
 skips `pulumi preview` and prices the exported stack state. Set `state-only`
@@ -579,7 +583,7 @@ also the comment total. Recommendations are skipped in that case because
 `cost recommendations` requires `--pulumi-json`.
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     state-only: true
     pulumi-state-json: state.json
@@ -589,11 +593,10 @@ also the comment total. Recommendations are skipped in that case because
 ### Plugin names
 
 `install-plugins` is checked against `finfocus plugin list --available` after
-the CLI is installed. `kubernetes` is a registry name as of finfocus v0.4.0,
-and `scorer` as of v0.5.0. A plugin that is not in the registry must be a `github.com/owner/repo`
+the CLI is installed. `kubernetes` and `scorer` are registry names. A plugin that is not in the registry must be a `github.com/owner/repo`
 specifier (optional `@version`).
 
-### Plugin decline reasons (finfocus v0.4.0+)
+### Plugin decline reasons
 
 When a plugin `Supports()` call declines a resource, finfocus puts the reason
 in the resource `notes` field, for example
@@ -616,7 +619,7 @@ resource qualifies. The table shows up to 20 warnings and counts any additional
 warnings below it. Analyzer mode runs during `pulumi preview` and skips the PR
 comment.
 
-### Resource filters and comment grouping (finfocus v0.4.0+)
+### Resource filters and comment grouping
 
 `resource-filter` is passed to `finfocus cost projected` and `cost actual` as
 repeatable `--filter` flags. Separate expressions with commas. finfocus matches
@@ -638,7 +641,7 @@ computed before that cap. `sort-by` is `cost`, `name`, `type`, or `change`.
 replace, or import, and prints the plan diff as the net change.
 
 ```yaml
-- uses: rshade/finfocus-action@v2
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     install-plugins: aws-public
@@ -650,7 +653,25 @@ replace, or import, and prints the plan diff as the net change.
     sort-by: cost
 ```
 
-Pagination and NDJSON output are covered under artifact generation; cost forecasting delegates to `finfocus cost forecast` when available (v0.4.5+) and falls back to holding the current monthly total on older CLIs.
+### Report artifact
+
+`generate-artifact: true` writes the full projected report as JSON and uploads it as a workflow
+artifact, so a later job can read it. The artifact holds every resource, including rows that
+`max-resources-displayed` hides from the comment.
+
+```yaml
+- uses: rshade/finfocus-action@v3
+  with:
+    pulumi-plan-json: plan.json
+    install-plugins: aws-public
+    generate-artifact: true
+    artifact-name: cost-report
+    artifact-retention-days: 30
+```
+
+`output-format: ndjson` also writes one JSON resource per line. The `report-ndjson` output holds
+those lines, or the path of the NDJSON file when they are longer than 50,000 characters. The
+uploaded artifact is always the JSON report.
 
 ### Cost forecasting
 
@@ -667,6 +688,8 @@ Set `include-forecast: true` to add a forecast section to the PR comment and pop
 
 - `forecast-months`: Months ahead to project (integer from `1` to `12`, default `3`).
 - `forecast-growth-rate`: Optional monthly growth rate fraction (for example `'0.05'` for 5% per month) passed to `finfocus cost forecast --growth-rate`. Each pricing plugin chooses how the rate applies. Ignored on fallback.
+- When `finfocus cost forecast` fails, the action warns and holds the current monthly total for
+  every month.
 - `growth-model`: Deprecated and ignored; set `forecast-growth-rate` instead.
 - `--no-history` is always passed so self-hosted runners never pull state from an earlier job.
 - `total-monthly-cost` always remains the `cost projected` total.
@@ -679,7 +702,7 @@ tagged job updates only the comment with its tag and labels it with the tag.
 Untagged jobs keep sharing the default comment.
 
 ```yaml
-- uses: rshade/finfocus-action@main
+- uses: rshade/finfocus-action@v3
   with:
     pulumi-plan-json: plan.json
     install-plugins: aws-public
@@ -687,8 +710,75 @@ Untagged jobs keep sharing the default comment.
 ```
 
 A tag is 1 to 64 letters, digits, dots, underscores or hyphens; anything else
-fails the job. A release without this input ignores it, with a warning, and
-replaces the default comment.
+fails the job. The input needs finfocus-action v3.2.0 or later. An older release
+ignores it, with a warning, and replaces the default comment.
+
+### Errors and guardrails
+
+`behavior-on-error` decides what an error does to the job, such as a failed plugin install or a
+finfocus error: `fail` (the default) fails it, `warn` adds a warning, and `silent` only logs it.
+
+A guardrail breach always fails the job, whatever `behavior-on-error` says. So does an error that
+stops the run before a configured `fail-on-*` gate was checked. Only `bypass-label` can let a
+breach through; see [Bypassing Policy Gates with a PR Label](#bypassing-policy-gates-with-a-pr-label).
+
+## Other Inputs
+
+Tables in the sections above cover the actual cost, sustainability, budget, bypass, and what-if
+inputs. These are the rest. No input is required.
+
+| Input | Description | Default |
+| :--- | :--- | :--- |
+| `pulumi-plan-json` | Path to the `pulumi preview --json` output. | `plan.json` |
+| `pulumi-state-json` | Path to a Pulumi state file from `pulumi stack export`. | `""` |
+| `terraform-plan-json` | Path to the JSON of a saved Terraform or OpenTofu plan. | `""` |
+| `terraform-state` | Path to a Terraform state file. | `""` |
+| `state-only` | Price `pulumi-state-json` without a preview (`true`/`false`). | `false` |
+| `github-token` | Token for PR comments, release lookups, plugin installs, bypass checks, and the drift report issue. | `${{ github.token }}` |
+| `finfocus-version` | finfocus release to install. | `latest` |
+| `install-plugins` | Comma-separated plugins. Pin a registry plugin with `name@version`. | `""` |
+| `analyzer-mode` | Set up finfocus as a Pulumi policy analyzer (`true`/`false`). | `false` |
+| `log-level` | finfocus log level in analyzer mode: `debug`, `info`, `warn`, `error`. | `error` |
+| `debug` | Log details of what the action does (`true`/`false`). | `false` |
+| `behavior-on-error` | What an error does: `fail`, `warn`, `silent`. | `fail` |
+| `fail-on-cost-increase` | Fail when the cost diff is above this amount, for example `100USD`. | `""` |
+| `fail-on-budget-breach` | Fail when a budget alert threshold is reached (`true`/`false`). | `false` |
+| `post-comment` | Post the PR comment (`true`/`false`). | `true` |
+| `comment-tag` | Give this job its own PR comment. | `""` |
+| `detailed-comment` | Show a detailed breakdown of resources and metadata in the comment (`true`/`false`). | `false` |
+| `resource-filter` | Comma-separated finfocus filters, for example `type=ec2`. | `""` |
+| `group-by` | Group the comment by `resource`, `type`, `provider`, `service`, or `tag:<key>`. | `provider` |
+| `sort-by` | Sort rows by `cost`, `name`, `type`, or `change`. | `cost` |
+| `min-cost-threshold` | Hide rows below this monthly cost, for example `1USD`. | `0` |
+| `max-resources-displayed` | Most resource rows in the comment. `0` shows every row. | `10` |
+| `show-only-changes` | Show only the resources the plan changes (`true`/`false`). | `false` |
+| `lifecycle-warning-days` | Days ahead to warn about support lifecycle changes. | `90` |
+| `include-recommendations` | Show cost recommendations (`true`/`false`). | `true` |
+| `include-dismissed-recommendations` | Show dismissed and snoozed recommendations (`true`/`false`). | `false` |
+| `dismiss-recommendations` | JSON array of recommendations to dismiss. | `""` |
+| `snooze-recommendations` | JSON array of recommendations to snooze. | `""` |
+| `enable-jev-scoring` | Score recommendations with the `scorer` plugin (`true`/`false`). | `false` |
+| `include-forecast` | Add a forecast section (`true`/`false`). | `false` |
+| `forecast-months` | Months ahead to forecast, `1` to `12`. | `3` |
+| `forecast-growth-rate` | Monthly growth rate, for example `0.05`. | `""` |
+| `growth-model` | Deprecated and ignored. | `linear` |
+| `include-cluster-costs` | Add Kubernetes cluster costs (`true`/`false`). | `false` |
+| `cluster-group-by` | Group cluster costs. | `namespace` |
+| `cluster-namespace` | Limit cluster costs to one namespace. | `""` |
+| `cluster-context` | Kubeconfig context. Empty uses the current one. | `""` |
+| `cluster-selector` | Comma-separated pod label selectors (`key=value`). | `""` |
+| `generate-artifact` | Upload the full report as a workflow artifact (`true`/`false`). | `false` |
+| `artifact-name` | Name of the report artifact. | `cost-report` |
+| `artifact-retention-days` | Days to keep the report artifact. | `30` |
+| `output-format` | `json`, or `ndjson` to also write one resource per line. | `json` |
+| `push-costs` | Push deployed stack costs to Pulumi Cloud (`true`/`false`). | `false` |
+| `push-dry-run` | Report what `push-costs` would write without writing it (`true`/`false`). | `false` |
+| `pulumi-stack` | Stack for `push-costs`, `anomaly-daily-backfill`, and the default `drift-report-key`. | `""` |
+| `pulumi-project-dir` | Directory with `Pulumi.yaml` for `push-costs`. | `""` |
+| `drift-report` | Write the scheduled drift report (`true`/`false`). | `false` |
+| `drift-report-key` | Name of the drift report tracking issue. | `""` |
+| `drift-report-label` | Label for the tracking issue. Created when it is missing. | `finfocus-drift-report` |
+| `drift-report-issue` | Create or update the tracking issue (`true`/`false`). | `true` |
 
 ## Compatibility
 
@@ -699,46 +789,74 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 `scripts/contract.sh` against the real released binaries.
 
 - `finfocus-version: latest` resolves to the newest stable CLI release matching
-  `v<major>.<minor>.<patch>` (e.g., `v0.5.12`), excluding plugin releases
+  `v<major>.<minor>.<patch>` (e.g., `v0.5.17`), excluding plugin releases
   (`kubernetes-*`, `scorer-*`), prerelease, and draft tags. This may include
   breaking changes. The lookup uses `github-token` (defaulting to
   `${{ github.token }}`) to avoid unauthenticated GitHub API rate limits,
   retries once without authentication on `401` (for example on GitHub Enterprise
   Server), and retries `403`/`429` rate-limit responses briefly. Pin
-  `finfocus-version` (e.g. `v0.5.12`) to skip the lookup and keep a stable
+  `finfocus-version` (e.g. `v0.5.17`) to skip the lookup and keep a stable
   target.
-- `fail-on-budget-breach` requires finfocus `--exit-on-threshold` (verified on
-  v0.5.0 and v0.5.12). `terraform-plan-json` needs v0.5.4 and `push-costs`
-  needs v0.5.12; both fail right after install on an older release.
-  `fail-on-cost-increase` uses the cost diff already in the report.
+- `fail-on-cost-increase` uses the cost diff already in the report.
+
+Some features need a newer finfocus than v0.5.0:
+
+| Feature | finfocus | On an older release |
+| :--- | :--- | :--- |
+| `budget-scope: stack` | v0.5.3 | Fails right after install |
+| Stack totals (`stack-monthly-cost`, `stack-carbon-footprint`) | v0.5.3 | The comment shows the plan totals |
+| `terraform-plan-json` | v0.5.4 | Fails right after install |
+| `include-anomalies` | v0.5.4 | Skipped with a warning |
+| Analyzer mode with Pulumi 3.270 or later | v0.5.4 | `pulumi preview` fails: no language plugin `pulumi-language-finfocus` |
+| `anomaly-daily-backfill` | v0.5.5 | Skipped with a warning |
+| `push-costs` | v0.5.12 | Fails right after install |
+| `fail-on-carbon-increase` | v0.5.16 | Skipped with a warning |
+
+### Upgrading to v3.4.0
+
+- `fail-on-carbon-increase` can now fail a job. Earlier action releases never had a carbon figure
+  from before the change to compare with.
+- `include-forecast` shows finfocus's own forecast, so the numbers change. `growth-model` is
+  ignored; use `forecast-growth-rate`.
+- The comment's carbon total covers the whole stack when finfocus can read its state. The
+  `total-carbon-footprint` output still covers only the resources the plan changes.
 
 ## Outputs
 
-| Output                    | Description                                                       |
-| :------------------------ | :---------------------------------------------------------------- |
-| `total-monthly-cost`      | The projected monthly cost of the resources the plan changes.     |
-| `stack-monthly-cost`      | The whole Pulumi stack after the change (see below).              |
-| `cost-diff`               | The difference in cost compared to the base state.                |
-| `currency`                | The currency code (e.g., USD).                                    |
-| `report-json-path`        | Path to the generated full JSON report.                           |
-| `actual-total-cost`       | Total actual cost for the specified period.                       |
-| `actual-cost-period`      | The date range for actual costs (e.g., 2025-01-01 to 2025-01-07). |
-| `anomaly-count`           | Number of cost anomalies when `include-anomalies` is true.        |
-| `anomalies-considered`    | Number of resources checked for cost anomalies.                   |
-| `total-carbon-footprint`  | Total estimated CO2 emissions for the resources the plan changes (kgCO2e/month). |
-| `stack-carbon-footprint`  | Total estimated CO2 emissions for the whole Pulumi stack after the change (see below). |
-| `carbon-intensity`        | Carbon intensity per dollar spent (gCO2e/USD), following the displayed total. |
-| `budget-spent`            | Current budget spend amount.                                      |
-| `budget-remaining`        | Remaining budget amount.                                          |
-| `budget-percent-used`     | Percentage of budget used.                                        |
-| `budget-source`           | Plugin budget source: `from plugin: <name>` or `from config`.     |
-| `unpriced-resource-count` | Number of resources that could not be priced.                     |
-| `cluster-total-cost`      | Monthly cluster cost when `include-cluster-costs` is true.        |
-| `cost-push-result`        | `finfocus cost push` JSON result when `push-costs` is true.       |
-| `state-projected-monthly` | Projected monthly cost from `overview --state-only`.              |
-| `gate-bypassed`           | `'true'` when failed `fail-on-*` gates were bypassed via `bypass-label`, otherwise `'false'`. |
-| `gate-bypass-actor`       | Login of the user who applied `bypass-label` when bypassed, otherwise empty. |
-| `gate-failures`           | JSON list of failed policy gates (`{ gate, threshold, observed, message }`). |
+| Output | Description |
+| :--- | :--- |
+| `total-monthly-cost` | The projected monthly cost of the resources the plan changes. |
+| `stack-monthly-cost` | The whole Pulumi stack after the change (see below). |
+| `cost-diff` | The difference in cost compared to the base state. |
+| `currency` | The currency code (e.g., USD). |
+| `total-resources` | Number of resources in the report, before the comment cap. |
+| `report-json-path` | Path to the full JSON report when `generate-artifact` is true. |
+| `report-ndjson` | NDJSON report, or its path when it is long (`output-format: ndjson`). |
+| `total-savings` | Total potential monthly savings from recommendations. |
+| `recommendation-count` | Number of cost recommendations found. |
+| `monthly-growth-rate` | The `forecast-growth-rate` used, or `0`. |
+| `forecast-monthly` | Monthly cost in the last forecast month. |
+| `actual-total-cost` | Total actual cost for the specified period. |
+| `actual-cost-period` | The date range for actual costs (e.g., 2025-01-01 to 2025-01-07). |
+| `anomaly-count` | Number of cost anomalies when `include-anomalies` is true. |
+| `anomalies-considered` | Number of resources checked for cost anomalies. |
+| `total-carbon-footprint` | Total estimated CO2 emissions for the resources the plan changes (kgCO2e/month). |
+| `stack-carbon-footprint` | Total estimated CO2 emissions for the whole Pulumi stack after the change (see below). |
+| `carbon-intensity` | Carbon intensity per dollar spent (gCO2e/USD), following the displayed total. |
+| `budget-spent` | Current budget spend amount. |
+| `budget-remaining` | Remaining budget amount. |
+| `budget-percent-used` | Percentage of budget used. |
+| `budget-source` | Plugin budget source: `from plugin: <name>` or `from config`. |
+| `unpriced-resource-count` | Number of resources that could not be priced. |
+| `cluster-total-cost` | Monthly cluster cost when `include-cluster-costs` is true. |
+| `cost-push-result` | `finfocus cost push` JSON result when `push-costs` is true. |
+| `state-projected-monthly` | Projected monthly cost from `overview --state-only`. |
+| `gate-bypassed` | `'true'` when failed `fail-on-*` gates were bypassed via `bypass-label`, otherwise `'false'`. |
+| `gate-bypass-actor` | Login of the user who applied `bypass-label` when bypassed, otherwise empty. |
+| `drift-report-issue-number` | Number of the drift report tracking issue, when written. |
+| `drift-report-issue-url` | URL of the drift report tracking issue, when written. |
+| `policy-pack-path` | Directory of the policy pack in analyzer mode. |
+| `gate-failures` | JSON list of failed policy gates (`{ gate, threshold, observed, message }`). |
 
 ### Stack Total
 
@@ -788,39 +906,30 @@ cost estimate may not include all resources in the plan.
 ## Release Workflow
 
 Releases are automated via [release-please](https://github.com/googleapis/release-please-action).
-The workflow has three jobs:
+The workflow has two jobs:
 
-1. **release-please**: Creates or updates a release PR with version bumps and changelog
-2. **update-dist**: When a release PR exists, checks out the PR branch, builds `dist/`, and commits
-   it back. This ensures the compiled action is included in the release without creating orphaned
-   commits
-3. **update-tags**: After a release is published, updates the floating `v1` and `v1.x` tags so
-   consumers using `@v1` get the latest release
+1. **release-please**: Creates or updates a release PR with the version bump and changelog. Merging
+   that PR publishes the release.
+2. **update-tags**: After a release, moves the floating major and minor tags (such as `v3` and
+   `v3.4`), so workflows that use `@v3` get the latest release.
 
-### Prerequisites
+`dist/` is committed to `main` with each change, and the Check dist workflow fails a pull request
+whose `dist/` is out of date. A release needs no build step.
 
-A Personal Access Token (PAT) named `RELEASE_PLEASE_TOKEN` must be configured as a repository secret
-with:
-
-- `contents: write` permission
-- `workflows` scope (required to push commits that modify workflow files)
-
-### Important
-
-Do not manually merge release PRs before the `update-dist` job completes. The job adds the compiled
-`dist/` directory to the PR branch, and merging early would result in a release without the built
-action.
+A Personal Access Token named `RELEASE_PLEASE_TOKEN` must be a repository secret with
+`contents: write` and the `workflows` scope.
 
 ## Development
 
 ```bash
-# Install dependencies
-npm install
+# Install the exact dependency versions, so dist/ builds the same as in CI
+npm ci
 
 # Build the action
 npm run build
 
-# Run tests
+# Lint and run tests
+npm run lint
 npm test
 ```
 

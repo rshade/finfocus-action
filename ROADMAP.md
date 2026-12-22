@@ -10,48 +10,23 @@ GitHub Pull Request comments. It wraps the
 [finfocus](https://github.com/rshade/finfocus) CLI to bring FinOps and GreenOps
 practices into the PR workflow.
 
-Shipped releases: v1.1.0 and v1.2.x (2026-Q1), v2.0.0 and v2.1.0 (2026-Q4).
+Shipped releases: v1.1.0 and v1.2.x (2026-Q1), v2.0.0 through
+v3.4.0 (2026-Q4).
 The action needs finfocus v0.5.0 or later, and the contract job verifies it
 against v0.5.0 and the latest release.
 
 ## Immediate Focus
 
-- [ ] #139 Let a PR label bypass the fail-on-* gates, with a recorded marker [L]
-
-  The action is the only place a cost, budget, or carbon gate is actually
-  enforced, so a sanctioned bypass belongs here rather than in the finfocus CLI
-  (rshade/finfocus#365 was closed for that reason). A PR label is applied by
-  someone with triage or write access, which is a different permission from
-  editing the workflow, and it is re-checked on every run. This delivers the
-  "budget override mechanism via PR labels" deliverable from the original
-  v1.2.0 plan.
-
-  - New inputs `bypass-label` (off by default) and `bypass-min-permission`
-  - Evaluate all three gates, collect failures, then fail closed unless the
-    labeling user meets the permission bar
-  - One bypass marker rendered to the job log, step summary, PR comment, and
-    outputs (`gate-bypassed`, `gate-bypass-actor`, `gate-failures`)
-  - `behavior-on-error` failures are never bypassed
-
-- [ ] #148 Debug logs the Terraform state file; budget gate reads plan.json [S]
-
-  With `debug: true` the action prints the Terraform state file, which holds
-  sensitive values in plain text, to the job log. The budget gate also runs
-  `--pulumi-json` for `terraform-state` users. The shared input resolver it
-  adds is the base for #150.
+Nothing is scheduled. Every issue planned here has shipped; see
+[Completed Milestones](#completed-milestones).
 
 ## Near-Term Vision
 
-finfocus shipped v0.5.0 through v0.5.12 between 2026-10-19 and 2026-12-02.
-These issues catch the action up with it. A feature newer than v0.5.0 needs
-a version gate. The installer only enforces the v0.5.0 floor; newer features
-check the installed binary with `getFinfocusVersion()` and
-`isAtLeastVersion()`, as `terraform-plan-json` does for v0.5.4 and
-`push-costs` for v0.5.12.
-
-- [ ] #150 Price Terraform and OpenTofu plans (`terraform-plan-json`) [M]
-- [ ] #151 Delegate `include-forecast` to `finfocus cost forecast` [M]
-- [ ] #152 Opt-in cost anomalies section via `finfocus cost anomalies` [M]
+No open issues. finfocus releases about weekly, so new work here usually starts
+with a CLI feature the action does not expose yet. A feature newer than v0.5.0
+needs a version gate: the installer only enforces the v0.5.0 floor, and newer
+features check the installed binary with `getFinfocusVersion()` and
+`isAtLeastVersion()`.
 
 ## Future Vision (Long-Term)
 
@@ -61,7 +36,7 @@ upstream finfocus feature first.
 ### Developer Experience
 
 - **Action UI / Job Summaries**: Rich visualization using GitHub Actions Job
-  Summaries
+  Summaries. The drift report (#153) already writes one; the PR report does not
 - **Custom Templates**: User-provided Handlebars/Liquid templates for PR
   comments
 - **Enhanced Caching**: Plugin and binary caching to reduce execution time
@@ -79,8 +54,8 @@ upstream finfocus feature first.
   plugin.*
 - **Team Attribution**: Cost allocation by team/owner tags
 - **Approval Workflows**: Required cost review before merge. *Boundary: the
-  action does not approve PRs; use a required check plus the #139 bypass
-  label.*
+  action does not approve PRs; use a required check plus `bypass-label`
+  (#139).*
 
 ### Ecosystem
 
@@ -95,7 +70,6 @@ upstream finfocus feature first.
 
 ### Advanced Analytics
 
-- [x] #153 Scheduled drift report to step summary and one tracking issue [L]
 - **What-If Scenarios**: Simulate cost impact of configuration changes.
   Single-resource estimates shipped in #89 (`estimate-spec`); plan-based
   `--modify` is not exposed
@@ -109,7 +83,36 @@ upstream finfocus feature first.
 
 ### 2026-Q4
 
-- [x] #152 `anomalies`: opt-in cost anomalies section via `finfocus cost anomalies`. [M]
+- [x] #153 `report`: scheduled drift report to step summary and one tracking issue.
+  Closed 2026-12-22. [L]
+- [x] #152 `anomalies`: opt-in cost anomalies via `finfocus cost anomalies`.
+  Closed 2026-12-22. [M]
+- [x] #151 `forecast`: delegate `include-forecast` to `finfocus cost forecast`.
+  Closed 2026-12-22. [M]
+- [x] #139 `guardrails`: PR label bypass for the `fail-on-*` gates.
+  Closed 2026-12-22. [L]
+- [x] #194 `guardrails`: `fail-on-carbon-increase` uses before-side carbon.
+  Closed 2026-12-22. [M]
+- [x] #206 `sustainability`: carbon total covers unchanged stack resources.
+  Closed 2026-12-22. [M]
+- [x] #212 `budget`: `fail-on-budget-breach` can check the whole stack.
+  Closed 2026-12-22.
+- [x] #209 `guardrails`: no false cost increase when an old price is missing.
+  Closed 2026-12-22.
+- [x] #211 `install`: authenticate GitHub release lookups.
+  Closed 2026-12-22.
+- [x] #179 `comment`: support lifecycle warnings.
+  Closed 2026-12-21. [S]
+- [x] #187 `budget`: show plugin budgets in the PR comment.
+  Closed 2026-12-07.
+- [x] #163 `push`: publish deployed stack costs with `finfocus cost push`.
+  Closed 2026-12-02.
+- [x] #155 `budget`: default alerts fail only at the full budget.
+  Closed 2026-12-02. [M]
+- [x] #150 `terraform`: price Terraform and OpenTofu plans.
+  Closed 2026-12-02. [M]
+- [x] #148 `terraform`: keep state out of debug logs; gate checks the state.
+  Closed 2026-12-02. [S]
 - [x] #149 `scoring`: use the `scorer` plugin on finfocus v0.5+.
   Closed 2026-12-01. [M]
 - [x] #146 `docs`: README setup examples use registry plugin names.
@@ -173,7 +176,7 @@ belongs in the finfocus CLI or a plugin instead:
 - Does NOT implement cost calculation or carbon footprint logic
 - Does NOT manage infrastructure or run Pulumi commands
 - Does NOT persist state between runs (tool caching only)
-- Does NOT enforce budgets itself: it writes config and finfocus enforces
+- Does NOT price anything to enforce a budget: it compares finfocus totals
 - Does NOT approve or reject PRs: guardrails fail the workflow
 - Does NOT provide custom pricing engines: extend through finfocus plugins
 
@@ -193,8 +196,8 @@ Some roadmap items depend on upstream finfocus features:
 
 Issue numbers in this table are in the finfocus repository.
 
-1. The action has no historical cost series, so its forecast growth rate is 0
-   and every model holds the current monthly total.
+1. `include-forecast` runs `finfocus cost forecast` (#151). It passes
+   `--no-history`, so the forecast uses no stored cost series.
 2. The action passes `--exit-on-threshold --exit-code 10`; exit 10 is
    action-owned.
 
@@ -213,10 +216,10 @@ Issue numbers in this table are in the finfocus repository.
 
 **Versioning Strategy:**
 
-- **Major (v2.0)**: Breaking changes to inputs/outputs or finfocus CLI
+- **Major (v4.0)**: Breaking changes to inputs/outputs or finfocus CLI
   compatibility
-- **Minor (v2.x)**: New features, backward-compatible enhancements
-- **Patch (v2.x.y)**: Bug fixes, dependency updates, documentation
+- **Minor (v3.x)**: New features, backward-compatible enhancements
+- **Patch (v3.x.y)**: Bug fixes, dependency updates, documentation
 
 **Release Cadence:**
 

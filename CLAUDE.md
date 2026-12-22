@@ -53,6 +53,17 @@ The action is a TypeScript ES module project using the GitHub Actions toolkit. I
 | `display.ts` | — | Resource filters (`--filter`), comment grouping, min cost, display cap, change-only rows |
 | `formatter.ts` | — | Formats markdown tables for cost, recommendations, sustainability, actual costs, budget status |
 | `guardrails.ts` | — | Threshold checking for cost (`100USD`) and carbon (`10kg`, `10%`) guardrails; budget threshold checks via `--exit-on-threshold --exit-code 10` (action-owned code) |
+| `bypass.ts` | — | `verifyBypassLabel()`: decides from live labels and `labeled` events whether `bypass-label` lets failed gates through, and removes a stale label after a push or reopen |
+| `errors.ts` | — | `GuardrailError`, `behavior-on-error` handling (`reportRunError()`), and the finfocus JSON error envelope |
+| `totals.ts` | — | Plan and stack totals for cost and carbon, and the outputs that carry them |
+| `forecast.ts` | — | `finfocus cost forecast` arguments, parsing, and the hold-the-total fallback |
+| `anomalies.ts` | — | `finfocus cost anomalies` (v0.5.4) and the daily backfill (v0.5.5) |
+| `lifecycle.ts` | — | Support lifecycle section of the PR comment |
+| `report-issue.ts` | `IssueReporter` | Drift report key, marker, body, and tracking issue upsert |
+| `summary.ts` | — | Writes `$GITHUB_STEP_SUMMARY` |
+| `report-output.ts` | — | Writes the JSON and NDJSON report files |
+| `scoring.ts` | — | Scorer plugin name and scoring warnings |
+| `hujson.ts` | — | HuJSON parser for `config.hujson` |
 | `types.ts` | — | All TypeScript interfaces (`ActionConfiguration`, `FinfocusReport`, `BudgetStatus`, etc.) |
 
 ### Data Flow
@@ -70,16 +81,21 @@ main.ts
   └─> [Standard Mode Branch]
         └─> Analyzer.runStateOnly()       # optional: finfocus overview --state-only
         └─> Analyzer.runAnalysis()        # finfocus cost projected (skipped when state-only and no plan)
+        └─> Analyzer.runForecast()        # optional: finfocus cost forecast
         └─> Analyzer.calculateSustainabilityMetrics()
         └─> Analyzer.runCluster()         # optional: finfocus cost cluster (kubernetes plugin)
         └─> Analyzer.applyRecommendationLifecycle() # optional dismiss/snooze
         └─> Analyzer.runRecommendations() # finfocus cost recommendations (--no-scoring unless scoring is enabled)
         └─> Analyzer.runEstimate()        # finfocus cost estimate (opt-in via estimate-spec)
         └─> Analyzer.runActualCosts()     # finfocus cost actual
+        └─> Analyzer.runAnomalies()       # optional: finfocus cost anomalies
         └─> Analyzer.calculateBudgetStatus() # Local budget math (no CLI call)
         └─> Analyzer.extractBudgetStatus() # Optional: extract budget info from output
-        └─> Commenter.upsertComment()     # GitHub API (includes budget status)
-        └─> checkBudgetThreshold()  # Guardrails (runs cost projected with --exit-on-threshold --exit-code 10, JSON fallback for older)
+        └─> Cost, budget, and carbon gates # collected into gate-failures, not thrown one by one
+        └─> verifyBypassLabel()           # only when a gate failed and bypass-label is set
+        └─> Commenter.upsertComment()     # GitHub API (includes budget status and bypass banner)
+        └─> IssueReporter.upsertIssue()   # drift-report on non-PR events
+        └─> GuardrailError                # when gates failed without a bypass
 ```
 
 ### Key Interfaces (types.ts)
@@ -196,12 +212,12 @@ main.ts
   check the installed binary's `finfocus --version` through `getFinfocusVersion()` and
   `isAtLeastVersion()`: analyzer mode's `pulumi-language-finfocus` entry (v0.5.4,
   `supportsLanguageHost`) and the forecasted-alert warning (v0.5.11). Inputs that need a newer
-  finfocus are rows in `INPUT_MIN_VERSIONS` in `install.ts` (`terraform-plan-json` v0.5.4,
-  `push-costs` v0.5.12); `main.ts` checks `versionedInputsInUse()` right after install.
-- **finfocus v0.5.12** is the latest stable GitHub release (published 2026-12-02 UTC). v0.5.x
+  finfocus are rows in `INPUT_MIN_VERSIONS` in `install.ts` (`budget-scope: stack` v0.5.3,
+  `terraform-plan-json` v0.5.4, `push-costs` v0.5.12); `main.ts` checks `versionedInputsInUse()` right after install.
+- **finfocus v0.5.17** is the latest stable GitHub release (published 2026-12-21 UTC). v0.5.x
   shipped roughly weekly from v0.5.0 (2026-10-19), so re-check `gh release list --repo
   rshade/finfocus` instead of trusting this line. v0.4.3 was the release checked for issue #89.
-  The action needs v0.5.0 or later. `scripts/contract.sh` passes against v0.5.0 and v0.5.12,
+  The action needs v0.5.0 or later. `scripts/contract.sh` passes against v0.5.0 and v0.5.17,
   including check 17, a second action run with `enable-jev-scoring`, `scorer`, and no key. The
   contract matrix is `v0.5.0` and `latest`. Against v0.4.x the action now fails at install by
   design. Run it locally with `TMPDIR` on a real disk: each action run installs aws-public into
@@ -272,46 +288,20 @@ main.ts
   `show-only-changes` change the comment only. The projected monthly total stays the CLI total.
 - `output-format: ndjson` with `generate-artifact: true` writes one JSON resource per
   line. The comment cap is `max-resources-displayed`. When that cap hides rows and an
-  artifact is generated, the comment names the artifact. `include-forecast` projects the
-  current monthly total. With no historical series the growth rate is 0, so linear,
-  exponential, and average all hold that total.
+  artifact is generated, the comment names the artifact. `include-forecast` runs
+  `finfocus cost forecast --no-history` and passes `forecast-growth-rate` through. When that
+  command fails, the action holds the current monthly total. `growth-model` is ignored.
+- Bypass label: a run started by `synchronize` or `reopened` never accepts the label, and when a
+  gate fails in such a run the action removes it, so each new commit needs a new approval. The
+  workflow needs the `labeled` trigger. No test covers the real GitHub flow; it was checked live on
+  finfocus-demo for v3.4.0 with a temporary PR (label, push, relabel, close and reopen).
+- README "Other Inputs" lists every input that no feature table has. A new input or output in
+  `action.yml` needs a README row.
 
 ## Active Technologies
 
-- TypeScript 5.9+ (ES2022 target, NodeNext module resolution) + @actions/core ^2.0.2, @actions/exec
-  ^2.0.0, @actions/github ^7.0.0, @actions/tool-cache ^3.0.0 (001-budget-health-suite)
-- N/A (stateless action) (001-budget-health-suite)
-- N/A (stateless action - config written to ~/.finfocus/config.yaml) (001-scoped-budgets)
-- GitHub Actions YAML + Bash + googleapis/release-please-action@v4, actions/checkout@v6,
-  actions/setup-node@v6 (001-fix-release-dist)
-
-- TypeScript 5.9+ (ES modules) + @actions/core, @actions/exec (for running finfocus CLI)
-
-## Recent Changes
-
-- 001-budget-health-suite: Implemented comprehensive budget health suite integration for finfocus v0.2.5+:
-  - Added `BudgetHealthStatus` type, `BudgetHealthReport` and `FinfocusBudgetStatusResponse` interfaces
-  - Added `runBudgetStatus()` method to Analyzer with fallback for older versions
-  - Added `formatBudgetHealthSection()` to formatter with visual health indicators (🟢/🟡/🔴/⛔)
-  - Added `checkBudgetHealthThreshold()` to guardrails for fail-on-budget-health
-  - New action inputs: budget-alert-threshold, fail-on-budget-health, show-budget-forecast
-  - New action outputs: budget-health-score, budget-forecast, budget-runway-days, budget-status
-  - TUI box display with progress bar and runway information
-
-- 001-guardrails-exit-codes: Implemented budget threshold checking with finfocus exit codes
-  (v0.2.5+). Added `BudgetExitCode` enum, `BudgetThresholdResult` interface,
-  `checkBudgetThreshold()` orchestrator, and backward-compatible JSON fallback for older versions.
-
-- 001-scoped-budgets: Implemented scoped budget support for finfocus v0.2.6+:
-  - Added `BudgetScopeType`, `BudgetScope`, `ScopedBudgetStatus`, `ScopedBudgetAlert`,
-    `ScopedBudgetReport`, `ScopedBudgetFailure`, `FinfocusScopedBudgetResponse`,
-    `FinfocusScopeEntry` types
-  - Added `parseBudgetScopes()` function in config.ts for YAML multiline input parsing
-  - Extended `generateYaml()` to include `budget.scopes` section
-  - Added `runScopedBudgetStatus()` and `parseScopedBudgetResponse()` to Analyzer
-  - Added `formatScopedBudgetSection()` and `getScopeStatusIcon()` to formatter
-  - Added `checkScopedBudgetBreach()` to guardrails for fail-on-budget-scope-breach
-  - New action inputs: budget-scopes, fail-on-budget-scope-breach
-  - New action output: budget-scopes-status
-  - Version check fails action if scopes configured but CLI < v0.2.6
-  - Soft limit warning at >20 scopes
+- TypeScript 6 (ES2022 target, NodeNext modules) with `@actions/core` 3, `@actions/exec` 3,
+  `@actions/github` 9, and `@actions/tool-cache` 4. `package.json` has the exact ranges
+- Stateless: the only files the action keeps are the tool cache and the finfocus home
+- Release history is in `CHANGELOG.md`. The specs under `specs/` record the original designs, and
+  some describe features that were removed later, such as budget health and scoped budgets (#86)

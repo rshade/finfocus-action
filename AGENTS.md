@@ -112,16 +112,16 @@ describe('Analyzer', () => {
 
 - `src/` - main code, `__tests__/unit/` - unit tests, `__tests__/integration/` - integration tests
 - `dist/` - compiled output (generated)
-- Keep components ~200 lines max
+- `scripts/contract.sh` - checks the built action against real finfocus releases
 
 ## Notes
 
 - Run `npm run lint` and `npm test` before committing
 - Maintain test coverage, avoid breaking interface changes
 
-## Active Technologies
-- Go (latest stable) + @actions/core, @actions/github, @actions/exec, finfocus CLI (001-cost-recommendations)
-- N/A (no persistent storage required) (001-cost-recommendations)
+## More Context
 
-## Recent Changes
-- 001-cost-recommendations: Added Go (latest stable) + @actions/core, @actions/github, @actions/exec, finfocus CLI
+- `CLAUDE.md`: architecture, data flow, and finfocus version gates
+- `CONTEXT.md`: what belongs in this action and what belongs in finfocus
+- `README.md`: inputs, outputs, and behavior for users
+- `dist/` is committed. Rebuild it with `npm ci` and `npm run build` when `src/` changes

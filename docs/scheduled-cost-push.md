@@ -178,8 +178,10 @@ Expect the month-to-date figure to be near zero on the first of the month.
 ### When daily isn't enough
 
 - **You need an alert when spend spikes.** Tags aren't an alerting system.
-  Use your cloud provider's budgets and anomaly detection, or the action's
-  `fail-on-budget-breach` gate on pull requests.
+  Use your cloud provider's budgets and anomaly detection, the action's
+  `fail-on-budget-breach` gate on pull requests, or its
+  [scheduled drift report](../README.md#scheduled-drift-report), which keeps
+  one GitHub issue up to date with costs and anomalies.
 - **Stacks deploy often from outside CI.** Add a push wherever those deploys
   run, rather than shortening the schedule.
 
