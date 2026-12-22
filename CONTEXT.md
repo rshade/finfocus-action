@@ -26,7 +26,7 @@ all cost analysis, pricing logic, and domain expertise to the finfocus CLI.
 | ❌ **Does NOT manage infrastructure** | Purely analytical; reads plans but never creates/modifies/deletes resources |
 | ❌ **Does NOT persist state between runs** | No databases or storage; runner-local files only (see exceptions below) |
 | ❌ **Does NOT run Pulumi, Terraform, or OpenTofu commands** | Expects a pre-generated plan JSON (`pulumi preview --json`, `terraform show -json`, `tofu show -json`) or state file from upstream workflow steps; analyzer mode only exports `PULUMI_POLICY_PACK` |
-| ❌ **Does NOT enforce budgets itself** | Writes budget config; finfocus decides a breach via `--exit-on-threshold`; action reports status |
+| ❌ **Does NOT enforce its own budgets** | finfocus decides a `budget-amount` breach on the plan total via `--exit-on-threshold`. For plugin budgets and `budget-scope: stack`, which that flag does not cover, the action compares finfocus totals with the limit |
 | ❌ **Does NOT calculate carbon footprint** | Reads `carbon_footprint` from finfocus; sums, normalizes units, displays equivalents |
 | ❌ **Does NOT approve/reject PRs** | Posts comments; guardrails fail the workflow if thresholds are exceeded |
 | ❌ **Does NOT query billing APIs** | finfocus plugins handle cloud billing authentication |
@@ -44,7 +44,7 @@ originate in finfocus output or in a user input.
 | Ratios such as carbon intensity or budget percent used | Unit prices, rate tables, or SKU lookups |
 | Comparing a finfocus diff against a user threshold (`fail-on-cost-increase`) | Pricing a resource finfocus left unpriced |
 | Grouping, sorting, filtering, and capping comment rows | Replacing the finfocus projected total with a recomputed one |
-| Projecting a total with a growth rate (`include-forecast`) | Inventing history to derive a growth rate |
+| Holding the current total when `finfocus cost forecast` fails (`include-forecast`) | Inventing history to derive a growth rate |
 
 The projected monthly total shown and exported is always the CLI total, even
 when `min-cost-threshold`, `max-resources-displayed`, or `show-only-changes`
@@ -62,8 +62,8 @@ hide rows from the comment.
 - **Orchestrate**: Invokes `finfocus cost projected`, `cost recommendations`
   (plus `dismiss`/`snooze`), `cost actual`, `cost anomalies` (plus optional
   `cost history collect-daily` against a fresh run-scoped
-  `FINFOCUS_HISTORY_DIR`), `cost estimate`, `cost cluster`, and
-  `overview --state-only`
+  `FINFOCUS_HISTORY_DIR`), `cost forecast`, `cost estimate`, `cost cluster`,
+  `cost push`, and `overview` (`--state-only`, or a plan for plugin budgets)
 - **Format**: Generates markdown tables, TUI-style budget boxes, progress bars,
   and plugin decline notes
 - **Comment**: Upserts PR comments with cost analysis (via GitHub API)
@@ -71,7 +71,9 @@ hide rows from the comment.
   cost drift report to `$GITHUB_STEP_SUMMARY` and upserts one open tracking
   issue identified by a hidden marker (via GitHub API, `issues: write`)
 - **Guard**: Fails the workflow when `fail-on-cost-increase`,
-  `fail-on-budget-breach`, or `fail-on-carbon-increase` is exceeded
+  `fail-on-budget-breach`, or `fail-on-carbon-increase` is exceeded, unless
+  `bypass-label` was applied by a person with enough access. It removes that
+  label when a gate fails after a push or reopen
 - **Export**: Sets step outputs and, with `generate-artifact`, writes a JSON or
   NDJSON report that the composite step uploads with `actions/upload-artifact`
 
@@ -127,16 +129,18 @@ GitHub Workflow (YAML)
 finfocus-action
   ├─> finfocus CLI (local subprocess)
   │    ├─ Commands: cost projected | recommendations | actual | anomalies
-  │    │            | history collect-daily | estimate | cluster,
-  │    │            overview --state-only, plugin install | list
+  │    │            | history collect-daily | forecast | estimate | cluster
+  │    │            | push, overview, plugin install | list
   │    └─ Plugins: aws-public, azure-public, kubernetes, scorer, vantage, opencost
   │
-  ├─> GitHub Releases API (unauthenticated fetch)
+  ├─> GitHub Releases API (`github-token`, retried without it on 401)
   │    └─ Resolve finfocus-version: latest
   │
   ├─> GitHub API (via @actions/github)
-  │    ├─ Read: PR number, existing comments, open drift report issues/labels
-  │    └─ Write: Create/update PR comments, drift report tracking issue/label (`issues: write`)
+  │    ├─ Read: PR number, existing comments, labels, label events,
+  │    │        collaborator permission, open drift report issues
+  │    └─ Write: Create/update PR comments, remove a stale bypass label,
+  │             drift report tracking issue/label (`issues: write`)
   │
   └─> GitHub Actions Runtime (via @actions/core)
        ├─ Inputs: Read workflow configuration
@@ -195,7 +199,8 @@ Use this checklist to evaluate new feature proposals:
 - ✅ Installs new finfocus plugin (plugin owns logic, action orchestrates)
 - ✅ Writes config file for finfocus to read (config delegation pattern)
 - ✅ Reads PR labels or collaborator permissions to decide whether a guardrail
-  fails the job (GitHub integration; read-only; re-checked every run)
+  fails the job (GitHub integration; re-checked every run; the only write is
+  removing a bypass label that no longer applies)
 - ✅ Aggregates or compares numbers finfocus already reported (see Arithmetic
   vs. Cost Logic)
 
@@ -283,12 +288,11 @@ durable systems:
 | --- | --- | --- |
 | v1.x | v0.1.3+ | Sustainability metrics, recommendations, actual costs |
 | v2.x | v0.4.0+ (contract-tested on v0.4.0, v0.4.3, v0.5.1) | estimate, cluster, scoring, dismissals, Terraform state, state-only overview, `config.hujson` budgets |
-| v3.x | v0.5.0+ (contract-tested on v0.5.0 and latest) | Older finfocus releases fail the install step; scoring uses only the scorer plugin; `terraform-plan-json` needs v0.5.4+ and `push-costs` v0.5.12+; both fail with a version message on older releases |
+| v3.x | v0.5.0+ (contract-tested on v0.5.0 and latest) | Older finfocus releases fail the install step; scoring uses only the scorer plugin; `budget-scope: stack` needs v0.5.3+, `terraform-plan-json` v0.5.4+, and `push-costs` v0.5.12+, and each fails with a version message on older releases; anomalies (v0.5.4+) and the carbon gate (v0.5.16+) are skipped with a warning |
 
-Exit-code budget checks need finfocus v0.2.5+; older versions fall back to
-JSON parsing. finfocus v0.4.0 removed `budget status`, so budget health and
-scoped budgets are no longer available. When finfocus CLI adds breaking
-changes, the action should gracefully degrade or version-gate features.
+finfocus v0.4.0 removed `budget status`, so budget health and scoped budgets
+are no longer available. When finfocus CLI adds breaking changes, the action
+should gracefully degrade or version-gate features.
 
 ## Summary
 
