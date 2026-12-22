@@ -274,10 +274,13 @@ outputs:
     description: 'Total number of cost recommendations found'
     value: ${{ steps.run.outputs.recommendation-count }}
   total-carbon-footprint:
-    description: 'Total estimated CO2 emissions (kgCO2e/month)'
+    description: 'Total estimated CO2 emissions for the resources the plan changes (kgCO2e/month)'
     value: ${{ steps.run.outputs.total-carbon-footprint }}
+  stack-carbon-footprint:
+    description: 'Total estimated CO2 emissions for the whole Pulumi stack after the change, unchanged deployed resources included (kgCO2e/month). Set only when finfocus v0.5.3+ read the stack state'
+    value: ${{ steps.run.outputs.stack-carbon-footprint }}
   carbon-intensity:
-    description: 'Carbon intensity per dollar spent (gCO2e/USD)'
+    description: 'Carbon intensity per dollar spent (gCO2e/USD), following the displayed stack or plan total'
     value: ${{ steps.run.outputs.carbon-intensity }}
   budget-spent:
     description: 'Projected monthly cost compared with the budget'

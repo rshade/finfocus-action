@@ -38428,12 +38428,39 @@ function monthlyTotals(report) {
         currency: stack.currency,
     };
 }
+/**
+ * Returns the resources covered by `monthlyTotals(report).displayed`: the plan
+ * resources plus `stack.unchanged` when the stack total is used, and the plan
+ * resources alone otherwise.
+ */
+function pricedResources(report) {
+    const planResources = report.resources ?? report.summary?.resources ?? [];
+    if (monthlyTotals(report).stack === undefined) {
+        return planResources;
+    }
+    return [...planResources, ...(report.stack?.unchanged ?? [])];
+}
 /** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
 function totalOutputs(totals) {
     const outputs = { 'total-monthly-cost': totals.plan.toString() };
     if (totals.stack !== undefined) {
         outputs['stack-monthly-cost'] = totals.stack.toString();
     }
+    return outputs;
+}
+/**
+ * Action outputs for sustainability metrics. `total-carbon-footprint` stays
+ * the plan-only figure; `stack-carbon-footprint` is set only with a stack
+ * total; `carbon-intensity` follows the displayed total.
+ */
+function carbonOutputs(totals, planCO2e, displayedCO2e, carbonIntensity) {
+    const outputs = {
+        'total-carbon-footprint': planCO2e.toString(),
+    };
+    if (totals.stack !== undefined) {
+        outputs['stack-carbon-footprint'] = displayedCO2e.toString();
+    }
+    outputs['carbon-intensity'] = carbonIntensity.toString();
     return outputs;
 }
 
@@ -38479,6 +38506,32 @@ function normalizeCarbonToKg(value, unit) {
         .replace(/\/(month|mo|year|yr)$/, '');
     const factor = CARBON_UNIT_TO_KG.get(key);
     return factor === undefined ? undefined : value * factor;
+}
+/**
+ * Sums the carbon footprint (in kgCO2e) across the given resources.
+ * Resources without a carbon footprint (or with value 0) add nothing.
+ * Unrecognized units or invalid values are skipped with a warning when `warn` is true.
+ */
+function sumCarbonFootprint(resources, warn = true) {
+    let totalCO2e = 0;
+    for (const resource of resources) {
+        const footprint = resource.sustainability?.carbon_footprint;
+        if (footprint?.value === undefined || footprint.value === null || footprint.value === 0) {
+            continue;
+        }
+        const kg = normalizeCarbonToKg(footprint.value, footprint.unit);
+        if (kg === undefined) {
+            if (warn) {
+                const reason = Number.isFinite(footprint.value) && footprint.value >= 0
+                    ? `unrecognized unit "${footprint.unit}"`
+                    : 'invalid value';
+                lib_core/* warning */.$e(`Skipping carbon footprint of ${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}: ${reason} (value ${footprint.value}, unit "${footprint.unit}")`);
+            }
+            continue;
+        }
+        totalCO2e += kg;
+    }
+    return totalCO2e;
 }
 const INPUT_LABELS = {
     'pulumi-plan': 'Pulumi plan file',
@@ -38640,27 +38693,12 @@ class Analyzer {
         }
     }
     calculateSustainabilityMetrics(report) {
-        let totalCO2e = 0;
-        const resources = report.resources ?? report.summary?.resources ?? [];
-        for (const resource of resources) {
-            const footprint = resource.sustainability?.carbon_footprint;
-            if (footprint?.value === undefined || footprint.value === null || footprint.value === 0) {
-                continue;
-            }
-            const kg = normalizeCarbonToKg(footprint.value, footprint.unit);
-            if (kg === undefined) {
-                const reason = Number.isFinite(footprint.value) && footprint.value >= 0
-                    ? `unrecognized unit "${footprint.unit}"`
-                    : 'invalid value';
-                lib_core/* warning */.$e(`Skipping carbon footprint of ${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}: ${reason} (value ${footprint.value}, unit "${footprint.unit}")`);
-                continue;
-            }
-            totalCO2e += kg;
-        }
+        const totalCO2e = sumCarbonFootprint(pricedResources(report));
         // finfocus projected JSON has a per-resource footprint and no carbon diff.
         // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
-        // The footprint covers the plan's resources only, so divide by the plan total.
-        const totalCost = monthlyTotals(report).plan;
+        // Both the footprint and displayed cost cover the same resources (plan plus
+        // unchanged stack resources when the stack total is used).
+        const totalCost = monthlyTotals(report).displayed;
         const carbonIntensity = totalCost > 0 ? (totalCO2e * 1000) / totalCost : 0;
         return {
             totalCO2e,
@@ -39602,7 +39640,7 @@ function formatSustainabilitySection(report, config, finfocusReport) {
     }
     // Build Resource Breakdown by Carbon Impact
     let resourceTable = '';
-    const resources = finfocusReport?.resources ?? finfocusReport?.summary?.resources ?? [];
+    const resources = finfocusReport ? pricedResources(finfocusReport) : [];
     if (resources.length > 0) {
         const resourcesWithCarbon = resources
             .map((resource) => {
@@ -46007,8 +46045,12 @@ async function run() {
                 totalCO2eDiff,
                 carbonIntensity,
             };
-            lib_core/* setOutput */.uH('total-carbon-footprint', totalCO2e.toString());
-            lib_core/* setOutput */.uH('carbon-intensity', carbonIntensity.toString());
+            const planCO2e = totals.stack !== undefined
+                ? sumCarbonFootprint(report.resources ?? report.summary?.resources ?? [], false)
+                : totalCO2e;
+            for (const [name, value] of Object.entries(carbonOutputs(totals, planCO2e, totalCO2e, carbonIntensity))) {
+                lib_core/* setOutput */.uH(name, value);
+            }
             lib_core/* info */.pq(`🌱 Total Carbon Footprint: ${totalCO2e.toFixed(2)} kgCO2e/month`);
             lib_core/* info */.pq(`🌱 Carbon Intensity: ${carbonIntensity.toFixed(2)} gCO2e/USD`);
             lib_core/* endGroup */.N4();

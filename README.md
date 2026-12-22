@@ -566,8 +566,9 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 | `report-json-path`        | Path to the generated full JSON report.                           |
 | `actual-total-cost`       | Total actual cost for the specified period.                       |
 | `actual-cost-period`      | The date range for actual costs (e.g., 2025-01-01 to 2025-01-07). |
-| `total-carbon-footprint`  | Total estimated CO2 emissions (kgCO2e/month).                     |
-| `carbon-intensity`        | Carbon intensity per dollar spent (gCO2e/USD).                    |
+| `total-carbon-footprint`  | Total estimated CO2 emissions for the resources the plan changes (kgCO2e/month). |
+| `stack-carbon-footprint`  | Total estimated CO2 emissions for the whole Pulumi stack after the change (see below). |
+| `carbon-intensity`        | Carbon intensity per dollar spent (gCO2e/USD), following the displayed total. |
 | `budget-spent`            | Current budget spend amount.                                      |
 | `budget-remaining`        | Remaining budget amount.                                          |
 | `budget-percent-used`     | Percentage of budget used.                                        |
@@ -586,20 +587,24 @@ resources included. Previewing a deployed stack, the plan total leaves out
 everything the change does not touch, and a change with nothing to price
 reports $0.
 
-The comment's monthly cost, its budget section, and `include-forecast` use the
-stack total when finfocus read the state and priced the stack in one currency
-(the plan's, or any currency when the plan has nothing to price), and the plan
-total otherwise. The cost details then add a **Changed Resources** row with
-the plan total. **Cost Diff** stays the change, and **% Change** compares the
-stack total with the stack before it: the plan's before total plus the
-unchanged resources. Unchanged resources finfocus could not price are listed
-under **Resources Not Priced** and counted in `unpriced-resource-count`. The
-`stack-monthly-cost` output is set only in that case. A budget in another
-currency than the stack total is compared with the plan total, with a warning.
+The comment's monthly cost, sustainability section, budget section, and
+`include-forecast` use the stack total when finfocus read the state and priced
+the stack in one currency (the plan's, or any currency when the plan has nothing
+to price), and the plan total otherwise. The cost details then add a **Changed
+Resources** row with the plan total. **Cost Diff** stays the change, and **%
+Change** compares the stack total with the stack before it: the plan's before
+total plus the unchanged resources. Unchanged resources finfocus could not price
+are listed under **Resources Not Priced** and counted in
+`unpriced-resource-count`. Both `stack-monthly-cost` and
+`stack-carbon-footprint` are set only in that case, and `carbon-intensity`
+follows the displayed total (so numerator and denominator cover the same
+resources). A budget in another currency than the stack total is compared with
+the plan total, with a warning.
 
-`total-monthly-cost` stays the plan total, and so does `fail-on-budget-breach`:
-finfocus budget exit codes use the plan total. When the two totals differ and
-that gate is on, the budget section says which total the gate checks.
+`total-monthly-cost` and `total-carbon-footprint` stay the plan-only figures,
+and so does `fail-on-budget-breach`: finfocus budget exit codes use the plan
+total. When the two totals differ and that gate is on, the budget section says
+which total the gate checks.
 
 ### Unpriced Resources in PR Comments
 

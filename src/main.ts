@@ -29,11 +29,11 @@ import {
 import { forecastedAlertWarning, parseBudgetAlerts } from './budget-alerts.js';
 import { scoringWarnings } from './scoring.js';
 import { PluginManager } from './plugins.js';
-import { Analyzer } from './analyze.js';
+import { Analyzer, sumCarbonFootprint } from './analyze.js';
 import { writeReportJson, writeReportNdjson } from './report-output.js';
 import { projectMonthlyCost } from './forecast.js';
 import { parseLifecycleWarningDays } from './lifecycle.js';
-import { monthlyTotals, totalOutputs } from './totals.js';
+import { carbonOutputs, monthlyTotals, totalOutputs } from './totals.js';
 import { calculateAchievableSavings } from './formatter.js';
 import { Commenter, parseCommentTag } from './comment.js';
 import {
@@ -617,8 +617,15 @@ async function run(): Promise<void> {
         carbonIntensity,
       };
 
-      core.setOutput('total-carbon-footprint', totalCO2e.toString());
-      core.setOutput('carbon-intensity', carbonIntensity.toString());
+      const planCO2e =
+        totals.stack !== undefined
+          ? sumCarbonFootprint(report.resources ?? report.summary?.resources ?? [], false)
+          : totalCO2e;
+      for (const [name, value] of Object.entries(
+        carbonOutputs(totals, planCO2e, totalCO2e, carbonIntensity),
+      )) {
+        core.setOutput(name, value);
+      }
 
       core.info(`🌱 Total Carbon Footprint: ${totalCO2e.toFixed(2)} kgCO2e/month`);
       core.info(`🌱 Carbon Intensity: ${carbonIntensity.toFixed(2)} gCO2e/USD`);

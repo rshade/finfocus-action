@@ -7,6 +7,7 @@ import * as os from 'os';
 import {
   IAnalyzer,
   FinfocusReport,
+  FinfocusResource,
   ActionConfiguration,
   RecommendationsReport,
   ActualCostReport,
@@ -26,7 +27,7 @@ import {
   recommendationArgs,
 } from './v04.js';
 import { filterArgs } from './display.js';
-import { monthlyTotals } from './totals.js';
+import { monthlyTotals, pricedResources } from './totals.js';
 import {
   ProjectedInputKind,
   projectedInputDocumentError,
@@ -66,6 +67,38 @@ export function normalizeCarbonToKg(value: number, unit: string | undefined): nu
     .replace(/\/(month|mo|year|yr)$/, '');
   const factor = CARBON_UNIT_TO_KG.get(key);
   return factor === undefined ? undefined : value * factor;
+}
+
+/**
+ * Sums the carbon footprint (in kgCO2e) across the given resources.
+ * Resources without a carbon footprint (or with value 0) add nothing.
+ * Unrecognized units or invalid values are skipped with a warning when `warn` is true.
+ */
+export function sumCarbonFootprint(resources: FinfocusResource[], warn: boolean = true): number {
+  let totalCO2e = 0;
+
+  for (const resource of resources) {
+    const footprint = resource.sustainability?.carbon_footprint;
+    if (footprint?.value === undefined || footprint.value === null || footprint.value === 0) {
+      continue;
+    }
+    const kg = normalizeCarbonToKg(footprint.value, footprint.unit);
+    if (kg === undefined) {
+      if (warn) {
+        const reason =
+          Number.isFinite(footprint.value) && footprint.value >= 0
+            ? `unrecognized unit "${footprint.unit}"`
+            : 'invalid value';
+        core.warning(
+          `Skipping carbon footprint of ${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}: ${reason} (value ${footprint.value}, unit "${footprint.unit}")`,
+        );
+      }
+      continue;
+    }
+    totalCO2e += kg;
+  }
+
+  return totalCO2e;
 }
 
 const INPUT_LABELS: Record<ProjectedInputKind, string> = {
@@ -260,32 +293,13 @@ export class Analyzer implements IAnalyzer {
     totalCO2eDiff?: number;
     carbonIntensity: number;
   } {
-    let totalCO2e = 0;
-
-    const resources = report.resources ?? report.summary?.resources ?? [];
-    for (const resource of resources) {
-      const footprint = resource.sustainability?.carbon_footprint;
-      if (footprint?.value === undefined || footprint.value === null || footprint.value === 0) {
-        continue;
-      }
-      const kg = normalizeCarbonToKg(footprint.value, footprint.unit);
-      if (kg === undefined) {
-        const reason =
-          Number.isFinite(footprint.value) && footprint.value >= 0
-            ? `unrecognized unit "${footprint.unit}"`
-            : 'invalid value';
-        core.warning(
-          `Skipping carbon footprint of ${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}: ${reason} (value ${footprint.value}, unit "${footprint.unit}")`,
-        );
-        continue;
-      }
-      totalCO2e += kg;
-    }
+    const totalCO2e = sumCarbonFootprint(pricedResources(report));
 
     // finfocus projected JSON has a per-resource footprint and no carbon diff.
     // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
-    // The footprint covers the plan's resources only, so divide by the plan total.
-    const totalCost = monthlyTotals(report).plan;
+    // Both the footprint and displayed cost cover the same resources (plan plus
+    // unchanged stack resources when the stack total is used).
+    const totalCost = monthlyTotals(report).displayed;
     const carbonIntensity = totalCost > 0 ? (totalCO2e * 1000) / totalCost : 0;
 
     return {
