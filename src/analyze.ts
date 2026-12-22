@@ -17,10 +17,12 @@ import {
   ClusterReport,
   ForecastDocument,
   StateOnlyReport,
+  AnomalyReport,
   isV041Diff,
 } from './types.js';
 import { executeForecast } from './forecast.js';
 import { parseErrorEnvelope, formatEnvelopeError, jsonErrorWithoutExcerpt } from './errors.js';
+import { executeAnomalies } from './anomalies.js';
 import {
   executeCluster,
   executeRecommendationLifecycle,
@@ -542,6 +544,13 @@ export class Analyzer implements IAnalyzer {
     version: string,
   ): Promise<ForecastDocument> {
     return executeForecast(planPath, config, version);
+  }
+
+  async runAnomalies(
+    config: ActionConfiguration,
+    installedVersion?: string,
+  ): Promise<AnomalyReport | undefined> {
+    return executeAnomalies(config, installedVersion);
   }
 
   async applyRecommendationLifecycle(

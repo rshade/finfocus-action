@@ -1,4 +1,4 @@
-import { FinfocusReport, ActionConfiguration, RecommendationsReport, ActualCostReport, SustainabilityReport, EquivalencyMetrics, BudgetStatus, Recommendation, EstimateReport, ClusterReport, StateOnlyReport } from './types.js';
+import { FinfocusReport, ActionConfiguration, EquivalencyMetrics, Recommendation, EstimateReport, AnomalyReport, CommentSections } from './types.js';
 /**
  * Calculate achievable savings from recommendations by taking the max per resource+action_type group.
  *
@@ -46,17 +46,16 @@ export declare function calculateEquivalents(totalCO2e: number): EquivalencyMetr
  */
 export declare function formatEstimateSection(report: EstimateReport): string;
 /**
- * Assembles a markdown-formatted cloud cost comment combining cost, resource, budget, recommendation, actuals, and sustainability data.
+ * Format the Cost Anomalies section from `finfocus cost anomalies --output json`.
+ * Keeps "no anomalies among N resources" distinct from "not run".
+ */
+export declare function formatAnomaliesSection(report?: AnomalyReport, maxRows?: number): string;
+/**
+ * Assembles a markdown-formatted cloud cost comment combining cost, resource, budget, recommendation, actuals, anomalies, and sustainability data.
  *
  * @param report - Primary finfocus report containing summary, resources, diffs, and provider breakdown
  * @param config - Optional action configuration that controls formatting and which sections to show
- * @param recommendationsReport - Optional recommendations with estimated savings to include in the comment
- * @param actualCostReport - Optional actual cost data (time window, items, totals) to include alongside estimates
- * @param sustainabilityReport - Optional sustainability metrics (CO2e and related details) to include
- * @param budgetStatus - Optional budget status rendered via GitHub alert syntax
- * @param estimateReport - Optional what-if estimate report to include
- * @param clusterReport - Optional Kubernetes cluster allocation from `finfocus cost cluster`
- * @param stateOnlyReport - Optional `finfocus overview --state-only` summary
- * @returns A markdown string containing the assembled comment body with sections for projected monthly cost, cost diff and percent change, budget status, resource and provider breakdowns, actual costs, recommendations, what-if estimate, sustainability, and an optional detailed note.
+ * @param sections - Optional report sections to render inside the comment body
+ * @returns A markdown string containing the assembled comment body.
  */
-export declare function formatCommentBody(report: FinfocusReport, config?: ActionConfiguration, recommendationsReport?: RecommendationsReport, actualCostReport?: ActualCostReport, sustainabilityReport?: SustainabilityReport, budgetStatus?: BudgetStatus, estimateReport?: EstimateReport, clusterReport?: ClusterReport, stateOnlyReport?: StateOnlyReport, bypassBanner?: string, prefix?: string): string;
+export declare function formatCommentBody(report: FinfocusReport, config?: ActionConfiguration, sections?: CommentSections, prefix?: string): string;

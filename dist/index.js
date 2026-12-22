@@ -4157,7 +4157,7 @@ const {
   Readable,
   Duplex,
   PassThrough
-} = __nccwpck_require__(7075)
+} = __nccwpck_require__(9456)
 const {
   InvalidArgumentError,
   InvalidReturnValueError,
@@ -4633,7 +4633,7 @@ module.exports.RequestHandler = RequestHandler
 
 
 const assert = __nccwpck_require__(4589)
-const { finished, PassThrough } = __nccwpck_require__(7075)
+const { finished, PassThrough } = __nccwpck_require__(9456)
 const { InvalidArgumentError, InvalidReturnValueError } = __nccwpck_require__(8707)
 const util = __nccwpck_require__(3440)
 const { getResolveErrorBodyCallback } = __nccwpck_require__(7655)
@@ -4991,7 +4991,7 @@ module.exports.connect = __nccwpck_require__(2279)
 
 
 const assert = __nccwpck_require__(4589)
-const { Readable } = __nccwpck_require__(7075)
+const { Readable } = __nccwpck_require__(9456)
 const { RequestAbortedError, NotSupportedError, InvalidArgumentError, AbortError } = __nccwpck_require__(8707)
 const util = __nccwpck_require__(3440)
 const { ReadableStreamFrom } = __nccwpck_require__(3440)
@@ -7112,7 +7112,7 @@ module.exports = {
 const assert = __nccwpck_require__(4589)
 const { kDestroyed, kBodyUsed, kListeners, kBody } = __nccwpck_require__(6443)
 const { IncomingMessage } = __nccwpck_require__(7067)
-const stream = __nccwpck_require__(7075)
+const stream = __nccwpck_require__(9456)
 const net = __nccwpck_require__(7030)
 const { Blob } = __nccwpck_require__(4573)
 const nodeUtil = __nccwpck_require__(7975)
@@ -9565,7 +9565,7 @@ module.exports = connectH1
 
 
 const assert = __nccwpck_require__(4589)
-const { pipeline } = __nccwpck_require__(7075)
+const { pipeline } = __nccwpck_require__(9456)
 const util = __nccwpck_require__(3440)
 const {
   RequestContentLengthMismatchError,
@@ -14771,7 +14771,7 @@ module.exports = {
 
 
 
-const { Transform } = __nccwpck_require__(7075)
+const { Transform } = __nccwpck_require__(9456)
 const { Console } = __nccwpck_require__(7540)
 
 const PERSISTENT = process.versions.icu ? '✅' : 'Y '
@@ -17198,7 +17198,7 @@ module.exports = {
 /***/ ((module, __unused_webpack_exports, __nccwpck_require__) => {
 
 
-const { Transform } = __nccwpck_require__(7075)
+const { Transform } = __nccwpck_require__(9456)
 const { isASCIINumber, isValidLastEventId } = __nccwpck_require__(4811)
 
 /**
@@ -17604,7 +17604,7 @@ module.exports = {
 
 
 
-const { pipeline } = __nccwpck_require__(7075)
+const { pipeline } = __nccwpck_require__(9456)
 const { fetching } = __nccwpck_require__(4398)
 const { makeRequest } = __nccwpck_require__(9967)
 const { webidl } = __nccwpck_require__(5893)
@@ -18151,7 +18151,7 @@ const { kState } = __nccwpck_require__(3627)
 const { webidl } = __nccwpck_require__(5893)
 const { Blob } = __nccwpck_require__(4573)
 const assert = __nccwpck_require__(4589)
-const { isErrored, isDisturbed } = __nccwpck_require__(7075)
+const { isErrored, isDisturbed } = __nccwpck_require__(9456)
 const { isArrayBuffer } = __nccwpck_require__(3429)
 const { serializeAMimeType } = __nccwpck_require__(1900)
 const { multipartFormDataParser } = __nccwpck_require__(116)
@@ -21278,7 +21278,7 @@ const {
   subresourceSet
 } = __nccwpck_require__(4495)
 const EE = __nccwpck_require__(8474)
-const { Readable, pipeline, finished } = __nccwpck_require__(7075)
+const { Readable, pipeline, finished } = __nccwpck_require__(9456)
 const { addAbortListener, isErrored, isReadable, bufferToLowerCasedHeaderName } = __nccwpck_require__(3440)
 const { dataURLProcessor, serializeAMimeType, minimizeSupportedMimeType } = __nccwpck_require__(1900)
 const { getGlobalDispatcher } = __nccwpck_require__(2581)
@@ -25176,7 +25176,7 @@ module.exports = {
 
 
 
-const { Transform } = __nccwpck_require__(7075)
+const { Transform } = __nccwpck_require__(9456)
 const zlib = __nccwpck_require__(8522)
 const { redirectStatusSet, referrerPolicySet: referrerPolicyTokens, badPortsSet } = __nccwpck_require__(4495)
 const { getGlobalOrigin } = __nccwpck_require__(1059)
@@ -29632,7 +29632,7 @@ module.exports = { PerMessageDeflate }
 
 
 
-const { Writable } = __nccwpck_require__(7075)
+const { Writable } = __nccwpck_require__(9456)
 const assert = __nccwpck_require__(4589)
 const { parserStates, opcodes, states, emptyBuffer, sentCloseFrameState } = __nccwpck_require__(736)
 const { kReadyState, kSentClose, kResponse, kReceivedClose } = __nccwpck_require__(1216)
@@ -34425,7 +34425,7 @@ module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:queryst
 
 /***/ }),
 
-/***/ 7075:
+/***/ 9456:
 /***/ ((module) => {
 
 module.exports = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("node:stream");
@@ -43989,9 +43989,293 @@ async function executeForecast(planPath, config, version) {
     return parseForecastDocument(stdout, months);
 }
 
+;// CONCATENATED MODULE: ./src/anomalies.ts
+
+
+
+
+
+
+
+
+
+const ANOMALIES_MIN_VERSION = '0.5.4';
+const ANOMALY_DAILY_BACKFILL_MIN_VERSION = '0.5.5';
+const PULUMI_URN_STACK = /^urn:pulumi:([^:]+)::/;
+/**
+ * Build arguments for `finfocus cost anomalies --output json`.
+ * Returns `undefined` when neither a Pulumi state file nor a Pulumi plan file
+ * exists (including Terraform-only runs, since `cost anomalies` has no
+ * Terraform state flag). Never forwards `resource-filter`.
+ */
+function anomaliesArgs(config) {
+    const inputArgs = [];
+    if (config.pulumiStateJsonPath && external_fs_.existsSync(config.pulumiStateJsonPath)) {
+        inputArgs.push('--pulumi-state', config.pulumiStateJsonPath);
+    }
+    // pulumi-plan-json defaults to plan.json, so a file there is not this run's input in Terraform mode.
+    const input = (0,projected_input/* resolveProjectedInput */.fG)(config);
+    if (input.kind === 'pulumi-plan' && input.path && external_fs_.existsSync(input.path)) {
+        inputArgs.push('--pulumi-json', input.path);
+    }
+    if (inputArgs.length === 0) {
+        return undefined;
+    }
+    return ['cost', 'anomalies', '--output', 'json', ...inputArgs];
+}
+/**
+ * Build arguments for `finfocus cost history collect-daily`.
+ */
+function collectDailyArgs(stack, statePath) {
+    return [
+        'cost',
+        'history',
+        'collect-daily',
+        '--stack',
+        stack,
+        '--pulumi-state',
+        statePath,
+        '--output',
+        'json',
+    ];
+}
+/**
+ * Read the Pulumi stack name from the first `urn:pulumi:<stack>::...` in a
+ * Pulumi state JSON file. Returns `undefined` if the file is missing, invalid,
+ * or has no matching resource URN.
+ */
+function stackFromState(statePath) {
+    if (!statePath || !external_fs_.existsSync(statePath)) {
+        return undefined;
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(external_fs_.readFileSync(statePath, 'utf8'));
+    }
+    catch {
+        return undefined;
+    }
+    if (!parsed || typeof parsed !== 'object') {
+        return undefined;
+    }
+    const deployment = parsed.deployment;
+    if (!deployment || typeof deployment !== 'object') {
+        return undefined;
+    }
+    const resources = deployment.resources;
+    if (!Array.isArray(resources)) {
+        return undefined;
+    }
+    for (const resource of resources) {
+        if (!resource || typeof resource !== 'object') {
+            continue;
+        }
+        const urn = resource.urn;
+        if (typeof urn !== 'string') {
+            continue;
+        }
+        const match = PULUMI_URN_STACK.exec(urn);
+        if (match && match[1]) {
+            return match[1];
+        }
+    }
+    return undefined;
+}
+/**
+ * Compute the prefix for a unique run-scoped `FINFOCUS_HISTORY_DIR` path so a daily store left on
+ * a self-hosted runner by an earlier job cannot feed the current run.
+ */
+function resolveHistoryDir() {
+    const baseDir = process.env.RUNNER_TEMP || external_os_.tmpdir();
+    const runId = process.env.GITHUB_RUN_ID || String(process.pid);
+    const runAttempt = process.env.GITHUB_RUN_ATTEMPT || '1';
+    return external_path_.join(baseDir, `finfocus-history-${runId}-${runAttempt}`);
+}
+function dateRange(value) {
+    if (typeof value === 'string')
+        return value;
+    if (!value || typeof value !== 'object')
+        return undefined;
+    const { start, end } = value;
+    if (typeof start !== 'string' || typeof end !== 'string')
+        return undefined;
+    return [start, end].map((date) => date.split('T')[0]).join(' – ');
+}
+function parseAnomaly(value) {
+    if (!value || typeof value !== 'object')
+        return undefined;
+    const row = value;
+    const period = dateRange(row.period);
+    if (typeof row.resource !== 'string' ||
+        typeof row.type !== 'string' ||
+        typeof row.currency !== 'string' ||
+        typeof row.method !== 'string' ||
+        typeof row.severity !== 'string' ||
+        !period ||
+        ![row.baseline, row.observed, row.deviation].every(Number.isFinite) ||
+        (row.percentDrift !== undefined && !Number.isFinite(row.percentDrift)))
+        return undefined;
+    return { ...row, period, baselineWindow: dateRange(row.baselineWindow) };
+}
+/**
+ * Parse and validate `finfocus cost anomalies --output json` stdout using the
+ * shared `unwrapJson` helper. Requires numeric `considered` and array `anomalies`.
+ */
+function parseAnomalyReport(stdout) {
+    let parsed;
+    try {
+        parsed = unwrapJson(stdout);
+    }
+    catch {
+        return undefined;
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return undefined;
+    }
+    const report = parsed;
+    if (typeof report.considered !== 'number' || !Array.isArray(report.anomalies)) {
+        return undefined;
+    }
+    const anomalies = [];
+    for (const value of report.anomalies) {
+        const row = parseAnomaly(value);
+        if (!row)
+            return undefined;
+        anomalies.push(row);
+    }
+    return { considered: report.considered, anomalies };
+}
+function buildExecEnv(historyDir) {
+    const env = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (value !== undefined) {
+            env[key] = value;
+        }
+    }
+    env.FINFOCUS_HISTORY_DIR = historyDir;
+    return env;
+}
+async function runCollectDaily(stack, statePath, env, debug) {
+    const args = collectDailyArgs(stack, statePath);
+    if (debug) {
+        main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+    }
+    let output;
+    try {
+        output = await main_exec/* getExecOutput */.H('finfocus', args, {
+            silent: !debug,
+            ignoreReturnCode: true,
+            env,
+        });
+    }
+    catch (error) {
+        main_core/* warning */.$e(`cost history collect-daily failed; running drift-only anomalies: ${error instanceof Error ? error.message : String(error)}`);
+        return;
+    }
+    if (output.exitCode === 0) {
+        main_core/* info */.pq('Daily cost history backfill completed.');
+        return;
+    }
+    if (output.exitCode === 1) {
+        try {
+            const report = unwrapJson(output.stdout);
+            if (report && typeof report === 'object' && !Array.isArray(report)) {
+                const messages = Array.isArray(report.errors)
+                    ? report.errors
+                        .map((err) => (typeof err?.message === 'string' ? err.message : undefined))
+                        .filter((msg) => Boolean(msg))
+                    : [];
+                const detail = messages.length > 0 ? messages.join('; ') : 'partial daily collection reported errors';
+                main_core/* warning */.$e(`cost history collect-daily completed with warnings: ${detail}`);
+                return;
+            }
+        }
+        catch {
+            // Fall through to generic warning below.
+        }
+    }
+    const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
+    const reason = envelope
+        ? (0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode)
+        : `exit code ${output.exitCode}`;
+    main_core/* warning */.$e(`cost history collect-daily failed (${reason}); running drift-only anomalies.`);
+}
+/**
+ * Run `finfocus cost anomalies` (and optional `cost history collect-daily`
+ * backfill) against a fresh, run-scoped `FINFOCUS_HISTORY_DIR`, removing the
+ * directory afterwards.
+ *
+ * Returns `undefined` when skipped by the version gate, missing inputs, or an
+ * invalid JSON shape. Throws when `finfocus cost anomalies` itself fails so
+ * the top-level `behavior-on-error` handler in `src/main.ts` decides how to
+ * handle it.
+ */
+async function executeAnomalies(config, installedVersion) {
+    const version = installedVersion ?? (await (0,install/* getFinfocusVersion */.g5)());
+    if (!(0,install/* isAtLeastVersion */.LE)(version, ANOMALIES_MIN_VERSION)) {
+        main_core/* warning */.$e(`include-anomalies needs finfocus v${ANOMALIES_MIN_VERSION} or later`);
+        return undefined;
+    }
+    const args = anomaliesArgs(config);
+    if (!args) {
+        main_core/* warning */.$e('Skipping cost anomalies: no Pulumi plan or state file found. ' +
+            'finfocus cost anomalies has no Terraform state flag.');
+        return undefined;
+    }
+    const historyDir = external_fs_.mkdtempSync(resolveHistoryDir() + '-');
+    const env = buildExecEnv(historyDir);
+    const debug = config.debug === true;
+    try {
+        if (config.anomalyDailyBackfill) {
+            if (!(0,install/* isAtLeastVersion */.LE)(version, ANOMALY_DAILY_BACKFILL_MIN_VERSION)) {
+                main_core/* warning */.$e(`anomaly-daily-backfill needs finfocus v${ANOMALY_DAILY_BACKFILL_MIN_VERSION} or later; running drift-only anomalies.`);
+            }
+            else if (!config.pulumiStateJsonPath || !external_fs_.existsSync(config.pulumiStateJsonPath)) {
+                main_core/* warning */.$e('anomaly-daily-backfill requires a Pulumi state file (pulumi-state-json); running drift-only anomalies.');
+            }
+            else {
+                const stack = config.pulumiStack?.trim() || stackFromState(config.pulumiStateJsonPath);
+                if (!stack) {
+                    main_core/* warning */.$e('anomaly-daily-backfill could not determine a Pulumi stack name from pulumi-stack or pulumi-state-json; running drift-only anomalies.');
+                }
+                else {
+                    await runCollectDaily(stack, config.pulumiStateJsonPath, env, debug);
+                }
+            }
+        }
+        if (debug) {
+            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+        }
+        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
+            silent: !debug,
+            ignoreReturnCode: true,
+            env,
+        });
+        if (output.exitCode !== 0) {
+            const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
+            if (envelope) {
+                throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
+            }
+            throw new Error(`finfocus ${args.join(' ')} failed with exit code ${output.exitCode}.\n` +
+                `Stderr: ${output.stderr}\n` +
+                `Stdout: ${output.stdout}`);
+        }
+        const report = parseAnomalyReport(output.stdout);
+        if (!report) {
+            main_core/* warning */.$e('finfocus cost anomalies JSON contains invalid counts or anomaly rows; skipping anomalies section.');
+            return undefined;
+        }
+        return report;
+    }
+    finally {
+        external_fs_.rmSync(historyDir, { recursive: true, force: true });
+    }
+}
+
 // EXTERNAL MODULE: ./src/totals.ts
 var src_totals = __nccwpck_require__(8340);
 ;// CONCATENATED MODULE: ./src/analyze.ts
+
 
 
 
@@ -44409,6 +44693,9 @@ class Analyzer {
     }
     async runForecast(planPath, config, version) {
         return executeForecast(planPath, config, version);
+    }
+    async runAnomalies(config, installedVersion) {
+        return executeAnomalies(config, installedVersion);
     }
     async applyRecommendationLifecycle(planPath, config) {
         return executeRecommendationLifecycle(planPath, config);
@@ -45635,20 +45922,71 @@ ${errorRows}${truncatedNote}
 </details>`;
 }
 /**
- * Assembles a markdown-formatted cloud cost comment combining cost, resource, budget, recommendation, actuals, and sustainability data.
+ * Format the Cost Anomalies section from `finfocus cost anomalies --output json`.
+ * Keeps "no anomalies among N resources" distinct from "not run".
+ */
+function formatAnomaliesSection(report, maxRows) {
+    if (!report) {
+        return '';
+    }
+    const considered = report.considered;
+    const resourceLabel = considered === 1 ? 'resource' : 'resources';
+    const footnote = '*Thresholds are set by finfocus (10% run-rate drift; robust z-score 3.5 over at least 14 days).*';
+    if (report.anomalies.length === 0) {
+        return `
+
+<details>
+<summary><strong>🚨 Cost Anomalies</strong> (none among ${considered} ${resourceLabel})</summary>
+
+No anomalies among ${considered} ${resourceLabel}.
+
+${footnote}
+
+</details>
+`;
+    }
+    const limit = maxRows === 0 ? report.anomalies.length : (maxRows ?? 10);
+    const displayRows = report.anomalies.slice(0, limit);
+    const truncated = report.anomalies.length > limit ? report.anomalies.length - limit : 0;
+    const rows = displayRows
+        .map((row) => {
+        const cell = display/* markdownTableCell */.Mf;
+        const resourceShort = cell(row.resource.split('::').pop() || row.resource);
+        const driftPercent = row.method === 'robust-median' && row.baseline === 0
+            ? 'n/a'
+            : typeof row.percentDrift === 'number'
+                ? `${row.percentDrift >= 0 ? '+' : ''}${row.percentDrift.toFixed(1)}%`
+                : 'n/a';
+        return (`| ${resourceShort} | ${cell(row.type)} | ${cell(row.method)} | ` +
+            `${row.baseline.toFixed(2)} | ${row.observed.toFixed(2)} | ` +
+            `${row.deviation.toFixed(2)} | ${driftPercent} | ${cell(row.currency)} | ${cell(row.period)} |`);
+    })
+        .join('\n');
+    const truncatedNote = truncated > 0 ? `\n\nand ${truncated} more` : '';
+    return `
+
+<details>
+<summary><strong>🚨 Cost Anomalies</strong> (${report.anomalies.length} found among ${considered} ${resourceLabel})</summary>
+
+| Resource | Type | Method | Baseline | Observed | Deviation | Drift % | Currency | Period |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+${rows}${truncatedNote}
+
+${footnote}
+
+</details>
+`;
+}
+/**
+ * Assembles a markdown-formatted cloud cost comment combining cost, resource, budget, recommendation, actuals, anomalies, and sustainability data.
  *
  * @param report - Primary finfocus report containing summary, resources, diffs, and provider breakdown
  * @param config - Optional action configuration that controls formatting and which sections to show
- * @param recommendationsReport - Optional recommendations with estimated savings to include in the comment
- * @param actualCostReport - Optional actual cost data (time window, items, totals) to include alongside estimates
- * @param sustainabilityReport - Optional sustainability metrics (CO2e and related details) to include
- * @param budgetStatus - Optional budget status rendered via GitHub alert syntax
- * @param estimateReport - Optional what-if estimate report to include
- * @param clusterReport - Optional Kubernetes cluster allocation from `finfocus cost cluster`
- * @param stateOnlyReport - Optional `finfocus overview --state-only` summary
- * @returns A markdown string containing the assembled comment body with sections for projected monthly cost, cost diff and percent change, budget status, resource and provider breakdowns, actual costs, recommendations, what-if estimate, sustainability, and an optional detailed note.
+ * @param sections - Optional report sections to render inside the comment body
+ * @returns A markdown string containing the assembled comment body.
  */
-function formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner, prefix = '') {
+function formatCommentBody(report, config, sections, prefix = '') {
+    const { recommendations: recommendationsReport, actualCosts: actualCostReport, sustainability: sustainabilityReport, budget: budgetStatus, estimate: estimateReport, cluster: clusterReport, stateOnly: stateOnlyReport, anomalies: anomalyReport, bypassBanner, } = sections ?? {};
     const totals = (0,src_totals/* monthlyTotals */.Pp)(report);
     const currency = totals.currency;
     const totalMonthly = totals.displayed;
@@ -45791,6 +46129,7 @@ ${actualRows}
     const declineSection = formatDeclineSection(report);
     const clusterSection = clusterReport ? formatClusterSection(clusterReport) : '';
     const stateOnlySection = stateOnlyReport ? formatStateOnlySection(stateOnlyReport) : '';
+    const anomaliesSection = formatAnomaliesSection(anomalyReport, config?.maxResourcesDisplayed);
     const planTotal = `${totals.plan.toFixed(2)} ${currency}`;
     const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
     // Budget exit codes from finfocus use the plan total, not the stack total.
@@ -45826,7 +46165,7 @@ ${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${dif
 | **% Change** | ${percent}% |
 ${stackNote}
 </details>
-${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}`;
+${resourceTable}${providerBreakdown}${actualCostSection}${anomaliesSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}`;
     const afterLifecycle = `${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
 ---
@@ -45874,10 +46213,10 @@ class Commenter {
      * Write the PR comment body without calling GitHub.
      * The contract job sets FINFOCUS_COMMENT_PATH so CI can assert the comment.
      */
-    writeCommentFile(filePath, report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner) {
-        external_fs_.writeFileSync(filePath, this.commentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner), 'utf8');
+    writeCommentFile(filePath, report, config, sections) {
+        external_fs_.writeFileSync(filePath, this.commentBody(report, config, sections), 'utf8');
     }
-    async upsertComment(report, token, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner) {
+    async upsertComment(report, token, config, sections) {
         const octokit = getOctokit(token);
         const context = github_context;
         if (!context.payload.pull_request) {
@@ -45885,7 +46224,7 @@ class Commenter {
             return;
         }
         const prNumber = context.payload.pull_request.number;
-        const body = this.commentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner);
+        const body = this.commentBody(report, config, sections);
         const { data: comments } = await octokit.rest.issues.listComments({
             ...context.repo,
             issue_number: prNumber,
@@ -45908,9 +46247,9 @@ class Commenter {
             });
         }
     }
-    commentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner) {
+    commentBody(report, config, sections) {
         const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
-        return formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner, `${this.marker}\n${label}`);
+        return formatCommentBody(report, config, sections, `${this.marker}\n${label}`);
     }
 }
 
@@ -46398,6 +46737,8 @@ async function run() {
         const debug = parseBoolean(debugRaw, false);
         const includeActualCostsRaw = main_core/* getInput */.V4('include_actual_costs');
         const includeActualCosts = parseBoolean(includeActualCostsRaw, false);
+        const includeAnomalies = parseBoolean(main_core/* getInput */.V4('include_anomalies'), false);
+        const anomalyDailyBackfill = parseBoolean(main_core/* getInput */.V4('anomaly_daily_backfill'), false);
         const actualCostsPeriod = main_core/* getInput */.V4('actual_costs_period') || '7d';
         const pulumiStateJsonPath = main_core/* getInput */.V4('pulumi_state_json') || '';
         const terraformStatePath = main_core/* getInput */.V4('terraform_state') || '';
@@ -46466,6 +46807,8 @@ async function run() {
             logLevel,
             debug,
             includeActualCosts,
+            includeAnomalies,
+            anomalyDailyBackfill,
             actualCostsPeriod,
             pulumiStateJsonPath,
             terraformStatePath,
@@ -46708,7 +47051,7 @@ async function run() {
         if (config.includeForecast) {
             const months = config.forecastMonths ?? 3;
             const model = config.growthModel ?? 'linear';
-            const version = installedVersion ?? (await (0,install/* getFinfocusVersion */.g5)());
+            const version = (installedVersion ??= await (0,install/* getFinfocusVersion */.g5)());
             const useFallback = (fallbackReason) => {
                 if (config.forecastGrowthRate !== undefined) {
                     main_core/* warning */.$e('forecast-growth-rate is ignored during fallback because the action does not apply growth rates per resource.');
@@ -46915,6 +47258,18 @@ async function run() {
             main_core/* setOutput */.uH('actual-total-cost', actualCostReport.total.toString());
             main_core/* setOutput */.uH('actual-cost-period', `${actualCostReport.startDate} to ${actualCostReport.endDate}`);
             main_core/* info */.pq(`📉 Actual Cost (${actualCostReport.startDate} to ${actualCostReport.endDate}): ${actualCostReport.total} ${actualCostReport.currency}`);
+            main_core/* endGroup */.N4();
+        }
+        let anomalyReport;
+        if (config.includeAnomalies) {
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🚨 Running cost anomaly detection');
+            anomalyReport = await analyzer.runAnomalies(config, installedVersion);
+            if (anomalyReport) {
+                main_core/* setOutput */.uH('anomaly-count', anomalyReport.anomalies.length.toString());
+                main_core/* setOutput */.uH('anomalies-considered', anomalyReport.considered.toString());
+                main_core/* info */.pq(`🚨 Anomalies: ${anomalyReport.anomalies.length} found among ${anomalyReport.considered} resources`);
+            }
             main_core/* endGroup */.N4();
         }
         // Calculate budget status if budget is configured
@@ -47136,10 +47491,21 @@ async function run() {
         const shouldPost = config.postComment && Boolean(config.githubToken);
         if (commentPath || shouldPost) {
             const commentReport = (0,display/* annotateReportForComment */.NX)(report, projectedInput, config);
+            const commentSections = {
+                recommendations: recommendationsReport,
+                actualCosts: actualCostReport,
+                sustainability: sustainabilityReport,
+                budget: budgetStatus,
+                estimate: estimateReport,
+                cluster: clusterReport,
+                stateOnly: stateOnlyReport,
+                anomalies: anomalyReport,
+                bypassBanner,
+            };
             if (commentPath) {
                 main_core/* info */.pq('');
                 main_core/* startGroup */.Oh('💬 Writing PR comment body');
-                commenter.writeCommentFile(commentPath, commentReport, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner);
+                commenter.writeCommentFile(commentPath, commentReport, config, commentSections);
                 main_core/* info */.pq(`Wrote PR comment body to ${commentPath}`);
                 main_core/* endGroup */.N4();
             }
@@ -47147,7 +47513,7 @@ async function run() {
                 main_core/* info */.pq('');
                 main_core/* startGroup */.Oh('💬 Posting PR comment');
                 const commentStartTime = Date.now();
-                await commenter.upsertComment(commentReport, config.githubToken, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, bypassBanner);
+                await commenter.upsertComment(commentReport, config.githubToken, config, commentSections);
                 if (config.debug) {
                     main_core/* info */.pq(`Comment posting took: ${Date.now() - commentStartTime}ms`);
                 }

@@ -95,6 +95,10 @@ export interface ActionConfiguration {
   growthModel?: 'linear' | 'exponential' | 'average';
   /** Days ahead to show support lifecycle changes in the PR comment. */
   lifecycleWarningDays?: number;
+  /** Opt-in `finfocus cost anomalies` section (finfocus v0.5.4+). */
+  includeAnomalies?: boolean;
+  /** Backfill a fresh run-scoped daily cost store via `cost history collect-daily` (finfocus v0.5.5+). */
+  anomalyDailyBackfill?: boolean;
   /** Filled after analysis. */
   forecast?: {
     source: 'cli' | 'fallback';
@@ -389,6 +393,10 @@ export interface IAnalyzer {
     config: ActionConfiguration,
     version: string,
   ): Promise<ForecastDocument>;
+  runAnomalies(
+    config: ActionConfiguration,
+    installedVersion?: string,
+  ): Promise<AnomalyReport | undefined>;
   applyRecommendationLifecycle(
     planPath: string | undefined,
     config: ActionConfiguration,
@@ -533,6 +541,48 @@ export interface EstimateReport {
   deltas: EstimateDelta[];
 }
 
+/**
+ * One anomaly row from `finfocus cost anomalies --output json` (finfocus v0.5.4+).
+ * `percentDrift` is omitted by v0.5.5+ for some `robust-median` rows (e.g. baseline 0);
+ * `baselineWindow` exists from v0.5.5+.
+ */
+export interface Anomaly {
+  resource: string;
+  type: string;
+  period: string;
+  baseline: number;
+  observed: number;
+  deviation: number;
+  percentDrift?: number;
+  severity: string;
+  method: string;
+  currency: string;
+  baselineWindow?: string;
+}
+
+/**
+ * JSON output of `finfocus cost anomalies --output json` (finfocus v0.5.4+).
+ */
+export interface AnomalyReport {
+  considered: number;
+  anomalies: Anomaly[];
+}
+
+/**
+ * Optional report sections rendered inside a PR comment body.
+ */
+export interface CommentSections {
+  recommendations?: RecommendationsReport;
+  actualCosts?: ActualCostReport;
+  sustainability?: SustainabilityReport;
+  budget?: BudgetStatus;
+  estimate?: EstimateReport;
+  cluster?: ClusterReport;
+  stateOnly?: StateOnlyReport;
+  anomalies?: AnomalyReport;
+  bypassBanner?: string;
+}
+
 export interface GateFailure {
   gate: 'fail-on-cost-increase' | 'fail-on-budget-breach' | 'fail-on-carbon-increase';
   threshold: string;
@@ -545,14 +595,7 @@ export interface ICommenter {
     report: FinfocusReport,
     token: string,
     config?: ActionConfiguration,
-    recommendationsReport?: RecommendationsReport,
-    actualCostReport?: ActualCostReport,
-    sustainabilityReport?: SustainabilityReport,
-    budgetStatus?: BudgetStatus,
-    estimateReport?: EstimateReport,
-    clusterReport?: ClusterReport,
-    stateOnlyReport?: StateOnlyReport,
-    bypassBanner?: string,
+    sections?: CommentSections,
   ): Promise<void>;
 }
 

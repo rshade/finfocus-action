@@ -1,4 +1,4 @@
-import { ICommenter, FinfocusReport, ActionConfiguration, RecommendationsReport, ActualCostReport, SustainabilityReport, BudgetStatus, EstimateReport, ClusterReport, StateOnlyReport } from './types.js';
+import { ICommenter, FinfocusReport, ActionConfiguration, CommentSections } from './types.js';
 /**
  * Validates the `comment-tag` input. An empty tag keeps the default comment.
  * The tag goes inside an HTML comment, so only a safe character set is allowed.
@@ -17,7 +17,7 @@ export declare class Commenter implements ICommenter {
      * Write the PR comment body without calling GitHub.
      * The contract job sets FINFOCUS_COMMENT_PATH so CI can assert the comment.
      */
-    writeCommentFile(filePath: string, report: FinfocusReport, config?: ActionConfiguration, recommendationsReport?: RecommendationsReport, actualCostReport?: ActualCostReport, sustainabilityReport?: SustainabilityReport, budgetStatus?: BudgetStatus, estimateReport?: EstimateReport, clusterReport?: ClusterReport, stateOnlyReport?: StateOnlyReport, bypassBanner?: string): void;
-    upsertComment(report: FinfocusReport, token: string, config?: ActionConfiguration, recommendationsReport?: RecommendationsReport, actualCostReport?: ActualCostReport, sustainabilityReport?: SustainabilityReport, budgetStatus?: BudgetStatus, estimateReport?: EstimateReport, clusterReport?: ClusterReport, stateOnlyReport?: StateOnlyReport, bypassBanner?: string): Promise<void>;
+    writeCommentFile(filePath: string, report: FinfocusReport, config?: ActionConfiguration, sections?: CommentSections): void;
+    upsertComment(report: FinfocusReport, token: string, config?: ActionConfiguration, sections?: CommentSections): Promise<void>;
     private commentBody;
 }

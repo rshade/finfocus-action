@@ -2,6 +2,7 @@ import {
   formatCommentBody,
   calculateAchievableSavings,
   formatEstimateSection,
+  formatAnomaliesSection,
 } from '../../src/formatter.js';
 import {
   FinfocusReport,
@@ -42,14 +43,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('**50%** used');
       expect(result).toContain('🟡'); // 50% shows yellow
@@ -67,14 +61,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('🟢');
       expect(result).toContain('**20%** used');
@@ -92,14 +79,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('🔴');
       expect(result).toContain('**84%** used');
@@ -117,14 +97,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('⛔');
       expect(result).toContain('**126%** used');
@@ -146,7 +119,7 @@ describe('formatCommentBody', () => {
         ],
       };
 
-      const result = formatCommentBody(mockReport, undefined, recommendations);
+      const result = formatCommentBody(mockReport, undefined, { recommendations });
 
       expect(result).toContain('**$23.21**/mo');
     });
@@ -190,7 +163,7 @@ describe('formatCommentBody', () => {
       actualCostsGroupBy: 'provider',
     } as ActionConfiguration;
 
-    const result = formatCommentBody(mockReport, config, undefined, actualReport);
+    const result = formatCommentBody(mockReport, config, { actualCosts: actualReport });
 
     expect(result).toContain('Actual (7d)');
     expect(result).toContain('85.30 USD');
@@ -207,7 +180,7 @@ describe('formatCommentBody', () => {
       items: [],
     };
 
-    const result = formatCommentBody(mockReport, undefined, undefined, actualReport);
+    const result = formatCommentBody(mockReport, undefined, { actualCosts: actualReport });
 
     expect(result).not.toContain('Actual');
     expect(result).not.toContain('Actual Costs');
@@ -270,13 +243,7 @@ describe('formatCommentBody', () => {
       sustainabilityEquivalents: true,
     } as ActionConfiguration;
 
-    const result = formatCommentBody(
-      mockReport,
-      config,
-      undefined,
-      undefined,
-      sustainabilityReport,
-    );
+    const result = formatCommentBody(mockReport, config, { sustainability: sustainabilityReport });
 
     expect(result).toContain('Sustainability');
     expect(result).toContain('Carbon Footprint');
@@ -302,13 +269,7 @@ describe('formatCommentBody', () => {
       sustainabilityEquivalents: false,
     } as ActionConfiguration;
 
-    const result = formatCommentBody(
-      mockReport,
-      config,
-      undefined,
-      undefined,
-      sustainabilityReport,
-    );
+    const result = formatCommentBody(mockReport, config, { sustainability: sustainabilityReport });
 
     expect(result).toContain('Carbon Change');
     expect(result).toContain('-12.50 kgCO₂e/month');
@@ -326,13 +287,7 @@ describe('formatCommentBody', () => {
       sustainabilityEquivalents: false,
     } as ActionConfiguration;
 
-    const result = formatCommentBody(
-      mockReport,
-      config,
-      undefined,
-      undefined,
-      sustainabilityReport,
-    );
+    const result = formatCommentBody(mockReport, config, { sustainability: sustainabilityReport });
 
     expect(result).toContain('Carbon Footprint');
     expect(result).not.toContain('Carbon Change');
@@ -351,14 +306,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       // Should use GitHub alert syntax
       expect(result).toContain('[!');
@@ -380,14 +328,7 @@ describe('formatCommentBody', () => {
         health: 'OK',
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('**Budget:** $200.00 (from plugin: cloudzero)');
       expect(result).toContain('**Plugin health:** OK');
@@ -406,14 +347,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       // Check for block characters in progress bar
       expect(result).toContain('▓'); // Filled blocks
@@ -433,14 +367,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('[!WARNING]');
       expect(result).toContain('Budget Warning');
@@ -458,14 +385,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('[!CAUTION]');
       expect(result).toContain('Budget Exceeded');
@@ -483,14 +403,7 @@ describe('formatCommentBody', () => {
         alerts: [],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('[!NOTE]');
       expect(result).not.toContain('Budget Warning');
@@ -502,14 +415,7 @@ describe('formatCommentBody', () => {
         configured: false,
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       // Dashboard header "📊 Budget Status" will always be present, but no alert block
       expect(result).not.toContain('[!NOTE]');
@@ -541,14 +447,7 @@ describe('formatCommentBody', () => {
         ],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).toContain('Projected cost is at least 80% of the budget');
       expect(result).not.toContain('at least 50%');
@@ -572,14 +471,7 @@ describe('formatCommentBody', () => {
         ],
       };
 
-      const result = formatCommentBody(
-        mockReport,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        budgetStatus,
-      );
+      const result = formatCommentBody(mockReport, undefined, { budget: budgetStatus });
 
       expect(result).not.toContain('Projected cost is at least');
     });
@@ -812,7 +704,7 @@ describe('Dashboard Achievable Savings', () => {
       ],
     };
 
-    const result = formatCommentBody(mockReport, undefined, recommendations);
+    const result = formatCommentBody(mockReport, undefined, { recommendations });
 
     // Dashboard should show achievable savings ($100), not raw total ($150)
     expect(result).toContain('**$100.00**/mo');
@@ -846,7 +738,7 @@ describe('Dashboard Achievable Savings', () => {
       ],
     };
 
-    const result = formatCommentBody(mockReport, undefined, recommendations);
+    const result = formatCommentBody(mockReport, undefined, { recommendations });
 
     // Both dashboard and recommendations section should show $70
     expect(result).toContain('**$70.00**/mo');
@@ -882,7 +774,7 @@ describe('Savings figure consistency (finfocus-demo PR 1)', () => {
     const result = formatCommentBody(
       { summary: { totalMonthly: 137.67, totalHourly: 0.19, currency: 'USD' } },
       undefined,
-      recommendations,
+      { recommendations },
     );
     expect(result).toContain('**$20.15**/mo');
     expect(result).toContain('Save up to <strong>20.15 USD/mo</strong>');
@@ -1025,15 +917,10 @@ describe('formatCommentBody with estimate report', () => {
       ],
     };
 
-    const result = formatCommentBody(
-      mockReport,
-      undefined,
+    const result = formatCommentBody(mockReport, undefined, {
       recommendations,
-      undefined,
-      undefined,
-      undefined,
-      estimateReport,
-    );
+      estimate: estimateReport,
+    });
 
     expect(result).toContain('What-If Cost Estimate');
     const recommendationsIndex = result.indexOf('Optimization Opportunities');
@@ -1233,7 +1120,7 @@ describe('mixed currency savings', () => {
       },
       recommendations: [rec('a', 100, 'USD'), rec('b', 100, 'EUR')],
     };
-    const result = formatCommentBody(report, undefined, recommendations);
+    const result = formatCommentBody(report, undefined, { recommendations });
     expect(result).toContain('| **$100.00** USD | — | — |');
     expect(result).toContain('2 recommendations (mixed currencies)');
     expect(result).not.toContain('Save up to');
@@ -1250,7 +1137,7 @@ describe('mixed currency savings', () => {
       },
       recommendations: [rec('a', 100, 'EUR'), rec('b', 50, 'EUR')],
     };
-    const result = formatCommentBody(report, undefined, recommendations);
+    const result = formatCommentBody(report, undefined, { recommendations });
     expect(result).toContain('Save up to <strong>150.00 EUR/mo</strong>');
     expect(result).not.toContain('mixed currencies');
   });
@@ -1455,5 +1342,92 @@ describe('formatCommentBody forecast section', () => {
     expect(result).toContain('| 0 | $7.59 USD |');
     expect(result).toContain('| 1 | $7.59 USD |');
     expect(result).toContain('| 2 | $7.59 USD |');
+  });
+});
+
+describe('formatAnomaliesSection', () => {
+  it('returns empty string when report is undefined', () => {
+    expect(formatAnomaliesSection(undefined)).toBe('');
+  });
+
+  it('distinguishes empty anomalies from not run', () => {
+    const section = formatAnomaliesSection({ considered: 7, anomalies: [] });
+    expect(section).toContain('No anomalies among 7 resources');
+    expect(section).toContain('10% run-rate drift');
+    expect(section).toContain('robust z-score 3.5 over at least 14 days');
+  });
+
+  it('renders drift and robust-median rows with zero baseline as n/a', () => {
+    const section = formatAnomaliesSection({
+      considered: 4,
+      anomalies: [
+        {
+          resource: 'urn:pulumi:dev::app::aws:ec2/instance:Instance::api',
+          type: 'aws:ec2/instance:Instance',
+          period: '2026-12',
+          baseline: 100,
+          observed: 150,
+          deviation: 50,
+          percentDrift: 50,
+          severity: 'warning',
+          method: 'drift',
+          currency: 'USD',
+        },
+        {
+          resource: 'urn:pulumi:dev::app::aws:s3/bucket:Bucket::logs',
+          type: 'aws:s3/bucket:Bucket',
+          period: '2026-12-20',
+          baseline: 0,
+          observed: 12.5,
+          deviation: 12.5,
+          severity: 'warning',
+          method: 'robust-median',
+          currency: 'USD',
+        },
+      ],
+    });
+    expect(section).toContain('| api | aws:ec2/instance:Instance | drift | 100.00 | 150.00 | 50.00 | +50.0% | USD | 2026-12 |');
+    expect(section).toContain('| logs | aws:s3/bucket:Bucket | robust-median | 0.00 | 12.50 | 12.50 | n/a | USD | 2026-12-20 |');
+  });
+
+  it('escapes table separators in anomaly names', () => {
+    const section = formatAnomaliesSection({
+      considered: 1,
+      anomalies: [
+        {
+          resource: 'urn:pulumi:dev::app::aws:s3/bucket:Bucket::a|b',
+          type: 'aws:s3/bucket:Bucket',
+          period: '2026-12',
+          baseline: 1,
+          observed: 2,
+          deviation: 1,
+          percentDrift: 100,
+          severity: 'warning',
+          method: 'drift',
+          currency: 'USD',
+        },
+      ],
+    });
+    expect(section).toContain('| a\\|b | aws:s3/bucket:Bucket |');
+  });
+
+  it('caps rows according to maxRows and notes remaining count', () => {
+    const anomalies = Array.from({ length: 4 }, (_, i) => ({
+      resource: `urn:pulumi:dev::app::aws:ec2/instance:Instance::i-${i}`,
+      type: 'aws:ec2/instance:Instance',
+      period: '2026-12',
+      baseline: 10,
+      observed: 20,
+      deviation: 10,
+      percentDrift: 100,
+      severity: 'warning',
+      method: 'drift',
+      currency: 'USD',
+    }));
+    const section = formatAnomaliesSection({ considered: 4, anomalies }, 2);
+    expect(section).toContain('| i-0 |');
+    expect(section).toContain('| i-1 |');
+    expect(section).not.toContain('| i-2 |');
+    expect(section).toContain('and 2 more');
   });
 });

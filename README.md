@@ -51,6 +51,8 @@ metrics, configure the following inputs.
 | Input | Description | Required | Default |
 | :--- | :--- | :--- | :--- |
 | `include-actual-costs` | Include actual/historical costs in PR comment (`true`/`false`). | No | `false` |
+| `include-anomalies` | Add a Cost Anomalies section from `finfocus cost anomalies` (`true`/`false`). Needs finfocus v0.5.4 or later and a Pulumi plan or state file; otherwise it is skipped with a warning. | No | `false` |
+| `anomaly-daily-backfill` | Collect daily costs with `finfocus cost history collect-daily` before looking for anomalies (`true`/`false`). Needs finfocus v0.5.5 or later and `pulumi-state-json`. The store lasts for one run. | No | `false` |
 | `actual-costs-period` | Time period for actual costs: `7d`, `30d`, `mtd` (month-to-date), or custom `YYYY-MM-DD`. | No | `7d` |
 | `actual-costs-group-by` | Group actual costs by: `resource`, `type`, `provider`, `daily`, `monthly`. | No | `provider` |
 | `include-sustainability`| Include carbon footprint and sustainability metrics (`true`/`false`). | No | `true` |
@@ -672,6 +674,8 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 | `report-json-path`        | Path to the generated full JSON report.                           |
 | `actual-total-cost`       | Total actual cost for the specified period.                       |
 | `actual-cost-period`      | The date range for actual costs (e.g., 2025-01-01 to 2025-01-07). |
+| `anomaly-count`           | Number of cost anomalies when `include-anomalies` is true.        |
+| `anomalies-considered`    | Number of resources checked for cost anomalies.                   |
 | `total-carbon-footprint`  | Total estimated CO2 emissions for the resources the plan changes (kgCO2e/month). |
 | `stack-carbon-footprint`  | Total estimated CO2 emissions for the whole Pulumi stack after the change (see below). |
 | `carbon-intensity`        | Carbon intensity per dollar spent (gCO2e/USD), following the displayed total. |

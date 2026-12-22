@@ -344,10 +344,8 @@ describe('comment sections for v0.4 features', () => {
   };
 
   it('shows decline reasons, cluster rows, scores, and the state-only summary', () => {
-    const body = formatCommentBody(
-      report,
-      undefined,
-      {
+    const body = formatCommentBody(report, undefined, {
+      recommendations: {
         summary: { total_count: 1, total_savings: 4, currency: 'USD', count_by_action_type: {} },
         scoring: { scorer: 'jev', requested: 1, scored: 1 },
         recommendations: [
@@ -361,11 +359,7 @@ describe('comment sections for v0.4 features', () => {
           },
         ],
       },
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      {
+      cluster: {
         mode: 'run-rate',
         period: 'monthly',
         currency: 'USD',
@@ -376,7 +370,7 @@ describe('comment sections for v0.4 features', () => {
         incomplete: false,
         groups: [{ key: 'payments', cpu_cost: 10, mem_cost: 30, total_cost: 40, rows: 2 }],
       },
-      {
+      stateOnly: {
         summary: {
           totalActualMTD: 3,
           projectedMonthly: 12,
@@ -385,7 +379,7 @@ describe('comment sections for v0.4 features', () => {
           currency: 'USD',
         },
       },
-    );
+    });
 
     expect(body).toContain('Plugin declines');
     expect(body).toContain('declined by kubernetes: no metrics');
@@ -434,7 +428,7 @@ describe('a recommendation without estimated_savings', () => {
     const body = formatCommentBody(
       { summary: { totalMonthly: 70.08, totalHourly: 0.1, currency: 'USD' }, resources: [] },
       undefined,
-      recommendationsReport,
+      { recommendations: recommendationsReport },
     );
     expect(body).toContain(`| ${zeroSavings.description} | — |`);
     expect(body).toContain(`| ${graviton.description} | 13.87 USD |`);
