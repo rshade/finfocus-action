@@ -39,6 +39,8 @@ export interface ActionConfiguration {
   budgetCurrency?: string;
   budgetPeriod?: string;
   budgetAlerts?: string;
+  /** Which total fail-on-budget-breach compares budgets against: plan (default) or stack. */
+  budgetScope?: BudgetScope;
   estimateSpec?: string;
   /** Opt-in `finfocus cost cluster` (v0.4.0+). Needs the kubernetes plugin and a kubeconfig. */
   includeClusterCosts?: boolean;
@@ -94,6 +96,8 @@ export interface ActionConfiguration {
     projected: number;
   };
 }
+
+export type BudgetScope = 'plan' | 'stack';
 
 export interface BudgetAlert {
   threshold: number;

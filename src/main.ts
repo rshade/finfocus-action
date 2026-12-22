@@ -44,7 +44,7 @@ import {
   readBehaviorOnError,
   reportRunError,
 } from './errors.js';
-import { ConfigManager } from './config.js';
+import { ConfigManager, parseBudgetScope, validateBudgetScope } from './config.js';
 import {
   annotateReportForComment,
   parseGroupBy,
@@ -240,6 +240,7 @@ async function run(): Promise<void> {
     const budgetCurrency = core.getInput('budget_currency') || 'USD';
     const budgetPeriod = core.getInput('budget_period') || 'monthly';
     const budgetAlerts = core.getInput('budget_alerts') || '';
+    const budgetScope = parseBudgetScope(core.getInput('budget_scope'));
 
     const estimateSpec = core.getInput('estimate_spec') || '';
 
@@ -309,6 +310,7 @@ async function run(): Promise<void> {
       budgetCurrency,
       budgetPeriod,
       budgetAlerts,
+      budgetScope,
       estimateSpec,
       includeClusterCosts,
       clusterGroupBy,
@@ -350,6 +352,7 @@ async function run(): Promise<void> {
       core.info(`  comment-tag: "${commentTag ?? ''}"`);
       core.info(`  fail-on-cost-increase: "${threshold}"`);
       core.info(`  fail-on-budget-breach: ${failOnBudgetBreach}`);
+      core.info(`  budget-scope: "${budgetScope}"`);
       core.info(`  analyzer-mode raw: "${analyzerModeRaw}" -> parsed: ${analyzerMode}`);
       core.info(`  detailed-comment raw: "${detailedCommentRaw}" -> parsed: ${detailedComment}`);
       core.info(
@@ -394,6 +397,7 @@ async function run(): Promise<void> {
       }
     }
 
+    validateBudgetScope(config);
     const pushCheck = validateCostPushInputs(config);
     if (pushCheck.error) {
       throw new Error(pushCheck.error);
@@ -738,6 +742,7 @@ async function run(): Promise<void> {
     let budgetStatus;
     let pluginBudgetStatuses: BudgetStatus[] = [];
     let pluginGateStatuses: BudgetStatus[] = [];
+    let pluginBudgetCurrencies: string[] = [];
     if (config.budgetAmount && config.budgetAmount > 0) {
       core.info('');
       core.startGroup('📊 Calculating budget status');
@@ -757,6 +762,7 @@ async function run(): Promise<void> {
       core.startGroup('📊 Reading plugin budgets');
       const alerts = parseBudgetAlerts(config.budgetAlerts);
       const pluginBudgets = await readVendorBudgets(config);
+      pluginBudgetCurrencies = pluginBudgets.map((budget) => budget.currency);
       pluginBudgetStatuses = vendorBudgetStatuses(
         pluginBudgets,
         totals.displayed,
@@ -764,14 +770,26 @@ async function run(): Promise<void> {
         alerts,
       );
       if (config.failOnBudgetBreach) {
-        const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
-        pluginGateStatuses = vendorBudgetStatuses(
-          pluginBudgets,
-          totals.plan,
-          planCurrency,
-          alerts,
-          () => {},
-        );
+        if (config.budgetScope === 'stack') {
+          if (totals.stack !== undefined) {
+            pluginGateStatuses = vendorBudgetStatuses(
+              pluginBudgets,
+              totals.stack,
+              totals.currency,
+              alerts,
+              () => {},
+            );
+          }
+        } else {
+          const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+          pluginGateStatuses = vendorBudgetStatuses(
+            pluginBudgets,
+            totals.plan,
+            planCurrency,
+            alerts,
+            () => {},
+          );
+        }
       }
       budgetStatus = pluginBudgetStatuses[0];
       if (budgetStatus) {
@@ -857,19 +875,45 @@ async function run(): Promise<void> {
     if (config.failOnBudgetBreach) {
       core.info('');
       core.startGroup('🛡️ Checking budget breach');
+      const {
+        checkBudgetThresholdWithExitCodes,
+        checkPluginBudgets,
+        checkStackBudget,
+        pluginStackCurrencyError,
+        stackTotalError,
+      } = await import('./guardrails.js');
+      if (config.budgetScope === 'stack') {
+        const missingStack = stackTotalError(report);
+        if (missingStack) {
+          throw new GuardrailError(missingStack);
+        }
+      }
       if (!config.budgetAmount || config.budgetAmount <= 0) {
+        const currencyError =
+          config.budgetScope === 'stack'
+            ? pluginStackCurrencyError(pluginBudgetCurrencies, totals.currency)
+            : undefined;
+        if (currencyError) {
+          throw new GuardrailError(currencyError);
+        }
         if (pluginGateStatuses.length === 0) {
           core.warning(
             'fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.',
           );
         } else {
-          const { checkPluginBudgets } = await import('./guardrails.js');
           const pluginResult = checkPluginBudgets(pluginGateStatuses);
           if (!pluginResult.passed) {
             throw new GuardrailError(pluginResult.message);
           }
-          core.info('✅ Projected cost is within every plugin budget');
+          const scopeLabel = config.budgetScope === 'stack' ? 'Stack' : 'Projected';
+          core.info(`✅ ${scopeLabel} cost is within every plugin budget`);
         }
+      } else if (config.budgetScope === 'stack') {
+        const budgetResult = checkStackBudget(config, report);
+        if (!budgetResult.passed) {
+          throw new GuardrailError(budgetResult.message);
+        }
+        core.info('✅ Stack cost is within the configured budget');
       } else {
         const forecastedWarning = forecastedAlertWarning(
           parseBudgetAlerts(config.budgetAlerts, () => {}),
@@ -879,7 +923,6 @@ async function run(): Promise<void> {
         if (forecastedWarning) {
           core.warning(forecastedWarning);
         }
-        const { checkBudgetThresholdWithExitCodes } = await import('./guardrails.js');
         const budgetResult = await checkBudgetThresholdWithExitCodes(config);
         if (!budgetResult.passed) {
           if (budgetResult.details) {

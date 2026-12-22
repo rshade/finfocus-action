@@ -11,7 +11,9 @@ import {
 import { parseErrorEnvelope, formatEnvelopeError } from './errors.js';
 import { filterArgs } from './display.js';
 import { projectedInputArgs, resolveProjectedInput } from './projected-input.js';
-import { unpricedBeforeCounts } from './totals.js';
+import { monthlyTotals, unpricedBeforeCounts } from './totals.js';
+import { buildBudgetStatus } from './budget-status.js';
+import { parseBudgetAlerts } from './budget-alerts.js';
 
 /**
  * Human-readable messages for each budget threshold result.
@@ -273,6 +275,96 @@ export function checkCarbonThreshold(
     `Malformed carbon threshold input: "${threshold}". Expected format like "10kg" or "10%". Skipping guardrail.`,
   );
   return false;
+}
+
+/**
+ * Returns why `budget-scope: stack` cannot evaluate a report's stack total, or
+ * undefined when `totals.stack` is available.
+ */
+export function stackTotalError(report: FinfocusReport): string | undefined {
+  const totals = monthlyTotals(report);
+  if (totals.stack !== undefined) {
+    return undefined;
+  }
+  const stack = report.stack;
+  if (stack?.complete === true) {
+    if (!stack.currency) {
+      return 'budget-scope is "stack", but the stack total has mixed currencies and cannot be compared against the budget.';
+    }
+    const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+    if (stack.currency !== planCurrency && report.emptyPlan !== true) {
+      return `budget-scope is "stack", but the stack total currency (${stack.currency}) differs from the plan currency (${planCurrency}).`;
+    }
+  }
+  if (stack?.incompleteReason) {
+    return `budget-scope is "stack", but the Pulumi stack total is unavailable: ${stack.incompleteReason}.`;
+  }
+  return 'budget-scope is "stack", but the Pulumi stack total is unavailable (stack state was not read).';
+}
+
+/**
+ * Returns why `budget-scope: stack` cannot enforce any plugin budget, or
+ * undefined when there are none or at least one is in the stack currency.
+ */
+export function pluginStackCurrencyError(
+  budgetCurrencies: string[],
+  stackCurrency: string,
+): string | undefined {
+  if (budgetCurrencies.length === 0 || budgetCurrencies.includes(stackCurrency)) {
+    return undefined;
+  }
+  const currencies = [...new Set(budgetCurrencies)].join(', ');
+  return `budget-scope is "stack", but the stack total is in ${stackCurrency} and every plugin budget is in another currency (${currencies}).`;
+}
+
+/**
+ * Evaluates `budget-amount` against the whole Pulumi stack total using
+ * `buildBudgetStatus`. Never falls back to the plan total when the stack total
+ * is missing, has mixed currencies, or uses a different currency than the budget.
+ */
+export function checkStackBudget(
+  config: ActionConfiguration,
+  report: FinfocusReport,
+): BudgetThresholdResult {
+  const missing = stackTotalError(report);
+  if (missing) {
+    return {
+      passed: false,
+      severity: 'exceeded',
+      message: missing,
+    };
+  }
+  const totals = monthlyTotals(report);
+  const stackTotal = totals.stack as number;
+  const currency = config.budgetCurrency || 'USD';
+  if (totals.currency !== currency) {
+    return {
+      passed: false,
+      severity: 'exceeded',
+      message: `budget-scope is "stack", but the stack total is in ${totals.currency} and budget-currency is ${currency}.`,
+    };
+  }
+  const period = config.budgetPeriod || 'monthly';
+  const alerts = parseBudgetAlerts(config.budgetAlerts, () => {});
+  const status = buildBudgetStatus(
+    { amount: config.budgetAmount as number, currency, period },
+    alerts,
+    stackTotal,
+  );
+  const triggered = status.alerts?.filter((alert) => alert.triggered) ?? [];
+  if (triggered.length > 0) {
+    const summary = triggered.map((alert) => `${alert.threshold}% (${alert.type})`).join(', ');
+    return {
+      passed: false,
+      severity: 'exceeded',
+      message: `${BudgetThresholdMessages.EXCEEDED}: stack total ${stackTotal.toFixed(2)} ${currency} triggered alert(s) ${summary} for budget ${config.budgetAmount} ${currency}`,
+    };
+  }
+  return {
+    passed: true,
+    severity: 'none',
+    message: BudgetThresholdMessages.PASS,
+  };
 }
 
 /**

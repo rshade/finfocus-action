@@ -11,6 +11,8 @@ declare const INPUT_MIN_VERSIONS: {
      * v0.5.3 print plain text instead of JSON for a plan with no changes.
      */
     readonly 'terraform-plan-json': "0.5.4";
+    /** The `stack` block of `cost projected`. */
+    readonly 'budget-scope': "0.5.3";
     /** `cost push` (rshade/finfocus#2360). */
     readonly 'push-costs': "0.5.12";
 };
@@ -32,7 +34,7 @@ export declare function supportsExitCodes(version: string): boolean;
  */
 export declare function supportsLanguageHost(version: string): boolean;
 /** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
-export declare function versionedInputsInUse(config: Pick<ActionConfiguration, 'terraformPlanJsonPath' | 'pushCosts'>): VersionedInput[];
+export declare function versionedInputsInUse(config: Pick<ActionConfiguration, 'terraformPlanJsonPath' | 'pushCosts' | 'budgetScope'>): VersionedInput[];
 /** The error for an input the installed finfocus is too old for, or undefined. */
 export declare function inputVersionError(input: VersionedInput, version: string): string | undefined;
 /**

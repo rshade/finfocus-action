@@ -883,7 +883,7 @@ ${actualRows}
   const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
   // Budget exit codes from finfocus use the plan total, not the stack total.
   const gateNote =
-    config?.failOnBudgetBreach && stackDiffers
+    config?.failOnBudgetBreach && config.budgetScope !== 'stack' && stackDiffers
       ? `\`fail-on-budget-breach\` checks the changed resources (${planTotal}), not the whole stack.`
       : undefined;
   // Basic budget status section (local math; finfocus has no budget status command)

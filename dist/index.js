@@ -31104,6 +31104,140 @@ module.exports = {
 
 /***/ }),
 
+/***/ 9128:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   vS: () => (/* binding */ forecastedAlertWarning),
+/* harmony export */   w_: () => (/* binding */ parseBudgetAlerts)
+/* harmony export */ });
+/* unused harmony export DEFAULT_BUDGET_ALERTS */
+/* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(2398);
+/* harmony import */ var _install_js__WEBPACK_IMPORTED_MODULE_1__ = __nccwpck_require__(8638);
+
+
+/**
+ * One alert at 100% of the budget. finfocus `cost projected` compares the
+ * plan's projected monthly cost with each alert, so this fails
+ * `fail-on-budget-breach` only when the projected cost reaches `budget-amount`.
+ */
+const DEFAULT_BUDGET_ALERTS = Object.freeze([
+    { threshold: 100, type: 'actual' },
+]);
+/**
+ * First finfocus release that evaluates `forecasted` alerts on a projected plan
+ * without extrapolating from the day of the month (rshade/finfocus#2271).
+ */
+const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
+/** finfocus rejects a config whose alert threshold is above 1000 percent. */
+const MAX_THRESHOLD_PERCENT = 1000;
+function defaults() {
+    return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
+}
+/**
+ * Parses the `budget-alerts` input. Empty input gives the default; invalid
+ * entries are dropped with a warning, and input with no valid entry falls back
+ * to the default with a warning. A caller that parses the input again can pass
+ * a no-op `onWarning` so the same warning is not repeated.
+ */
+function parseBudgetAlerts(alertsInput, onWarning = _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e) {
+    if (!alertsInput || alertsInput.trim() === '') {
+        return defaults();
+    }
+    let parsed;
+    try {
+        parsed = JSON.parse(alertsInput);
+    }
+    catch (err) {
+        onWarning(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
+        return defaults();
+    }
+    if (!Array.isArray(parsed)) {
+        onWarning('Budget alerts must be an array. Using default alerts.');
+        return defaults();
+    }
+    const validAlerts = parsed.filter((entry) => {
+        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+            onWarning(`Budget alert ${JSON.stringify(entry)} is not an alert object. Skipping.`);
+            return false;
+        }
+        const alert = entry;
+        if (typeof alert.threshold !== 'number' ||
+            !Number.isFinite(alert.threshold) ||
+            alert.threshold <= 0 ||
+            alert.threshold > MAX_THRESHOLD_PERCENT) {
+            onWarning(`Invalid alert threshold: ${alert.threshold}. Use a percentage above 0 and at most ${MAX_THRESHOLD_PERCENT}. Skipping.`);
+            return false;
+        }
+        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
+            onWarning(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
+            return false;
+        }
+        return true;
+    });
+    if (validAlerts.length === 0) {
+        onWarning('No valid alerts found. Using default alerts.');
+        return defaults();
+    }
+    return validAlerts.map(({ threshold, type }) => ({ threshold, type }));
+}
+/**
+ * The warning for a `forecasted` alert under `fail-on-budget-breach` when the
+ * installed finfocus predates v0.5.11. Those releases treat the projected
+ * monthly cost as month-to-date spend and extrapolate it by the day of the
+ * month, so the gate can fail a plan that is under budget.
+ */
+function forecastedAlertWarning(alerts, failOnBudgetBreach, finfocusVersion) {
+    if (!failOnBudgetBreach || !alerts.some((alert) => alert.type === 'forecasted')) {
+        return undefined;
+    }
+    if ((0,_install_js__WEBPACK_IMPORTED_MODULE_1__/* .isAtLeastVersion */ .LE)(finfocusVersion, FORECASTED_ALERTS_FIXED_VERSION)) {
+        return undefined;
+    }
+    return (`budget-alerts has a "forecasted" alert and fail-on-budget-breach is on. finfocus ` +
+        `${finfocusVersion} forecasts a plan's projected cost from the day of the month, so the ` +
+        `gate can fail a plan that is under budget. Use finfocus v${FORECASTED_ALERTS_FIXED_VERSION} ` +
+        `or later, or an "actual" alert.`);
+}
+
+
+/***/ }),
+
+/***/ 9141:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   E: () => (/* binding */ buildBudgetStatus)
+/* harmony export */ });
+/**
+ * Compares the projected monthly cost with one budget limit. Shared by the
+ * user-set `budget-amount` and the budgets that installed plugins return.
+ */
+function buildBudgetStatus(limit, alerts, projectedCost) {
+    const remaining = limit.amount - projectedCost;
+    const percentUsed = limit.amount > 0 ? (projectedCost / limit.amount) * 100 : 0;
+    const alertStatuses = alerts.map((alert) => ({
+        threshold: alert.threshold,
+        type: alert.type,
+        triggered: percentUsed >= alert.threshold,
+    }));
+    return {
+        configured: true,
+        amount: limit.amount,
+        currency: limit.currency,
+        period: limit.period,
+        source: limit.source,
+        health: limit.health,
+        spent: projectedCost,
+        remaining,
+        percentUsed,
+        alerts: alertStatuses.length > 0 ? alertStatuses : undefined,
+    };
+}
+
+
+/***/ }),
+
 /***/ 4857:
 /***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
 
@@ -31793,6 +31927,2030 @@ function jsonErrorWithoutExcerpt(err) {
     return message
         .replace(/^Unexpected token '[\s\S]'/, 'Unexpected token')
         .replace(/,\s*(?:\.\.\.)?".*is not valid JSON$/s, ' (input is not valid JSON)');
+}
+
+
+/***/ }),
+
+/***/ 8638:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+
+// EXPORTS
+__nccwpck_require__.d(__webpack_exports__, {
+  PQ: () => (/* binding */ Installer),
+  g5: () => (/* binding */ getFinfocusVersion),
+  D5: () => (/* binding */ inputVersionError),
+  LE: () => (/* binding */ isAtLeastVersion),
+  XR: () => (/* binding */ supportsLanguageHost),
+  T2: () => (/* binding */ versionedInputsInUse)
+});
+
+// UNUSED EXPORTS: MIN_FINFOCUS_VERSION, supportsExitCodes
+
+// EXTERNAL MODULE: external "os"
+var external_os_ = __nccwpck_require__(857);
+// EXTERNAL MODULE: external "path"
+var external_path_ = __nccwpck_require__(6928);
+// EXTERNAL MODULE: external "fs"
+var external_fs_ = __nccwpck_require__(9896);
+// EXTERNAL MODULE: ./node_modules/@actions/core/lib/core.js + 10 modules
+var lib_core = __nccwpck_require__(2398);
+// EXTERNAL MODULE: ./node_modules/@actions/io/lib/io.js
+var lib_io = __nccwpck_require__(8701);
+// EXTERNAL MODULE: external "crypto"
+var external_crypto_ = __nccwpck_require__(6982);
+// EXTERNAL MODULE: ./node_modules/@actions/tool-cache/node_modules/semver/index.js
+var node_modules_semver = __nccwpck_require__(885);
+// EXTERNAL MODULE: external "child_process"
+var external_child_process_ = __nccwpck_require__(5317);
+;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/lib/manifest.js
+var __awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+
+
+
+
+
+// Internal object for testability (allows mocking in ESM)
+const _internal = {
+    readLinuxVersionFile() {
+        const lsbReleaseFile = '/etc/lsb-release';
+        const osReleaseFile = '/etc/os-release';
+        let contents = '';
+        if (external_fs_.existsSync(lsbReleaseFile)) {
+            contents = external_fs_.readFileSync(lsbReleaseFile).toString();
+        }
+        else if (external_fs_.existsSync(osReleaseFile)) {
+            contents = external_fs_.readFileSync(osReleaseFile).toString();
+        }
+        return contents;
+    }
+};
+function _findMatch(versionSpec, stable, candidates, archFilter) {
+    return __awaiter(this, void 0, void 0, function* () {
+        const platFilter = os.platform();
+        let result;
+        let match;
+        let file;
+        for (const candidate of candidates) {
+            const version = candidate.version;
+            debug(`check ${version} satisfies ${versionSpec}`);
+            if (semver.satisfies(version, versionSpec) &&
+                (!stable || candidate.stable === stable)) {
+                file = candidate.files.find(item => {
+                    debug(`${item.arch}===${archFilter} && ${item.platform}===${platFilter}`);
+                    let chk = item.arch === archFilter && item.platform === platFilter;
+                    if (chk && item.platform_version) {
+                        const osVersion = _getOsVersion();
+                        if (osVersion === item.platform_version) {
+                            chk = true;
+                        }
+                        else {
+                            chk = semver.satisfies(osVersion, item.platform_version);
+                        }
+                    }
+                    return chk;
+                });
+                if (file) {
+                    debug(`matched ${candidate.version}`);
+                    match = candidate;
+                    break;
+                }
+            }
+        }
+        if (match && file) {
+            // clone since we're mutating the file list to be only the file that matches
+            result = Object.assign({}, match);
+            result.files = [file];
+        }
+        return result;
+    });
+}
+function _getOsVersion() {
+    // TODO: add windows and other linux, arm variants
+    // right now filtering on version is only an ubuntu and macos scenario for tools we build for hosted (python)
+    const plat = os.platform();
+    let version = '';
+    if (plat === 'darwin') {
+        version = cp.execSync('sw_vers -productVersion').toString();
+    }
+    else if (plat === 'linux') {
+        // lsb_release process not in some containers, readfile
+        // Run cat /etc/lsb-release
+        // DISTRIB_ID=Ubuntu
+        // DISTRIB_RELEASE=18.04
+        // DISTRIB_CODENAME=bionic
+        // DISTRIB_DESCRIPTION="Ubuntu 18.04.4 LTS"
+        const lsbContents = _internal.readLinuxVersionFile();
+        if (lsbContents) {
+            const lines = lsbContents.split('\n');
+            for (const line of lines) {
+                const parts = line.split('=');
+                if (parts.length === 2 &&
+                    (parts[0].trim() === 'VERSION_ID' ||
+                        parts[0].trim() === 'DISTRIB_RELEASE')) {
+                    version = parts[1].trim().replace(/^"/, '').replace(/"$/, '');
+                    break;
+                }
+            }
+        }
+    }
+    return version;
+}
+// Alias for backwards compatibility
+function _readLinuxVersionFile() {
+    return _internal.readLinuxVersionFile();
+}
+//# sourceMappingURL=manifest.js.map
+// EXTERNAL MODULE: external "http"
+var external_http_ = __nccwpck_require__(8611);
+var external_http_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(external_http_, 2);
+// EXTERNAL MODULE: external "https"
+var external_https_ = __nccwpck_require__(5692);
+var external_https_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(external_https_, 2);
+;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/node_modules/@actions/http-client/lib/proxy.js
+function getProxyUrl(reqUrl) {
+    const usingSsl = reqUrl.protocol === 'https:';
+    if (checkBypass(reqUrl)) {
+        return undefined;
+    }
+    const proxyVar = (() => {
+        if (usingSsl) {
+            return process.env['https_proxy'] || process.env['HTTPS_PROXY'];
+        }
+        else {
+            return process.env['http_proxy'] || process.env['HTTP_PROXY'];
+        }
+    })();
+    if (proxyVar) {
+        try {
+            return new DecodedURL(proxyVar);
+        }
+        catch (_a) {
+            if (!proxyVar.startsWith('http://') && !proxyVar.startsWith('https://'))
+                return new DecodedURL(`http://${proxyVar}`);
+        }
+    }
+    else {
+        return undefined;
+    }
+}
+function checkBypass(reqUrl) {
+    if (!reqUrl.hostname) {
+        return false;
+    }
+    const reqHost = reqUrl.hostname;
+    if (isLoopbackAddress(reqHost)) {
+        return true;
+    }
+    const noProxy = process.env['no_proxy'] || process.env['NO_PROXY'] || '';
+    if (!noProxy) {
+        return false;
+    }
+    // Determine the request port
+    let reqPort;
+    if (reqUrl.port) {
+        reqPort = Number(reqUrl.port);
+    }
+    else if (reqUrl.protocol === 'http:') {
+        reqPort = 80;
+    }
+    else if (reqUrl.protocol === 'https:') {
+        reqPort = 443;
+    }
+    // Format the request hostname and hostname with port
+    const upperReqHosts = [reqUrl.hostname.toUpperCase()];
+    if (typeof reqPort === 'number') {
+        upperReqHosts.push(`${upperReqHosts[0]}:${reqPort}`);
+    }
+    // Compare request host against noproxy
+    for (const upperNoProxyItem of noProxy
+        .split(',')
+        .map(x => x.trim().toUpperCase())
+        .filter(x => x)) {
+        if (upperNoProxyItem === '*' ||
+            upperReqHosts.some(x => x === upperNoProxyItem ||
+                x.endsWith(`.${upperNoProxyItem}`) ||
+                (upperNoProxyItem.startsWith('.') &&
+                    x.endsWith(`${upperNoProxyItem}`)))) {
+            return true;
+        }
+    }
+    return false;
+}
+function isLoopbackAddress(host) {
+    const hostLower = host.toLowerCase();
+    return (hostLower === 'localhost' ||
+        hostLower.startsWith('127.') ||
+        hostLower.startsWith('[::1]') ||
+        hostLower.startsWith('[0:0:0:0:0:0:0:1]'));
+}
+class DecodedURL extends URL {
+    constructor(url, base) {
+        super(url, base);
+        this._decodedUsername = decodeURIComponent(super.username);
+        this._decodedPassword = decodeURIComponent(super.password);
+    }
+    get username() {
+        return this._decodedUsername;
+    }
+    get password() {
+        return this._decodedPassword;
+    }
+}
+//# sourceMappingURL=proxy.js.map
+// EXTERNAL MODULE: ./node_modules/tunnel/index.js
+var tunnel = __nccwpck_require__(770);
+// EXTERNAL MODULE: ./node_modules/undici/index.js
+var undici = __nccwpck_require__(6752);
+;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/node_modules/@actions/http-client/lib/index.js
+/* eslint-disable @typescript-eslint/no-explicit-any */
+var lib_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+
+
+
+
+
+var HttpCodes;
+(function (HttpCodes) {
+    HttpCodes[HttpCodes["OK"] = 200] = "OK";
+    HttpCodes[HttpCodes["MultipleChoices"] = 300] = "MultipleChoices";
+    HttpCodes[HttpCodes["MovedPermanently"] = 301] = "MovedPermanently";
+    HttpCodes[HttpCodes["ResourceMoved"] = 302] = "ResourceMoved";
+    HttpCodes[HttpCodes["SeeOther"] = 303] = "SeeOther";
+    HttpCodes[HttpCodes["NotModified"] = 304] = "NotModified";
+    HttpCodes[HttpCodes["UseProxy"] = 305] = "UseProxy";
+    HttpCodes[HttpCodes["SwitchProxy"] = 306] = "SwitchProxy";
+    HttpCodes[HttpCodes["TemporaryRedirect"] = 307] = "TemporaryRedirect";
+    HttpCodes[HttpCodes["PermanentRedirect"] = 308] = "PermanentRedirect";
+    HttpCodes[HttpCodes["BadRequest"] = 400] = "BadRequest";
+    HttpCodes[HttpCodes["Unauthorized"] = 401] = "Unauthorized";
+    HttpCodes[HttpCodes["PaymentRequired"] = 402] = "PaymentRequired";
+    HttpCodes[HttpCodes["Forbidden"] = 403] = "Forbidden";
+    HttpCodes[HttpCodes["NotFound"] = 404] = "NotFound";
+    HttpCodes[HttpCodes["MethodNotAllowed"] = 405] = "MethodNotAllowed";
+    HttpCodes[HttpCodes["NotAcceptable"] = 406] = "NotAcceptable";
+    HttpCodes[HttpCodes["ProxyAuthenticationRequired"] = 407] = "ProxyAuthenticationRequired";
+    HttpCodes[HttpCodes["RequestTimeout"] = 408] = "RequestTimeout";
+    HttpCodes[HttpCodes["Conflict"] = 409] = "Conflict";
+    HttpCodes[HttpCodes["Gone"] = 410] = "Gone";
+    HttpCodes[HttpCodes["TooManyRequests"] = 429] = "TooManyRequests";
+    HttpCodes[HttpCodes["InternalServerError"] = 500] = "InternalServerError";
+    HttpCodes[HttpCodes["NotImplemented"] = 501] = "NotImplemented";
+    HttpCodes[HttpCodes["BadGateway"] = 502] = "BadGateway";
+    HttpCodes[HttpCodes["ServiceUnavailable"] = 503] = "ServiceUnavailable";
+    HttpCodes[HttpCodes["GatewayTimeout"] = 504] = "GatewayTimeout";
+})(HttpCodes || (HttpCodes = {}));
+var Headers;
+(function (Headers) {
+    Headers["Accept"] = "accept";
+    Headers["ContentType"] = "content-type";
+})(Headers || (Headers = {}));
+var MediaTypes;
+(function (MediaTypes) {
+    MediaTypes["ApplicationJson"] = "application/json";
+})(MediaTypes || (MediaTypes = {}));
+/**
+ * Returns the proxy URL, depending upon the supplied url and proxy environment variables.
+ * @param serverUrl  The server URL where the request will be sent. For example, https://api.github.com
+ */
+function lib_getProxyUrl(serverUrl) {
+    const proxyUrl = pm.getProxyUrl(new URL(serverUrl));
+    return proxyUrl ? proxyUrl.href : '';
+}
+const HttpRedirectCodes = [
+    HttpCodes.MovedPermanently,
+    HttpCodes.ResourceMoved,
+    HttpCodes.SeeOther,
+    HttpCodes.TemporaryRedirect,
+    HttpCodes.PermanentRedirect
+];
+const HttpResponseRetryCodes = [
+    HttpCodes.BadGateway,
+    HttpCodes.ServiceUnavailable,
+    HttpCodes.GatewayTimeout
+];
+const RetryableHttpVerbs = ['OPTIONS', 'GET', 'DELETE', 'HEAD'];
+const ExponentialBackoffCeiling = 10;
+const ExponentialBackoffTimeSlice = 5;
+class HttpClientError extends Error {
+    constructor(message, statusCode) {
+        super(message);
+        this.name = 'HttpClientError';
+        this.statusCode = statusCode;
+        Object.setPrototypeOf(this, HttpClientError.prototype);
+    }
+}
+class HttpClientResponse {
+    constructor(message) {
+        this.message = message;
+    }
+    readBody() {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return new Promise((resolve) => lib_awaiter(this, void 0, void 0, function* () {
+                let output = Buffer.alloc(0);
+                this.message.on('data', (chunk) => {
+                    output = Buffer.concat([output, chunk]);
+                });
+                this.message.on('end', () => {
+                    resolve(output.toString());
+                });
+            }));
+        });
+    }
+    readBodyBuffer() {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return new Promise((resolve) => lib_awaiter(this, void 0, void 0, function* () {
+                const chunks = [];
+                this.message.on('data', (chunk) => {
+                    chunks.push(chunk);
+                });
+                this.message.on('end', () => {
+                    resolve(Buffer.concat(chunks));
+                });
+            }));
+        });
+    }
+}
+function isHttps(requestUrl) {
+    const parsedUrl = new URL(requestUrl);
+    return parsedUrl.protocol === 'https:';
+}
+class HttpClient {
+    constructor(userAgent, handlers, requestOptions) {
+        this._ignoreSslError = false;
+        this._allowRedirects = true;
+        this._allowRedirectDowngrade = false;
+        this._maxRedirects = 50;
+        this._allowRetries = false;
+        this._maxRetries = 1;
+        this._keepAlive = false;
+        this._disposed = false;
+        this.userAgent = this._getUserAgentWithOrchestrationId(userAgent);
+        this.handlers = handlers || [];
+        this.requestOptions = requestOptions;
+        if (requestOptions) {
+            if (requestOptions.ignoreSslError != null) {
+                this._ignoreSslError = requestOptions.ignoreSslError;
+            }
+            this._socketTimeout = requestOptions.socketTimeout;
+            if (requestOptions.allowRedirects != null) {
+                this._allowRedirects = requestOptions.allowRedirects;
+            }
+            if (requestOptions.allowRedirectDowngrade != null) {
+                this._allowRedirectDowngrade = requestOptions.allowRedirectDowngrade;
+            }
+            if (requestOptions.maxRedirects != null) {
+                this._maxRedirects = Math.max(requestOptions.maxRedirects, 0);
+            }
+            if (requestOptions.keepAlive != null) {
+                this._keepAlive = requestOptions.keepAlive;
+            }
+            if (requestOptions.allowRetries != null) {
+                this._allowRetries = requestOptions.allowRetries;
+            }
+            if (requestOptions.maxRetries != null) {
+                this._maxRetries = requestOptions.maxRetries;
+            }
+        }
+    }
+    options(requestUrl, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('OPTIONS', requestUrl, null, additionalHeaders || {});
+        });
+    }
+    get(requestUrl, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('GET', requestUrl, null, additionalHeaders || {});
+        });
+    }
+    del(requestUrl, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('DELETE', requestUrl, null, additionalHeaders || {});
+        });
+    }
+    post(requestUrl, data, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('POST', requestUrl, data, additionalHeaders || {});
+        });
+    }
+    patch(requestUrl, data, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('PATCH', requestUrl, data, additionalHeaders || {});
+        });
+    }
+    put(requestUrl, data, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('PUT', requestUrl, data, additionalHeaders || {});
+        });
+    }
+    head(requestUrl, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request('HEAD', requestUrl, null, additionalHeaders || {});
+        });
+    }
+    sendStream(verb, requestUrl, stream, additionalHeaders) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return this.request(verb, requestUrl, stream, additionalHeaders);
+        });
+    }
+    /**
+     * Gets a typed object from an endpoint
+     * Be aware that not found returns a null.  Other errors (4xx, 5xx) reject the promise
+     */
+    getJson(requestUrl_1) {
+        return lib_awaiter(this, arguments, void 0, function* (requestUrl, additionalHeaders = {}) {
+            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
+            const res = yield this.get(requestUrl, additionalHeaders);
+            return this._processResponse(res, this.requestOptions);
+        });
+    }
+    postJson(requestUrl_1, obj_1) {
+        return lib_awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
+            const data = JSON.stringify(obj, null, 2);
+            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
+            additionalHeaders[Headers.ContentType] =
+                this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
+            const res = yield this.post(requestUrl, data, additionalHeaders);
+            return this._processResponse(res, this.requestOptions);
+        });
+    }
+    putJson(requestUrl_1, obj_1) {
+        return lib_awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
+            const data = JSON.stringify(obj, null, 2);
+            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
+            additionalHeaders[Headers.ContentType] =
+                this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
+            const res = yield this.put(requestUrl, data, additionalHeaders);
+            return this._processResponse(res, this.requestOptions);
+        });
+    }
+    patchJson(requestUrl_1, obj_1) {
+        return lib_awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
+            const data = JSON.stringify(obj, null, 2);
+            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
+            additionalHeaders[Headers.ContentType] =
+                this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
+            const res = yield this.patch(requestUrl, data, additionalHeaders);
+            return this._processResponse(res, this.requestOptions);
+        });
+    }
+    /**
+     * Makes a raw http request.
+     * All other methods such as get, post, patch, and request ultimately call this.
+     * Prefer get, del, post and patch
+     */
+    request(verb, requestUrl, data, headers) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            if (this._disposed) {
+                throw new Error('Client has already been disposed.');
+            }
+            const parsedUrl = new URL(requestUrl);
+            let info = this._prepareRequest(verb, parsedUrl, headers);
+            // Only perform retries on reads since writes may not be idempotent.
+            const maxTries = this._allowRetries && RetryableHttpVerbs.includes(verb)
+                ? this._maxRetries + 1
+                : 1;
+            let numTries = 0;
+            let response;
+            do {
+                response = yield this.requestRaw(info, data);
+                // Check if it's an authentication challenge
+                if (response &&
+                    response.message &&
+                    response.message.statusCode === HttpCodes.Unauthorized) {
+                    let authenticationHandler;
+                    for (const handler of this.handlers) {
+                        if (handler.canHandleAuthentication(response)) {
+                            authenticationHandler = handler;
+                            break;
+                        }
+                    }
+                    if (authenticationHandler) {
+                        return authenticationHandler.handleAuthentication(this, info, data);
+                    }
+                    else {
+                        // We have received an unauthorized response but have no handlers to handle it.
+                        // Let the response return to the caller.
+                        return response;
+                    }
+                }
+                let redirectsRemaining = this._maxRedirects;
+                while (response.message.statusCode &&
+                    HttpRedirectCodes.includes(response.message.statusCode) &&
+                    this._allowRedirects &&
+                    redirectsRemaining > 0) {
+                    const redirectUrl = response.message.headers['location'];
+                    if (!redirectUrl) {
+                        // if there's no location to redirect to, we won't
+                        break;
+                    }
+                    const parsedRedirectUrl = new URL(redirectUrl);
+                    if (parsedUrl.protocol === 'https:' &&
+                        parsedUrl.protocol !== parsedRedirectUrl.protocol &&
+                        !this._allowRedirectDowngrade) {
+                        throw new Error('Redirect from HTTPS to HTTP protocol. This downgrade is not allowed for security reasons. If you want to allow this behavior, set the allowRedirectDowngrade option to true.');
+                    }
+                    // we need to finish reading the response before reassigning response
+                    // which will leak the open socket.
+                    yield response.readBody();
+                    // strip authorization header if redirected to a different hostname
+                    if (parsedRedirectUrl.hostname !== parsedUrl.hostname) {
+                        for (const header in headers) {
+                            // header names are case insensitive
+                            if (header.toLowerCase() === 'authorization') {
+                                delete headers[header];
+                            }
+                        }
+                    }
+                    // let's make the request with the new redirectUrl
+                    info = this._prepareRequest(verb, parsedRedirectUrl, headers);
+                    response = yield this.requestRaw(info, data);
+                    redirectsRemaining--;
+                }
+                if (!response.message.statusCode ||
+                    !HttpResponseRetryCodes.includes(response.message.statusCode)) {
+                    // If not a retry code, return immediately instead of retrying
+                    return response;
+                }
+                numTries += 1;
+                if (numTries < maxTries) {
+                    yield response.readBody();
+                    yield this._performExponentialBackoff(numTries);
+                }
+            } while (numTries < maxTries);
+            return response;
+        });
+    }
+    /**
+     * Needs to be called if keepAlive is set to true in request options.
+     */
+    dispose() {
+        if (this._agent) {
+            this._agent.destroy();
+        }
+        this._disposed = true;
+    }
+    /**
+     * Raw request.
+     * @param info
+     * @param data
+     */
+    requestRaw(info, data) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return new Promise((resolve, reject) => {
+                function callbackForResult(err, res) {
+                    if (err) {
+                        reject(err);
+                    }
+                    else if (!res) {
+                        // If `err` is not passed, then `res` must be passed.
+                        reject(new Error('Unknown error'));
+                    }
+                    else {
+                        resolve(res);
+                    }
+                }
+                this.requestRawWithCallback(info, data, callbackForResult);
+            });
+        });
+    }
+    /**
+     * Raw request with callback.
+     * @param info
+     * @param data
+     * @param onResult
+     */
+    requestRawWithCallback(info, data, onResult) {
+        if (typeof data === 'string') {
+            if (!info.options.headers) {
+                info.options.headers = {};
+            }
+            info.options.headers['Content-Length'] = Buffer.byteLength(data, 'utf8');
+        }
+        let callbackCalled = false;
+        function handleResult(err, res) {
+            if (!callbackCalled) {
+                callbackCalled = true;
+                onResult(err, res);
+            }
+        }
+        const req = info.httpModule.request(info.options, (msg) => {
+            const res = new HttpClientResponse(msg);
+            handleResult(undefined, res);
+        });
+        let socket;
+        req.on('socket', sock => {
+            socket = sock;
+        });
+        // If we ever get disconnected, we want the socket to timeout eventually
+        req.setTimeout(this._socketTimeout || 3 * 60000, () => {
+            if (socket) {
+                socket.end();
+            }
+            handleResult(new Error(`Request timeout: ${info.options.path}`));
+        });
+        req.on('error', function (err) {
+            // err has statusCode property
+            // res should have headers
+            handleResult(err);
+        });
+        if (data && typeof data === 'string') {
+            req.write(data, 'utf8');
+        }
+        if (data && typeof data !== 'string') {
+            data.on('close', function () {
+                req.end();
+            });
+            data.pipe(req);
+        }
+        else {
+            req.end();
+        }
+    }
+    /**
+     * Gets an http agent. This function is useful when you need an http agent that handles
+     * routing through a proxy server - depending upon the url and proxy environment variables.
+     * @param serverUrl  The server URL where the request will be sent. For example, https://api.github.com
+     */
+    getAgent(serverUrl) {
+        const parsedUrl = new URL(serverUrl);
+        return this._getAgent(parsedUrl);
+    }
+    getAgentDispatcher(serverUrl) {
+        const parsedUrl = new URL(serverUrl);
+        const proxyUrl = getProxyUrl(parsedUrl);
+        const useProxy = proxyUrl && proxyUrl.hostname;
+        if (!useProxy) {
+            return;
+        }
+        return this._getProxyAgentDispatcher(parsedUrl, proxyUrl);
+    }
+    _prepareRequest(method, requestUrl, headers) {
+        const info = {};
+        info.parsedUrl = requestUrl;
+        const usingSsl = info.parsedUrl.protocol === 'https:';
+        info.httpModule = usingSsl ? external_https_namespaceObject : external_http_namespaceObject;
+        const defaultPort = usingSsl ? 443 : 80;
+        info.options = {};
+        info.options.host = info.parsedUrl.hostname;
+        info.options.port = info.parsedUrl.port
+            ? parseInt(info.parsedUrl.port)
+            : defaultPort;
+        info.options.path =
+            (info.parsedUrl.pathname || '') + (info.parsedUrl.search || '');
+        info.options.method = method;
+        info.options.headers = this._mergeHeaders(headers);
+        if (this.userAgent != null) {
+            info.options.headers['user-agent'] = this.userAgent;
+        }
+        info.options.agent = this._getAgent(info.parsedUrl);
+        // gives handlers an opportunity to participate
+        if (this.handlers) {
+            for (const handler of this.handlers) {
+                handler.prepareRequest(info.options);
+            }
+        }
+        return info;
+    }
+    _mergeHeaders(headers) {
+        if (this.requestOptions && this.requestOptions.headers) {
+            return Object.assign({}, lowercaseKeys(this.requestOptions.headers), lowercaseKeys(headers || {}));
+        }
+        return lowercaseKeys(headers || {});
+    }
+    /**
+     * Gets an existing header value or returns a default.
+     * Handles converting number header values to strings since HTTP headers must be strings.
+     * Note: This returns string | string[] since some headers can have multiple values.
+     * For headers that must always be a single string (like Content-Type), use the
+     * specialized _getExistingOrDefaultContentTypeHeader method instead.
+     */
+    _getExistingOrDefaultHeader(additionalHeaders, header, _default) {
+        let clientHeader;
+        if (this.requestOptions && this.requestOptions.headers) {
+            const headerValue = lowercaseKeys(this.requestOptions.headers)[header];
+            if (headerValue) {
+                clientHeader =
+                    typeof headerValue === 'number' ? headerValue.toString() : headerValue;
+            }
+        }
+        const additionalValue = additionalHeaders[header];
+        if (additionalValue !== undefined) {
+            return typeof additionalValue === 'number'
+                ? additionalValue.toString()
+                : additionalValue;
+        }
+        if (clientHeader !== undefined) {
+            return clientHeader;
+        }
+        return _default;
+    }
+    /**
+     * Specialized version of _getExistingOrDefaultHeader for Content-Type header.
+     * Always returns a single string (not an array) since Content-Type should be a single value.
+     * Converts arrays to comma-separated strings and numbers to strings to ensure type safety.
+     * This was split from _getExistingOrDefaultHeader to provide stricter typing for callers
+     * that assign the result to places expecting a string (e.g., additionalHeaders[Headers.ContentType]).
+     */
+    _getExistingOrDefaultContentTypeHeader(additionalHeaders, _default) {
+        let clientHeader;
+        if (this.requestOptions && this.requestOptions.headers) {
+            const headerValue = lowercaseKeys(this.requestOptions.headers)[Headers.ContentType];
+            if (headerValue) {
+                if (typeof headerValue === 'number') {
+                    clientHeader = String(headerValue);
+                }
+                else if (Array.isArray(headerValue)) {
+                    clientHeader = headerValue.join(', ');
+                }
+                else {
+                    clientHeader = headerValue;
+                }
+            }
+        }
+        const additionalValue = additionalHeaders[Headers.ContentType];
+        // Return the first non-undefined value, converting numbers or arrays to strings if necessary
+        if (additionalValue !== undefined) {
+            if (typeof additionalValue === 'number') {
+                return String(additionalValue);
+            }
+            else if (Array.isArray(additionalValue)) {
+                return additionalValue.join(', ');
+            }
+            else {
+                return additionalValue;
+            }
+        }
+        if (clientHeader !== undefined) {
+            return clientHeader;
+        }
+        return _default;
+    }
+    _getAgent(parsedUrl) {
+        let agent;
+        const proxyUrl = getProxyUrl(parsedUrl);
+        const useProxy = proxyUrl && proxyUrl.hostname;
+        if (this._keepAlive && useProxy) {
+            agent = this._proxyAgent;
+        }
+        if (!useProxy) {
+            agent = this._agent;
+        }
+        // if agent is already assigned use that agent.
+        if (agent) {
+            return agent;
+        }
+        const usingSsl = parsedUrl.protocol === 'https:';
+        let maxSockets = 100;
+        if (this.requestOptions) {
+            maxSockets = this.requestOptions.maxSockets || external_http_.globalAgent.maxSockets;
+        }
+        // This is `useProxy` again, but we need to check `proxyURl` directly for TypeScripts's flow analysis.
+        if (proxyUrl && proxyUrl.hostname) {
+            const agentOptions = {
+                maxSockets,
+                keepAlive: this._keepAlive,
+                proxy: Object.assign(Object.assign({}, ((proxyUrl.username || proxyUrl.password) && {
+                    proxyAuth: `${proxyUrl.username}:${proxyUrl.password}`
+                })), { host: proxyUrl.hostname, port: proxyUrl.port })
+            };
+            let tunnelAgent;
+            const overHttps = proxyUrl.protocol === 'https:';
+            if (usingSsl) {
+                tunnelAgent = overHttps ? tunnel.httpsOverHttps : tunnel.httpsOverHttp;
+            }
+            else {
+                tunnelAgent = overHttps ? tunnel.httpOverHttps : tunnel.httpOverHttp;
+            }
+            agent = tunnelAgent(agentOptions);
+            this._proxyAgent = agent;
+        }
+        // if tunneling agent isn't assigned create a new agent
+        if (!agent) {
+            const options = { keepAlive: this._keepAlive, maxSockets };
+            agent = usingSsl ? new external_https_.Agent(options) : new external_http_.Agent(options);
+            this._agent = agent;
+        }
+        if (usingSsl && this._ignoreSslError) {
+            // we don't want to set NODE_TLS_REJECT_UNAUTHORIZED=0 since that will affect request for entire process
+            // http.RequestOptions doesn't expose a way to modify RequestOptions.agent.options
+            // we have to cast it to any and change it directly
+            agent.options = Object.assign(agent.options || {}, {
+                rejectUnauthorized: false
+            });
+        }
+        return agent;
+    }
+    _getProxyAgentDispatcher(parsedUrl, proxyUrl) {
+        let proxyAgent;
+        if (this._keepAlive) {
+            proxyAgent = this._proxyAgentDispatcher;
+        }
+        // if agent is already assigned use that agent.
+        if (proxyAgent) {
+            return proxyAgent;
+        }
+        const usingSsl = parsedUrl.protocol === 'https:';
+        proxyAgent = new undici.ProxyAgent(Object.assign({ uri: proxyUrl.href, pipelining: !this._keepAlive ? 0 : 1 }, ((proxyUrl.username || proxyUrl.password) && {
+            token: `Basic ${Buffer.from(`${proxyUrl.username}:${proxyUrl.password}`).toString('base64')}`
+        })));
+        this._proxyAgentDispatcher = proxyAgent;
+        if (usingSsl && this._ignoreSslError) {
+            // we don't want to set NODE_TLS_REJECT_UNAUTHORIZED=0 since that will affect request for entire process
+            // http.RequestOptions doesn't expose a way to modify RequestOptions.agent.options
+            // we have to cast it to any and change it directly
+            proxyAgent.options = Object.assign(proxyAgent.options.requestTls || {}, {
+                rejectUnauthorized: false
+            });
+        }
+        return proxyAgent;
+    }
+    _getUserAgentWithOrchestrationId(userAgent) {
+        const baseUserAgent = userAgent || 'actions/http-client';
+        const orchId = process.env['ACTIONS_ORCHESTRATION_ID'];
+        if (orchId) {
+            // Sanitize the orchestration ID to ensure it contains only valid characters
+            // Valid characters: 0-9, a-z, _, -, .
+            const sanitizedId = orchId.replace(/[^a-z0-9_.-]/gi, '_');
+            return `${baseUserAgent} actions_orchestration_id/${sanitizedId}`;
+        }
+        return baseUserAgent;
+    }
+    _performExponentialBackoff(retryNumber) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            retryNumber = Math.min(ExponentialBackoffCeiling, retryNumber);
+            const ms = ExponentialBackoffTimeSlice * Math.pow(2, retryNumber);
+            return new Promise(resolve => setTimeout(() => resolve(), ms));
+        });
+    }
+    _processResponse(res, options) {
+        return lib_awaiter(this, void 0, void 0, function* () {
+            return new Promise((resolve, reject) => lib_awaiter(this, void 0, void 0, function* () {
+                const statusCode = res.message.statusCode || 0;
+                const response = {
+                    statusCode,
+                    result: null,
+                    headers: {}
+                };
+                // not found leads to null obj returned
+                if (statusCode === HttpCodes.NotFound) {
+                    resolve(response);
+                }
+                // get the result from the body
+                function dateTimeDeserializer(key, value) {
+                    if (typeof value === 'string') {
+                        const a = new Date(value);
+                        if (!isNaN(a.valueOf())) {
+                            return a;
+                        }
+                    }
+                    return value;
+                }
+                let obj;
+                let contents;
+                try {
+                    contents = yield res.readBody();
+                    if (contents && contents.length > 0) {
+                        if (options && options.deserializeDates) {
+                            obj = JSON.parse(contents, dateTimeDeserializer);
+                        }
+                        else {
+                            obj = JSON.parse(contents);
+                        }
+                        response.result = obj;
+                    }
+                    response.headers = res.message.headers;
+                }
+                catch (err) {
+                    // Invalid resource (contents not json);  leaving result obj null
+                }
+                // note that 3xx redirects are handled by the http layer.
+                if (statusCode > 299) {
+                    let msg;
+                    // if exception/error in body, attempt to get better error
+                    if (obj && obj.message) {
+                        msg = obj.message;
+                    }
+                    else if (contents && contents.length > 0) {
+                        // it may be the case that the exception is in the body message as string
+                        msg = contents;
+                    }
+                    else {
+                        msg = `Failed request: (${statusCode})`;
+                    }
+                    const err = new HttpClientError(msg, statusCode);
+                    err.result = response.result;
+                    reject(err);
+                }
+                else {
+                    resolve(response);
+                }
+            }));
+        });
+    }
+}
+const lowercaseKeys = (obj) => Object.keys(obj).reduce((c, k) => ((c[k.toLowerCase()] = obj[k]), c), {});
+//# sourceMappingURL=index.js.map
+;// CONCATENATED MODULE: external "stream"
+const external_stream_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("stream");
+// EXTERNAL MODULE: external "util"
+var external_util_ = __nccwpck_require__(9023);
+// EXTERNAL MODULE: external "assert"
+var external_assert_ = __nccwpck_require__(2613);
+// EXTERNAL MODULE: ./node_modules/@actions/exec/lib/exec.js + 2 modules
+var lib_exec = __nccwpck_require__(5260);
+;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/lib/retry-helper.js
+var retry_helper_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+
+/**
+ * Internal class for retries
+ */
+class RetryHelper {
+    constructor(maxAttempts, minSeconds, maxSeconds) {
+        if (maxAttempts < 1) {
+            throw new Error('max attempts should be greater than or equal to 1');
+        }
+        this.maxAttempts = maxAttempts;
+        this.minSeconds = Math.floor(minSeconds);
+        this.maxSeconds = Math.floor(maxSeconds);
+        if (this.minSeconds > this.maxSeconds) {
+            throw new Error('min seconds should be less than or equal to max seconds');
+        }
+    }
+    execute(action, isRetryable) {
+        return retry_helper_awaiter(this, void 0, void 0, function* () {
+            let attempt = 1;
+            while (attempt < this.maxAttempts) {
+                // Try
+                try {
+                    return yield action();
+                }
+                catch (err) {
+                    if (isRetryable && !isRetryable(err)) {
+                        throw err;
+                    }
+                    lib_core/* info */.pq(err.message);
+                }
+                // Sleep
+                const seconds = this.getSleepAmount();
+                lib_core/* info */.pq(`Waiting ${seconds} seconds before trying again`);
+                yield this.sleep(seconds);
+                attempt++;
+            }
+            // Last attempt
+            return yield action();
+        });
+    }
+    getSleepAmount() {
+        return (Math.floor(Math.random() * (this.maxSeconds - this.minSeconds + 1)) +
+            this.minSeconds);
+    }
+    sleep(seconds) {
+        return retry_helper_awaiter(this, void 0, void 0, function* () {
+            return new Promise(resolve => setTimeout(resolve, seconds * 1000));
+        });
+    }
+}
+//# sourceMappingURL=retry-helper.js.map
+;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/lib/tool-cache.js
+var tool_cache_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
+    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
+    return new (P || (P = Promise))(function (resolve, reject) {
+        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
+        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
+        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
+        step((generator = generator.apply(thisArg, _arguments || [])).next());
+    });
+};
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+class HTTPError extends Error {
+    constructor(httpStatusCode) {
+        super(`Unexpected HTTP response: ${httpStatusCode}`);
+        this.httpStatusCode = httpStatusCode;
+        Object.setPrototypeOf(this, new.target.prototype);
+    }
+}
+const IS_WINDOWS = process.platform === 'win32';
+const IS_MAC = process.platform === 'darwin';
+const userAgent = 'actions/tool-cache';
+/**
+ * Download a tool from an url and stream it into a file
+ *
+ * @param url       url of tool to download
+ * @param dest      path to download tool
+ * @param auth      authorization header
+ * @param headers   other headers
+ * @returns         path to downloaded tool
+ */
+function downloadTool(url, dest, auth, headers) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        dest = dest || external_path_.join(_getTempDirectory(), external_crypto_.randomUUID());
+        yield lib_io/* mkdirP */.U$(external_path_.dirname(dest));
+        lib_core/* debug */.Yz(`Downloading ${url}`);
+        lib_core/* debug */.Yz(`Destination ${dest}`);
+        const maxAttempts = 3;
+        const minSeconds = _getGlobal('TEST_DOWNLOAD_TOOL_RETRY_MIN_SECONDS', 10);
+        const maxSeconds = _getGlobal('TEST_DOWNLOAD_TOOL_RETRY_MAX_SECONDS', 20);
+        const retryHelper = new RetryHelper(maxAttempts, minSeconds, maxSeconds);
+        return yield retryHelper.execute(() => tool_cache_awaiter(this, void 0, void 0, function* () {
+            return yield downloadToolAttempt(url, dest || '', auth, headers);
+        }), (err) => {
+            if (err instanceof HTTPError && err.httpStatusCode) {
+                // Don't retry anything less than 500, except 408 Request Timeout and 429 Too Many Requests
+                if (err.httpStatusCode < 500 &&
+                    err.httpStatusCode !== 408 &&
+                    err.httpStatusCode !== 429) {
+                    return false;
+                }
+            }
+            // Otherwise retry
+            return true;
+        });
+    });
+}
+function downloadToolAttempt(url, dest, auth, headers) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        if (external_fs_.existsSync(dest)) {
+            throw new Error(`Destination file path ${dest} already exists`);
+        }
+        // Get the response headers
+        const http = new HttpClient(userAgent, [], {
+            allowRetries: false
+        });
+        if (auth) {
+            lib_core/* debug */.Yz('set auth');
+            if (headers === undefined) {
+                headers = {};
+            }
+            headers.authorization = auth;
+        }
+        const response = yield http.get(url, headers);
+        if (response.message.statusCode !== 200) {
+            const err = new HTTPError(response.message.statusCode);
+            lib_core/* debug */.Yz(`Failed to download from "${url}". Code(${response.message.statusCode}) Message(${response.message.statusMessage})`);
+            throw err;
+        }
+        // Download the response body
+        const pipeline = external_util_.promisify(external_stream_namespaceObject.pipeline);
+        const responseMessageFactory = _getGlobal('TEST_DOWNLOAD_TOOL_RESPONSE_MESSAGE_FACTORY', () => response.message);
+        const readStream = responseMessageFactory();
+        let succeeded = false;
+        try {
+            yield pipeline(readStream, external_fs_.createWriteStream(dest));
+            lib_core/* debug */.Yz('download complete');
+            succeeded = true;
+            return dest;
+        }
+        finally {
+            // Error, delete dest before retry
+            if (!succeeded) {
+                lib_core/* debug */.Yz('download failed');
+                try {
+                    yield lib_io/* rmRF */.Yz(dest);
+                }
+                catch (err) {
+                    lib_core/* debug */.Yz(`Failed to delete '${dest}'. ${err.message}`);
+                }
+            }
+        }
+    });
+}
+/**
+ * Extract a .7z file
+ *
+ * @param file     path to the .7z file
+ * @param dest     destination directory. Optional.
+ * @param _7zPath  path to 7zr.exe. Optional, for long path support. Most .7z archives do not have this
+ * problem. If your .7z archive contains very long paths, you can pass the path to 7zr.exe which will
+ * gracefully handle long paths. By default 7zdec.exe is used because it is a very small program and is
+ * bundled with the tool lib. However it does not support long paths. 7zr.exe is the reduced command line
+ * interface, it is smaller than the full command line interface, and it does support long paths. At the
+ * time of this writing, it is freely available from the LZMA SDK that is available on the 7zip website.
+ * Be sure to check the current license agreement. If 7zr.exe is bundled with your action, then the path
+ * to 7zr.exe can be pass to this function.
+ * @returns        path to the destination directory
+ */
+function extract7z(file, dest, _7zPath) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        ok(IS_WINDOWS, 'extract7z() not supported on current OS');
+        ok(file, 'parameter "file" is required');
+        dest = yield _createExtractFolder(dest);
+        const originalCwd = process.cwd();
+        process.chdir(dest);
+        if (_7zPath) {
+            try {
+                const logLevel = core.isDebug() ? '-bb1' : '-bb0';
+                const args = [
+                    'x', // eXtract files with full paths
+                    logLevel, // -bb[0-3] : set output log level
+                    '-bd', // disable progress indicator
+                    '-sccUTF-8', // set charset for for console input/output
+                    file
+                ];
+                const options = {
+                    silent: true
+                };
+                yield exec(`"${_7zPath}"`, args, options);
+            }
+            finally {
+                process.chdir(originalCwd);
+            }
+        }
+        else {
+            const escapedScript = path
+                .join(__dirname, '..', 'scripts', 'Invoke-7zdec.ps1')
+                .replace(/'/g, "''")
+                .replace(/"|\n|\r/g, ''); // double-up single quotes, remove double quotes and newlines
+            const escapedFile = file.replace(/'/g, "''").replace(/"|\n|\r/g, '');
+            const escapedTarget = dest.replace(/'/g, "''").replace(/"|\n|\r/g, '');
+            const command = `& '${escapedScript}' -Source '${escapedFile}' -Target '${escapedTarget}'`;
+            const args = [
+                '-NoLogo',
+                '-Sta',
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Unrestricted',
+                '-Command',
+                command
+            ];
+            const options = {
+                silent: true
+            };
+            try {
+                const powershellPath = yield io.which('powershell', true);
+                yield exec(`"${powershellPath}"`, args, options);
+            }
+            finally {
+                process.chdir(originalCwd);
+            }
+        }
+        return dest;
+    });
+}
+/**
+ * Extract a compressed tar archive
+ *
+ * @param file     path to the tar
+ * @param dest     destination directory. Optional.
+ * @param flags    flags for the tar command to use for extraction. Defaults to 'xz' (extracting gzipped tars). Optional.
+ * @returns        path to the destination directory
+ */
+function extractTar(file_1, dest_1) {
+    return tool_cache_awaiter(this, arguments, void 0, function* (file, dest, flags = 'xz') {
+        if (!file) {
+            throw new Error("parameter 'file' is required");
+        }
+        // Create dest
+        dest = yield _createExtractFolder(dest);
+        // Determine whether GNU tar
+        lib_core/* debug */.Yz('Checking tar --version');
+        let versionOutput = '';
+        yield (0,lib_exec/* exec */.m)('tar --version', [], {
+            ignoreReturnCode: true,
+            silent: true,
+            listeners: {
+                stdout: (data) => (versionOutput += data.toString()),
+                stderr: (data) => (versionOutput += data.toString())
+            }
+        });
+        lib_core/* debug */.Yz(versionOutput.trim());
+        const isGnuTar = versionOutput.toUpperCase().includes('GNU TAR');
+        // Initialize args
+        let args;
+        if (flags instanceof Array) {
+            args = flags;
+        }
+        else {
+            args = [flags];
+        }
+        if (lib_core/* isDebug */._o() && !flags.includes('v')) {
+            args.push('-v');
+        }
+        let destArg = dest;
+        let fileArg = file;
+        if (IS_WINDOWS && isGnuTar) {
+            args.push('--force-local');
+            destArg = dest.replace(/\\/g, '/');
+            // Technically only the dest needs to have `/` but for aesthetic consistency
+            // convert slashes in the file arg too.
+            fileArg = file.replace(/\\/g, '/');
+        }
+        if (isGnuTar) {
+            // Suppress warnings when using GNU tar to extract archives created by BSD tar
+            args.push('--warning=no-unknown-keyword');
+            args.push('--overwrite');
+        }
+        args.push('-C', destArg, '-f', fileArg);
+        yield (0,lib_exec/* exec */.m)(`tar`, args);
+        return dest;
+    });
+}
+/**
+ * Extract a xar compatible archive
+ *
+ * @param file     path to the archive
+ * @param dest     destination directory. Optional.
+ * @param flags    flags for the xar. Optional.
+ * @returns        path to the destination directory
+ */
+function extractXar(file_1, dest_1) {
+    return tool_cache_awaiter(this, arguments, void 0, function* (file, dest, flags = []) {
+        ok(IS_MAC, 'extractXar() not supported on current OS');
+        ok(file, 'parameter "file" is required');
+        dest = yield _createExtractFolder(dest);
+        let args;
+        if (flags instanceof Array) {
+            args = flags;
+        }
+        else {
+            args = [flags];
+        }
+        args.push('-x', '-C', dest, '-f', file);
+        if (core.isDebug()) {
+            args.push('-v');
+        }
+        const xarPath = yield io.which('xar', true);
+        yield exec(`"${xarPath}"`, _unique(args));
+        return dest;
+    });
+}
+/**
+ * Extract a zip
+ *
+ * @param file     path to the zip
+ * @param dest     destination directory. Optional.
+ * @returns        path to the destination directory
+ */
+function extractZip(file, dest) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        if (!file) {
+            throw new Error("parameter 'file' is required");
+        }
+        dest = yield _createExtractFolder(dest);
+        if (IS_WINDOWS) {
+            yield extractZipWin(file, dest);
+        }
+        else {
+            yield extractZipNix(file, dest);
+        }
+        return dest;
+    });
+}
+function extractZipWin(file, dest) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        // build the powershell command
+        const escapedFile = file.replace(/'/g, "''").replace(/"|\n|\r/g, ''); // double-up single quotes, remove double quotes and newlines
+        const escapedDest = dest.replace(/'/g, "''").replace(/"|\n|\r/g, '');
+        const pwshPath = yield lib_io/* which */.K7('pwsh', false);
+        //To match the file overwrite behavior on nix systems, we use the overwrite = true flag for ExtractToDirectory
+        //and the -Force flag for Expand-Archive as a fallback
+        if (pwshPath) {
+            //attempt to use pwsh with ExtractToDirectory, if this fails attempt Expand-Archive
+            const pwshCommand = [
+                `$ErrorActionPreference = 'Stop' ;`,
+                `try { Add-Type -AssemblyName System.IO.Compression.ZipFile } catch { } ;`,
+                `try { [System.IO.Compression.ZipFile]::ExtractToDirectory('${escapedFile}', '${escapedDest}', $true) }`,
+                `catch { if (($_.Exception.GetType().FullName -eq 'System.Management.Automation.MethodException') -or ($_.Exception.GetType().FullName -eq 'System.Management.Automation.RuntimeException') ){ Expand-Archive -LiteralPath '${escapedFile}' -DestinationPath '${escapedDest}' -Force } else { throw $_ } } ;`
+            ].join(' ');
+            const args = [
+                '-NoLogo',
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Unrestricted',
+                '-Command',
+                pwshCommand
+            ];
+            lib_core/* debug */.Yz(`Using pwsh at path: ${pwshPath}`);
+            yield (0,lib_exec/* exec */.m)(`"${pwshPath}"`, args);
+        }
+        else {
+            const powershellCommand = [
+                `$ErrorActionPreference = 'Stop' ;`,
+                `try { Add-Type -AssemblyName System.IO.Compression.FileSystem } catch { } ;`,
+                `if ((Get-Command -Name Expand-Archive -Module Microsoft.PowerShell.Archive -ErrorAction Ignore)) { Expand-Archive -LiteralPath '${escapedFile}' -DestinationPath '${escapedDest}' -Force }`,
+                `else {[System.IO.Compression.ZipFile]::ExtractToDirectory('${escapedFile}', '${escapedDest}', $true) }`
+            ].join(' ');
+            const args = [
+                '-NoLogo',
+                '-Sta',
+                '-NoProfile',
+                '-NonInteractive',
+                '-ExecutionPolicy',
+                'Unrestricted',
+                '-Command',
+                powershellCommand
+            ];
+            const powershellPath = yield lib_io/* which */.K7('powershell', true);
+            lib_core/* debug */.Yz(`Using powershell at path: ${powershellPath}`);
+            yield (0,lib_exec/* exec */.m)(`"${powershellPath}"`, args);
+        }
+    });
+}
+function extractZipNix(file, dest) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        const unzipPath = yield lib_io/* which */.K7('unzip', true);
+        const args = [file];
+        if (!lib_core/* isDebug */._o()) {
+            args.unshift('-q');
+        }
+        args.unshift('-o'); //overwrite with -o, otherwise a prompt is shown which freezes the run
+        yield (0,lib_exec/* exec */.m)(`"${unzipPath}"`, args, { cwd: dest });
+    });
+}
+/**
+ * Caches a directory and installs it into the tool cacheDir
+ *
+ * @param sourceDir    the directory to cache into tools
+ * @param tool          tool name
+ * @param version       version of the tool.  semver format
+ * @param arch          architecture of the tool.  Optional.  Defaults to machine architecture
+ */
+function cacheDir(sourceDir, tool, version, arch) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        version = node_modules_semver.clean(version) || version;
+        arch = arch || external_os_.arch();
+        lib_core/* debug */.Yz(`Caching tool ${tool} ${version} ${arch}`);
+        lib_core/* debug */.Yz(`source dir: ${sourceDir}`);
+        if (!external_fs_.statSync(sourceDir).isDirectory()) {
+            throw new Error('sourceDir is not a directory');
+        }
+        // Create the tool dir
+        const destPath = yield _createToolPath(tool, version, arch);
+        // copy each child item. do not move. move can fail on Windows
+        // due to anti-virus software having an open handle on a file.
+        for (const itemName of external_fs_.readdirSync(sourceDir)) {
+            const s = external_path_.join(sourceDir, itemName);
+            yield lib_io.cp(s, destPath, { recursive: true });
+        }
+        // write .complete
+        _completeToolPath(tool, version, arch);
+        return destPath;
+    });
+}
+/**
+ * Caches a downloaded file (GUID) and installs it
+ * into the tool cache with a given targetName
+ *
+ * @param sourceFile    the file to cache into tools.  Typically a result of downloadTool which is a guid.
+ * @param targetFile    the name of the file name in the tools directory
+ * @param tool          tool name
+ * @param version       version of the tool.  semver format
+ * @param arch          architecture of the tool.  Optional.  Defaults to machine architecture
+ */
+function cacheFile(sourceFile, targetFile, tool, version, arch) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        version = semver.clean(version) || version;
+        arch = arch || os.arch();
+        core.debug(`Caching tool ${tool} ${version} ${arch}`);
+        core.debug(`source file: ${sourceFile}`);
+        if (!fs.statSync(sourceFile).isFile()) {
+            throw new Error('sourceFile is not a file');
+        }
+        // create the tool dir
+        const destFolder = yield _createToolPath(tool, version, arch);
+        // copy instead of move. move can fail on Windows due to
+        // anti-virus software having an open handle on a file.
+        const destPath = path.join(destFolder, targetFile);
+        core.debug(`destination file ${destPath}`);
+        yield io.cp(sourceFile, destPath);
+        // write .complete
+        _completeToolPath(tool, version, arch);
+        return destFolder;
+    });
+}
+/**
+ * Finds the path to a tool version in the local installed tool cache
+ *
+ * @param toolName      name of the tool
+ * @param versionSpec   version of the tool
+ * @param arch          optional arch.  defaults to arch of computer
+ */
+function find(toolName, versionSpec, arch) {
+    if (!toolName) {
+        throw new Error('toolName parameter is required');
+    }
+    if (!versionSpec) {
+        throw new Error('versionSpec parameter is required');
+    }
+    arch = arch || external_os_.arch();
+    // attempt to resolve an explicit version
+    if (!isExplicitVersion(versionSpec)) {
+        const localVersions = findAllVersions(toolName, arch);
+        const match = evaluateVersions(localVersions, versionSpec);
+        versionSpec = match;
+    }
+    // check for the explicit version in the cache
+    let toolPath = '';
+    if (versionSpec) {
+        versionSpec = node_modules_semver.clean(versionSpec) || '';
+        const cachePath = external_path_.join(_getCacheDirectory(), toolName, versionSpec, arch);
+        lib_core/* debug */.Yz(`checking cache: ${cachePath}`);
+        if (external_fs_.existsSync(cachePath) && external_fs_.existsSync(`${cachePath}.complete`)) {
+            lib_core/* debug */.Yz(`Found tool in cache ${toolName} ${versionSpec} ${arch}`);
+            toolPath = cachePath;
+        }
+        else {
+            lib_core/* debug */.Yz('not found');
+        }
+    }
+    return toolPath;
+}
+/**
+ * Finds the paths to all versions of a tool that are installed in the local tool cache
+ *
+ * @param toolName  name of the tool
+ * @param arch      optional arch.  defaults to arch of computer
+ */
+function findAllVersions(toolName, arch) {
+    const versions = [];
+    arch = arch || external_os_.arch();
+    const toolPath = external_path_.join(_getCacheDirectory(), toolName);
+    if (external_fs_.existsSync(toolPath)) {
+        const children = external_fs_.readdirSync(toolPath);
+        for (const child of children) {
+            if (isExplicitVersion(child)) {
+                const fullPath = external_path_.join(toolPath, child, arch || '');
+                if (external_fs_.existsSync(fullPath) && external_fs_.existsSync(`${fullPath}.complete`)) {
+                    versions.push(child);
+                }
+            }
+        }
+    }
+    return versions;
+}
+function getManifestFromRepo(owner_1, repo_1, auth_1) {
+    return tool_cache_awaiter(this, arguments, void 0, function* (owner, repo, auth, branch = 'master') {
+        let releases = [];
+        const treeUrl = `https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}`;
+        const http = new httpm.HttpClient('tool-cache');
+        const headers = {};
+        if (auth) {
+            core.debug('set auth');
+            headers.authorization = auth;
+        }
+        const response = yield http.getJson(treeUrl, headers);
+        if (!response.result) {
+            return releases;
+        }
+        let manifestUrl = '';
+        for (const item of response.result.tree) {
+            if (item.path === 'versions-manifest.json') {
+                manifestUrl = item.url;
+                break;
+            }
+        }
+        headers['accept'] = 'application/vnd.github.VERSION.raw';
+        let versionsRaw = yield (yield http.get(manifestUrl, headers)).readBody();
+        if (versionsRaw) {
+            // shouldn't be needed but protects against invalid json saved with BOM
+            versionsRaw = versionsRaw.replace(/^\uFEFF/, '');
+            try {
+                releases = JSON.parse(versionsRaw);
+            }
+            catch (_a) {
+                core.debug('Invalid json');
+            }
+        }
+        return releases;
+    });
+}
+function findFromManifest(versionSpec_1, stable_1, manifest_1) {
+    return tool_cache_awaiter(this, arguments, void 0, function* (versionSpec, stable, manifest, archFilter = os.arch()) {
+        // wrap the internal impl
+        const match = yield mm._findMatch(versionSpec, stable, manifest, archFilter);
+        return match;
+    });
+}
+function _createExtractFolder(dest) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        if (!dest) {
+            // create a temp dir
+            dest = external_path_.join(_getTempDirectory(), external_crypto_.randomUUID());
+        }
+        yield lib_io/* mkdirP */.U$(dest);
+        return dest;
+    });
+}
+function _createToolPath(tool, version, arch) {
+    return tool_cache_awaiter(this, void 0, void 0, function* () {
+        const folderPath = external_path_.join(_getCacheDirectory(), tool, node_modules_semver.clean(version) || version, arch || '');
+        lib_core/* debug */.Yz(`destination ${folderPath}`);
+        const markerPath = `${folderPath}.complete`;
+        yield lib_io/* rmRF */.Yz(folderPath);
+        yield lib_io/* rmRF */.Yz(markerPath);
+        yield lib_io/* mkdirP */.U$(folderPath);
+        return folderPath;
+    });
+}
+function _completeToolPath(tool, version, arch) {
+    const folderPath = external_path_.join(_getCacheDirectory(), tool, node_modules_semver.clean(version) || version, arch || '');
+    const markerPath = `${folderPath}.complete`;
+    external_fs_.writeFileSync(markerPath, '');
+    lib_core/* debug */.Yz('finished caching tool');
+}
+/**
+ * Check if version string is explicit
+ *
+ * @param versionSpec      version string to check
+ */
+function isExplicitVersion(versionSpec) {
+    const c = node_modules_semver.clean(versionSpec) || '';
+    lib_core/* debug */.Yz(`isExplicit: ${c}`);
+    const valid = node_modules_semver.valid(c) != null;
+    lib_core/* debug */.Yz(`explicit? ${valid}`);
+    return valid;
+}
+/**
+ * Get the highest satisfiying semantic version in `versions` which satisfies `versionSpec`
+ *
+ * @param versions        array of versions to evaluate
+ * @param versionSpec     semantic version spec to satisfy
+ */
+function evaluateVersions(versions, versionSpec) {
+    let version = '';
+    lib_core/* debug */.Yz(`evaluating ${versions.length} versions`);
+    versions = versions.sort((a, b) => {
+        if (node_modules_semver.gt(a, b)) {
+            return 1;
+        }
+        return -1;
+    });
+    for (let i = versions.length - 1; i >= 0; i--) {
+        const potential = versions[i];
+        const satisfied = node_modules_semver.satisfies(potential, versionSpec);
+        if (satisfied) {
+            version = potential;
+            break;
+        }
+    }
+    if (version) {
+        lib_core/* debug */.Yz(`matched: ${version}`);
+    }
+    else {
+        lib_core/* debug */.Yz('match not found');
+    }
+    return version;
+}
+/**
+ * Gets RUNNER_TOOL_CACHE
+ */
+function _getCacheDirectory() {
+    const cacheDirectory = process.env['RUNNER_TOOL_CACHE'] || '';
+    (0,external_assert_.ok)(cacheDirectory, 'Expected RUNNER_TOOL_CACHE to be defined');
+    return cacheDirectory;
+}
+/**
+ * Gets RUNNER_TEMP
+ */
+function _getTempDirectory() {
+    const tempDirectory = process.env['RUNNER_TEMP'] || '';
+    (0,external_assert_.ok)(tempDirectory, 'Expected RUNNER_TEMP to be defined');
+    return tempDirectory;
+}
+/**
+ * Gets a global variable
+ */
+function _getGlobal(key, defaultValue) {
+    /* eslint-disable @typescript-eslint/no-explicit-any */
+    const value = global[key];
+    /* eslint-enable @typescript-eslint/no-explicit-any */
+    return value !== undefined ? value : defaultValue;
+}
+/**
+ * Returns an array of unique values.
+ * @param values Values to make unique.
+ */
+function _unique(values) {
+    return Array.from(new Set(values));
+}
+//# sourceMappingURL=tool-cache.js.map
+;// CONCATENATED MODULE: ./src/install.ts
+
+
+
+
+
+
+const REPO_OWNER = 'rshade';
+const REPO_NAME = 'finfocus';
+const MAX_RATE_LIMIT_RETRIES = 3;
+const BASE_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 10_000;
+const RELEASE_LOOKUP_WORKAROUNDS = 'Set github-token to authenticate the GitHub API request, ' +
+    'or pin finfocus-version (for example, v0.5.12) to skip the release lookup.';
+function getRetryDelayMs(response, attempt) {
+    const retryAfter = response.headers?.get?.('retry-after');
+    if (retryAfter) {
+        const seconds = Number(retryAfter.trim());
+        if (Number.isFinite(seconds) && seconds >= 0) {
+            return Math.min(Math.ceil(seconds * 1000), MAX_RETRY_DELAY_MS);
+        }
+        const retryDateMs = Date.parse(retryAfter);
+        if (!Number.isNaN(retryDateMs)) {
+            const deltaMs = Math.max(0, retryDateMs - Date.now());
+            return Math.min(deltaMs, MAX_RETRY_DELAY_MS);
+        }
+    }
+    return Math.min(BASE_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_RETRY_DELAY_MS);
+}
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
+/**
+ * Oldest finfocus release the action installs. v0.5.0 renamed the scoring
+ * plugin to scorer, and the action configures only scorer.
+ */
+const MIN_FINFOCUS_VERSION = '0.5.0';
+/**
+ * Minimum finfocus version that supports exit codes for budget threshold checks.
+ */
+const EXIT_CODE_MIN_VERSION = '0.2.5';
+/**
+ * Minimum finfocus version that answers as `pulumi-language-finfocus`, the language host
+ * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
+ */
+const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
+/** finfocus versions that inputs newer than the v0.5.0 floor need. */
+const INPUT_MIN_VERSIONS = {
+    /**
+     * `cost projected --terraform-plan`. The flag exists from v0.5.2, but v0.5.2 and
+     * v0.5.3 print plain text instead of JSON for a plan with no changes.
+     */
+    'terraform-plan-json': '0.5.4',
+    /** The `stack` block of `cost projected`. */
+    'budget-scope': '0.5.3',
+    /** `cost push` (rshade/finfocus#2360). */
+    'push-costs': '0.5.12',
+};
+/** What `getFinfocusVersion` returns when `finfocus --version` cannot be read. */
+const UNKNOWN_VERSION = '0.0.0';
+/**
+ * Get the installed finfocus version by running `finfocus --version`.
+ * Returns '0.0.0' if version cannot be determined.
+ */
+async function getFinfocusVersion() {
+    try {
+        const output = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
+            ignoreReturnCode: true,
+            silent: true,
+        });
+        // Parse "finfocus v0.2.5" or "finfocus 0.2.5" format
+        const match = output.stdout.match(/v?(\d+\.\d+\.\d+)/);
+        return match ? match[1] : UNKNOWN_VERSION;
+    }
+    catch {
+        return UNKNOWN_VERSION;
+    }
+}
+/**
+ * Check if the given version supports exit codes for budget threshold checks.
+ * Requires finfocus v0.2.5 or higher.
+ */
+function supportsExitCodes(version) {
+    return compareVersions(version, EXIT_CODE_MIN_VERSION) >= 0;
+}
+/**
+ * Check if the given version can serve as the `pulumi-language-finfocus` language host.
+ * Older binaries fail when Pulumi launches them under that name, so the policy pack
+ * must not contain the entry for them. Accepts an optional leading "v".
+ */
+function supportsLanguageHost(version) {
+    return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
+}
+/** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
+function versionedInputsInUse(config) {
+    const inputs = [];
+    if (config.terraformPlanJsonPath) {
+        inputs.push('terraform-plan-json');
+    }
+    if (config.pushCosts) {
+        inputs.push('push-costs');
+    }
+    if (config.budgetScope === 'stack') {
+        inputs.push('budget-scope');
+    }
+    return inputs;
+}
+/** The error for an input the installed finfocus is too old for, or undefined. */
+function inputVersionError(input, version) {
+    const minimum = INPUT_MIN_VERSIONS[input];
+    if (isAtLeastVersion(version, minimum)) {
+        return undefined;
+    }
+    const installed = version.replace(/^v/, '');
+    const found = installed === UNKNOWN_VERSION
+        ? ', and the installed finfocus version could not be read.'
+        : ` (installed v${installed}).`;
+    return (`${input} needs finfocus v${minimum} or later${found} ` +
+        `Set finfocus-version to latest or v${minimum}+.`);
+}
+/**
+ * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
+ * leading "v") is `min` or later. A version that does not parse is never at
+ * least `min`, so callers treat an unknown binary as the oldest supported one.
+ */
+function isAtLeastVersion(version, min) {
+    const normalized = version.replace(/^v/, '');
+    if (!/^\d+\.\d+\.\d+$/.test(normalized)) {
+        return false;
+    }
+    return compareVersions(normalized, min) >= 0;
+}
+/**
+ * Compare two semantic versions.
+ * @returns -1 if a < b, 0 if a == b, 1 if a > b
+ */
+function compareVersions(a, b) {
+    const [aMajor, aMinor, aPatch] = a.split('.').map(Number);
+    const [bMajor, bMinor, bPatch] = b.split('.').map(Number);
+    if (aMajor > bMajor)
+        return 1;
+    if (aMajor < bMajor)
+        return -1;
+    if (aMinor > bMinor)
+        return 1;
+    if (aMinor < bMinor)
+        return -1;
+    if (aPatch > bPatch)
+        return 1;
+    if (aPatch < bPatch)
+        return -1;
+    return 0;
+}
+/**
+ * Check if a tag name matches the stable CLI release pattern (v<major>.<minor>.<patch>).
+ * Excludes prefixed tags like kubernetes-v*, scorer-v*, and other non-CLI tags.
+ */
+function isStableCliRelease(tagName) {
+    return /^v\d+\.\d+\.\d+$/.test(tagName);
+}
+class Installer {
+    async install(version, config) {
+        const debug = config?.debug === true;
+        const platform = this.getPlatform();
+        const arch = this.getArch();
+        if (debug) {
+            lib_core/* info */.pq(`=== Installer: Starting installation ===`);
+            lib_core/* info */.pq(`  Requested version: ${version}`);
+            lib_core/* info */.pq(`  Detected OS platform: ${external_os_.platform()}`);
+            lib_core/* info */.pq(`  Detected OS arch: ${external_os_.arch()}`);
+            lib_core/* info */.pq(`  Mapped platform: ${platform}`);
+            lib_core/* info */.pq(`  Mapped arch: ${arch}`);
+        }
+        else {
+            lib_core/* info */.pq(`Installing finfocus (${version})...`);
+        }
+        const token = config?.githubToken?.trim() || undefined;
+        const resolvedVersion = await this.resolveVersion(version, debug, token);
+        if (debug)
+            lib_core/* info */.pq(`  Resolved version: ${resolvedVersion}`);
+        if (compareVersions(resolvedVersion, MIN_FINFOCUS_VERSION) < 0) {
+            throw new Error(`finfocus ${resolvedVersion} is not supported. finfocus-action needs finfocus ` +
+                `v${MIN_FINFOCUS_VERSION} or later; set finfocus-version to latest or a newer release.`);
+        }
+        if (debug)
+            lib_core/* info */.pq(`=== Checking tool cache ===`);
+        const cached = find('finfocus', resolvedVersion, arch);
+        if (cached) {
+            if (debug) {
+                lib_core/* info */.pq(`  Cache HIT: Found finfocus at ${cached}`);
+                lib_core/* info */.pq(`  Binary path: ${external_path_.join(cached, this.getBinaryName())}`);
+            }
+            lib_core/* addPath */.fM(cached);
+            await this.verifyInstallation(debug);
+            return external_path_.join(cached, this.getBinaryName());
+        }
+        if (debug)
+            lib_core/* info */.pq(`  Cache MISS: Will download`);
+        const ext = platform === 'windows' ? 'zip' : 'tar.gz';
+        const assetName = `finfocus-v${resolvedVersion}-${platform}-${arch}.${ext}`;
+        const downloadUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${resolvedVersion}/${assetName}`;
+        if (debug) {
+            lib_core/* info */.pq(`=== Download Details ===`);
+            lib_core/* info */.pq(`  Asset name: ${assetName}`);
+            lib_core/* info */.pq(`  Download URL: ${downloadUrl}`);
+        }
+        let downloadPath;
+        try {
+            if (debug)
+                lib_core/* info */.pq(`  Starting download...`);
+            const downloadStart = Date.now();
+            downloadPath = await downloadTool(downloadUrl);
+            if (debug) {
+                lib_core/* info */.pq(`  Download completed in ${Date.now() - downloadStart}ms`);
+                lib_core/* info */.pq(`  Downloaded to: ${downloadPath}`);
+                const downloadStats = external_fs_.statSync(downloadPath);
+                lib_core/* info */.pq(`  Downloaded file size: ${downloadStats.size} bytes`);
+            }
+        }
+        catch (err) {
+            lib_core/* error */.z3(`  Download FAILED`);
+            throw new Error(`Failed to download finfocus from ${downloadUrl}. ` +
+                `Check if version ${resolvedVersion} exists and has ${assetName} asset. ` +
+                `Error: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+        }
+        let extractPath;
+        try {
+            if (debug) {
+                lib_core/* info */.pq(`=== Extracting archive ===`);
+                lib_core/* info */.pq(`  Archive type: ${ext}`);
+            }
+            const extractStart = Date.now();
+            if (platform === 'windows') {
+                extractPath = await extractZip(downloadPath);
+            }
+            else {
+                extractPath = await extractTar(downloadPath);
+            }
+            if (debug) {
+                lib_core/* info */.pq(`  Extraction completed in ${Date.now() - extractStart}ms`);
+                lib_core/* info */.pq(`  Extracted to: ${extractPath}`);
+                const extractedFiles = external_fs_.readdirSync(extractPath);
+                lib_core/* info */.pq(`  Extracted files: ${extractedFiles.join(', ')}`);
+            }
+        }
+        catch (err) {
+            lib_core/* error */.z3(`  Extraction FAILED`);
+            throw new Error(`Failed to extract finfocus archive. Error: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
+        }
+        if (debug)
+            lib_core/* info */.pq(`=== Caching binary ===`);
+        const cachedPath = await cacheDir(extractPath, 'finfocus', resolvedVersion, arch);
+        lib_core/* addPath */.fM(cachedPath);
+        const binaryPath = external_path_.join(cachedPath, this.getBinaryName());
+        if (platform !== 'windows') {
+            await lib_exec/* exec */.m('chmod', ['+x', binaryPath], { silent: !debug });
+        }
+        await this.verifyInstallation(debug);
+        if (debug) {
+            lib_core/* info */.pq(`=== Installation complete ===`);
+            lib_core/* info */.pq(`  Final binary path: ${binaryPath}`);
+        }
+        return binaryPath;
+    }
+    async verifyInstallation(debug) {
+        if (debug)
+            lib_core/* info */.pq(`=== Verifying installation ===`);
+        try {
+            if (debug)
+                lib_core/* info */.pq(`  Running: finfocus --version`);
+            const output = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
+                silent: !debug,
+                ignoreReturnCode: true,
+            });
+            if (debug) {
+                lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
+                lib_core/* info */.pq(`  Stdout: ${output.stdout.trim()}`);
+            }
+            if (output.exitCode !== 0) {
+                lib_core/* warning */.$e(`  finfocus --version returned non-zero exit code: ${output.exitCode}`);
+            }
+            else if (debug) {
+                lib_core/* info */.pq(`  Verification successful`);
+            }
+        }
+        catch (err) {
+            if (debug)
+                lib_core/* warning */.$e(`  Verification FAILED: ${err instanceof Error ? err.message : String(err)}`);
+        }
+        if (debug) {
+            lib_core/* info */.pq(`  Checking PATH for finfocus...`);
+            try {
+                const whichOutput = await lib_exec/* getExecOutput */.H('which', ['finfocus'], {
+                    silent: true,
+                    ignoreReturnCode: true,
+                });
+                lib_core/* info */.pq(`  which finfocus: ${whichOutput.stdout.trim() || '(not found)'}`);
+            }
+            catch {
+                lib_core/* info */.pq(`  which command failed`);
+            }
+        }
+    }
+    async resolveVersion(version, debug, githubToken) {
+        if (version !== 'latest') {
+            return version.replace(/^v/, '');
+        }
+        if (debug)
+            lib_core/* info */.pq(`=== Resolving 'latest' version ===`);
+        const apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=100`;
+        let useAuth = Boolean(githubToken);
+        let didFallbackAnonymous = false;
+        let rateLimitRetries = 0;
+        if (debug) {
+            lib_core/* info */.pq(`  github-token: ${useAuth ? '[PROVIDED]' : '[EMPTY]'}`);
+        }
+        let response;
+        for (;;) {
+            const headers = {
+                Accept: 'application/vnd.github.v3+json',
+                'User-Agent': 'finfocus-action',
+            };
+            if (useAuth && githubToken) {
+                headers.Authorization = `Bearer ${githubToken}`;
+            }
+            response = await fetch(apiUrl, { headers });
+            if (response.status === 401 && useAuth && !didFallbackAnonymous) {
+                lib_core/* warning */.$e('GitHub API returned 401 for the configured github-token; retrying release lookup without authentication.');
+                useAuth = false;
+                didFallbackAnonymous = true;
+                continue;
+            }
+            if ((response.status === 403 || response.status === 429) &&
+                rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+                const delayMs = getRetryDelayMs(response, rateLimitRetries);
+                rateLimitRetries += 1;
+                lib_core/* warning */.$e(`GitHub API returned ${response.status} (${response.statusText}); retrying release lookup ` +
+                    `(${rateLimitRetries}/${MAX_RATE_LIMIT_RETRIES}) in ${delayMs}ms.`);
+                await sleep(delayMs);
+                continue;
+            }
+            break;
+        }
+        if (!response.ok) {
+            throw new Error(`Failed to fetch releases: ${response.status} ${response.statusText}. ${RELEASE_LOOKUP_WORKAROUNDS}`);
+        }
+        const releases = (await response.json());
+        if (debug) {
+            lib_core/* info */.pq(`  Total releases fetched: ${releases.length}`);
+        }
+        // Filter to stable CLI releases (not prefixed, not prerelease/draft)
+        const stableReleases = releases.filter((r) => isStableCliRelease(r.tag_name) && !r.prerelease && !r.draft);
+        if (stableReleases.length === 0) {
+            throw new Error(`No stable release found matching v<major>.<minor>.<patch> pattern in the first 100 releases`);
+        }
+        // Sort by semantic version (descending) to get the highest version
+        stableReleases.sort((a, b) => {
+            const aVersion = a.tag_name.replace(/^v/, '');
+            const bVersion = b.tag_name.replace(/^v/, '');
+            return compareVersions(bVersion, aVersion); // b - a for descending order
+        });
+        const latestRelease = stableReleases[0];
+        if (debug) {
+            lib_core/* info */.pq(`  Stable releases found: ${stableReleases.length}`);
+            lib_core/* info */.pq(`  Selected tag_name: ${latestRelease.tag_name}`);
+        }
+        return latestRelease.tag_name.replace(/^v/, '');
+    }
+    getPlatform() {
+        const p = external_os_.platform();
+        if (p === 'win32')
+            return 'windows';
+        if (p === 'darwin')
+            return 'macos';
+        return p;
+    }
+    getArch() {
+        const a = external_os_.arch();
+        if (a === 'x64')
+            return 'amd64';
+        if (a === 'arm64')
+            return 'arm64';
+        return a;
+    }
+    getBinaryName() {
+        return external_os_.platform() === 'win32' ? 'finfocus.exe' : 'finfocus';
+    }
 }
 
 
@@ -35554,7 +37712,7 @@ function copyFile(srcFile, destFile, force) {
 var __webpack_exports__ = {};
 
 // EXTERNAL MODULE: ./node_modules/@actions/core/lib/core.js + 10 modules
-var lib_core = __nccwpck_require__(2398);
+var main_core = __nccwpck_require__(2398);
 // EXTERNAL MODULE: external "fs"
 var external_fs_ = __nccwpck_require__(9896);
 // EXTERNAL MODULE: external "os"
@@ -35562,7 +37720,7 @@ var external_os_ = __nccwpck_require__(857);
 // EXTERNAL MODULE: ./src/types.ts
 var types = __nccwpck_require__(6141);
 // EXTERNAL MODULE: ./node_modules/@actions/exec/lib/exec.js + 2 modules
-var lib_exec = __nccwpck_require__(5260);
+var main_exec = __nccwpck_require__(5260);
 // EXTERNAL MODULE: ./src/errors.ts
 var errors = __nccwpck_require__(3916);
 // EXTERNAL MODULE: ./src/projected-input.ts
@@ -35798,19 +37956,19 @@ async function executeStateOnly(config) {
 async function executeRecommendationLifecycle(planPath, config) {
     const plan = planPath && external_fs_.existsSync(planPath) ? planPath : undefined;
     for (const item of parseDismissals(config.dismissRecommendations)) {
-        lib_core/* info */.pq(`Dismissing recommendation ${item.id} (${item.reason})`);
+        main_core/* info */.pq(`Dismissing recommendation ${item.id} (${item.reason})`);
         await runFinFocus(dismissArgs(plan, item), config.debug === true);
     }
     for (const item of parseSnoozes(config.snoozeRecommendations)) {
-        lib_core/* info */.pq(`Snoozing recommendation ${item.id} until ${item.until}`);
+        main_core/* info */.pq(`Snoozing recommendation ${item.id} until ${item.until}`);
         await runFinFocus(snoozeArgs(plan, item), config.debug === true);
     }
 }
 async function runFinFocus(args, debug) {
     if (debug) {
-        lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+        main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
     }
-    const output = await lib_exec/* getExecOutput */.H('finfocus', args, {
+    const output = await main_exec/* getExecOutput */.H('finfocus', args, {
         silent: !debug,
         ignoreReturnCode: true,
     });
@@ -35877,33 +38035,8 @@ function optionalNote(item, index, inputName) {
     return item.note;
 }
 
-;// CONCATENATED MODULE: ./src/budget-status.ts
-/**
- * Compares the projected monthly cost with one budget limit. Shared by the
- * user-set `budget-amount` and the budgets that installed plugins return.
- */
-function buildBudgetStatus(limit, alerts, projectedCost) {
-    const remaining = limit.amount - projectedCost;
-    const percentUsed = limit.amount > 0 ? (projectedCost / limit.amount) * 100 : 0;
-    const alertStatuses = alerts.map((alert) => ({
-        threshold: alert.threshold,
-        type: alert.type,
-        triggered: percentUsed >= alert.threshold,
-    }));
-    return {
-        configured: true,
-        amount: limit.amount,
-        currency: limit.currency,
-        period: limit.period,
-        source: limit.source,
-        health: limit.health,
-        spent: projectedCost,
-        remaining,
-        percentUsed,
-        alerts: alertStatuses.length > 0 ? alertStatuses : undefined,
-    };
-}
-
+// EXTERNAL MODULE: ./src/budget-status.ts
+var budget_status = __nccwpck_require__(9141);
 ;// CONCATENATED MODULE: ./src/vendor-budgets.ts
 
 
@@ -35951,7 +38084,7 @@ function budgetSourceLabel(provider) {
  * Compares each plugin budget with the projected cost. A budget in another
  * currency is skipped with a warning and does not count toward the cap.
  */
-function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarning = lib_core/* warning */.$e) {
+function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarning = main_core/* warning */.$e) {
     const comparable = budgets.filter((budget) => {
         if (budget.currency !== currency) {
             onWarning(`Budget "${budget.budgetName}" is in ${budget.currency}, but the projected cost is in ` +
@@ -35960,7 +38093,7 @@ function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarnin
         }
         return true;
     });
-    return comparable.slice(0, MAX_VENDOR_BUDGETS).map((budget) => buildBudgetStatus({
+    return comparable.slice(0, MAX_VENDOR_BUDGETS).map((budget) => (0,budget_status/* buildBudgetStatus */.E)({
         amount: budget.limit,
         currency: budget.currency,
         source: budgetSourceLabel(budget.provider),
@@ -35974,11 +38107,11 @@ function vendorBudgetStatuses(budgets, projectedCost, currency, alerts, onWarnin
 async function readVendorBudgets(config) {
     const skipReason = vendorBudgetSkipReason(config);
     if (skipReason) {
-        lib_core/* info */.pq(`Plugin budgets not read: ${skipReason}.`);
+        main_core/* info */.pq(`Plugin budgets not read: ${skipReason}.`);
         return [];
     }
     if (!external_fs_.existsSync(config.pulumiPlanJsonPath)) {
-        lib_core/* info */.pq('Plugin budgets not read: the Pulumi plan file is missing.');
+        main_core/* info */.pq('Plugin budgets not read: the Pulumi plan file is missing.');
         return [];
     }
     try {
@@ -35993,2008 +38126,18 @@ async function readVendorBudgets(config) {
         ], false);
         const budgets = parseVendorBudgets(stdout);
         if (budgets.length === 0) {
-            lib_core/* info */.pq('No plugin budget returned.');
+            main_core/* info */.pq('No plugin budget returned.');
         }
         return budgets;
     }
     catch (err) {
-        lib_core/* warning */.$e(`Could not read plugin budgets; the budget section is omitted. ${err instanceof Error ? err.message : String(err)}`);
+        main_core/* warning */.$e(`Could not read plugin budgets; the budget section is omitted. ${err instanceof Error ? err.message : String(err)}`);
         return [];
     }
 }
 
-// EXTERNAL MODULE: external "path"
-var external_path_ = __nccwpck_require__(6928);
-// EXTERNAL MODULE: ./node_modules/@actions/io/lib/io.js
-var lib_io = __nccwpck_require__(8701);
-// EXTERNAL MODULE: external "crypto"
-var external_crypto_ = __nccwpck_require__(6982);
-// EXTERNAL MODULE: ./node_modules/@actions/tool-cache/node_modules/semver/index.js
-var node_modules_semver = __nccwpck_require__(885);
-// EXTERNAL MODULE: external "child_process"
-var external_child_process_ = __nccwpck_require__(5317);
-;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/lib/manifest.js
-var __awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-
-
-
-
-
-// Internal object for testability (allows mocking in ESM)
-const _internal = {
-    readLinuxVersionFile() {
-        const lsbReleaseFile = '/etc/lsb-release';
-        const osReleaseFile = '/etc/os-release';
-        let contents = '';
-        if (external_fs_.existsSync(lsbReleaseFile)) {
-            contents = external_fs_.readFileSync(lsbReleaseFile).toString();
-        }
-        else if (external_fs_.existsSync(osReleaseFile)) {
-            contents = external_fs_.readFileSync(osReleaseFile).toString();
-        }
-        return contents;
-    }
-};
-function _findMatch(versionSpec, stable, candidates, archFilter) {
-    return __awaiter(this, void 0, void 0, function* () {
-        const platFilter = os.platform();
-        let result;
-        let match;
-        let file;
-        for (const candidate of candidates) {
-            const version = candidate.version;
-            debug(`check ${version} satisfies ${versionSpec}`);
-            if (semver.satisfies(version, versionSpec) &&
-                (!stable || candidate.stable === stable)) {
-                file = candidate.files.find(item => {
-                    debug(`${item.arch}===${archFilter} && ${item.platform}===${platFilter}`);
-                    let chk = item.arch === archFilter && item.platform === platFilter;
-                    if (chk && item.platform_version) {
-                        const osVersion = _getOsVersion();
-                        if (osVersion === item.platform_version) {
-                            chk = true;
-                        }
-                        else {
-                            chk = semver.satisfies(osVersion, item.platform_version);
-                        }
-                    }
-                    return chk;
-                });
-                if (file) {
-                    debug(`matched ${candidate.version}`);
-                    match = candidate;
-                    break;
-                }
-            }
-        }
-        if (match && file) {
-            // clone since we're mutating the file list to be only the file that matches
-            result = Object.assign({}, match);
-            result.files = [file];
-        }
-        return result;
-    });
-}
-function _getOsVersion() {
-    // TODO: add windows and other linux, arm variants
-    // right now filtering on version is only an ubuntu and macos scenario for tools we build for hosted (python)
-    const plat = os.platform();
-    let version = '';
-    if (plat === 'darwin') {
-        version = cp.execSync('sw_vers -productVersion').toString();
-    }
-    else if (plat === 'linux') {
-        // lsb_release process not in some containers, readfile
-        // Run cat /etc/lsb-release
-        // DISTRIB_ID=Ubuntu
-        // DISTRIB_RELEASE=18.04
-        // DISTRIB_CODENAME=bionic
-        // DISTRIB_DESCRIPTION="Ubuntu 18.04.4 LTS"
-        const lsbContents = _internal.readLinuxVersionFile();
-        if (lsbContents) {
-            const lines = lsbContents.split('\n');
-            for (const line of lines) {
-                const parts = line.split('=');
-                if (parts.length === 2 &&
-                    (parts[0].trim() === 'VERSION_ID' ||
-                        parts[0].trim() === 'DISTRIB_RELEASE')) {
-                    version = parts[1].trim().replace(/^"/, '').replace(/"$/, '');
-                    break;
-                }
-            }
-        }
-    }
-    return version;
-}
-// Alias for backwards compatibility
-function _readLinuxVersionFile() {
-    return _internal.readLinuxVersionFile();
-}
-//# sourceMappingURL=manifest.js.map
-// EXTERNAL MODULE: external "http"
-var external_http_ = __nccwpck_require__(8611);
-var external_http_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(external_http_, 2);
-// EXTERNAL MODULE: external "https"
-var external_https_ = __nccwpck_require__(5692);
-var external_https_namespaceObject = /*#__PURE__*/__nccwpck_require__.t(external_https_, 2);
-;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/node_modules/@actions/http-client/lib/proxy.js
-function getProxyUrl(reqUrl) {
-    const usingSsl = reqUrl.protocol === 'https:';
-    if (checkBypass(reqUrl)) {
-        return undefined;
-    }
-    const proxyVar = (() => {
-        if (usingSsl) {
-            return process.env['https_proxy'] || process.env['HTTPS_PROXY'];
-        }
-        else {
-            return process.env['http_proxy'] || process.env['HTTP_PROXY'];
-        }
-    })();
-    if (proxyVar) {
-        try {
-            return new DecodedURL(proxyVar);
-        }
-        catch (_a) {
-            if (!proxyVar.startsWith('http://') && !proxyVar.startsWith('https://'))
-                return new DecodedURL(`http://${proxyVar}`);
-        }
-    }
-    else {
-        return undefined;
-    }
-}
-function checkBypass(reqUrl) {
-    if (!reqUrl.hostname) {
-        return false;
-    }
-    const reqHost = reqUrl.hostname;
-    if (isLoopbackAddress(reqHost)) {
-        return true;
-    }
-    const noProxy = process.env['no_proxy'] || process.env['NO_PROXY'] || '';
-    if (!noProxy) {
-        return false;
-    }
-    // Determine the request port
-    let reqPort;
-    if (reqUrl.port) {
-        reqPort = Number(reqUrl.port);
-    }
-    else if (reqUrl.protocol === 'http:') {
-        reqPort = 80;
-    }
-    else if (reqUrl.protocol === 'https:') {
-        reqPort = 443;
-    }
-    // Format the request hostname and hostname with port
-    const upperReqHosts = [reqUrl.hostname.toUpperCase()];
-    if (typeof reqPort === 'number') {
-        upperReqHosts.push(`${upperReqHosts[0]}:${reqPort}`);
-    }
-    // Compare request host against noproxy
-    for (const upperNoProxyItem of noProxy
-        .split(',')
-        .map(x => x.trim().toUpperCase())
-        .filter(x => x)) {
-        if (upperNoProxyItem === '*' ||
-            upperReqHosts.some(x => x === upperNoProxyItem ||
-                x.endsWith(`.${upperNoProxyItem}`) ||
-                (upperNoProxyItem.startsWith('.') &&
-                    x.endsWith(`${upperNoProxyItem}`)))) {
-            return true;
-        }
-    }
-    return false;
-}
-function isLoopbackAddress(host) {
-    const hostLower = host.toLowerCase();
-    return (hostLower === 'localhost' ||
-        hostLower.startsWith('127.') ||
-        hostLower.startsWith('[::1]') ||
-        hostLower.startsWith('[0:0:0:0:0:0:0:1]'));
-}
-class DecodedURL extends URL {
-    constructor(url, base) {
-        super(url, base);
-        this._decodedUsername = decodeURIComponent(super.username);
-        this._decodedPassword = decodeURIComponent(super.password);
-    }
-    get username() {
-        return this._decodedUsername;
-    }
-    get password() {
-        return this._decodedPassword;
-    }
-}
-//# sourceMappingURL=proxy.js.map
-// EXTERNAL MODULE: ./node_modules/tunnel/index.js
-var main_tunnel = __nccwpck_require__(770);
-// EXTERNAL MODULE: ./node_modules/undici/index.js
-var undici = __nccwpck_require__(6752);
-;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/node_modules/@actions/http-client/lib/index.js
-/* eslint-disable @typescript-eslint/no-explicit-any */
-var lib_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-
-
-
-
-
-var HttpCodes;
-(function (HttpCodes) {
-    HttpCodes[HttpCodes["OK"] = 200] = "OK";
-    HttpCodes[HttpCodes["MultipleChoices"] = 300] = "MultipleChoices";
-    HttpCodes[HttpCodes["MovedPermanently"] = 301] = "MovedPermanently";
-    HttpCodes[HttpCodes["ResourceMoved"] = 302] = "ResourceMoved";
-    HttpCodes[HttpCodes["SeeOther"] = 303] = "SeeOther";
-    HttpCodes[HttpCodes["NotModified"] = 304] = "NotModified";
-    HttpCodes[HttpCodes["UseProxy"] = 305] = "UseProxy";
-    HttpCodes[HttpCodes["SwitchProxy"] = 306] = "SwitchProxy";
-    HttpCodes[HttpCodes["TemporaryRedirect"] = 307] = "TemporaryRedirect";
-    HttpCodes[HttpCodes["PermanentRedirect"] = 308] = "PermanentRedirect";
-    HttpCodes[HttpCodes["BadRequest"] = 400] = "BadRequest";
-    HttpCodes[HttpCodes["Unauthorized"] = 401] = "Unauthorized";
-    HttpCodes[HttpCodes["PaymentRequired"] = 402] = "PaymentRequired";
-    HttpCodes[HttpCodes["Forbidden"] = 403] = "Forbidden";
-    HttpCodes[HttpCodes["NotFound"] = 404] = "NotFound";
-    HttpCodes[HttpCodes["MethodNotAllowed"] = 405] = "MethodNotAllowed";
-    HttpCodes[HttpCodes["NotAcceptable"] = 406] = "NotAcceptable";
-    HttpCodes[HttpCodes["ProxyAuthenticationRequired"] = 407] = "ProxyAuthenticationRequired";
-    HttpCodes[HttpCodes["RequestTimeout"] = 408] = "RequestTimeout";
-    HttpCodes[HttpCodes["Conflict"] = 409] = "Conflict";
-    HttpCodes[HttpCodes["Gone"] = 410] = "Gone";
-    HttpCodes[HttpCodes["TooManyRequests"] = 429] = "TooManyRequests";
-    HttpCodes[HttpCodes["InternalServerError"] = 500] = "InternalServerError";
-    HttpCodes[HttpCodes["NotImplemented"] = 501] = "NotImplemented";
-    HttpCodes[HttpCodes["BadGateway"] = 502] = "BadGateway";
-    HttpCodes[HttpCodes["ServiceUnavailable"] = 503] = "ServiceUnavailable";
-    HttpCodes[HttpCodes["GatewayTimeout"] = 504] = "GatewayTimeout";
-})(HttpCodes || (HttpCodes = {}));
-var Headers;
-(function (Headers) {
-    Headers["Accept"] = "accept";
-    Headers["ContentType"] = "content-type";
-})(Headers || (Headers = {}));
-var MediaTypes;
-(function (MediaTypes) {
-    MediaTypes["ApplicationJson"] = "application/json";
-})(MediaTypes || (MediaTypes = {}));
-/**
- * Returns the proxy URL, depending upon the supplied url and proxy environment variables.
- * @param serverUrl  The server URL where the request will be sent. For example, https://api.github.com
- */
-function lib_getProxyUrl(serverUrl) {
-    const proxyUrl = pm.getProxyUrl(new URL(serverUrl));
-    return proxyUrl ? proxyUrl.href : '';
-}
-const HttpRedirectCodes = [
-    HttpCodes.MovedPermanently,
-    HttpCodes.ResourceMoved,
-    HttpCodes.SeeOther,
-    HttpCodes.TemporaryRedirect,
-    HttpCodes.PermanentRedirect
-];
-const HttpResponseRetryCodes = [
-    HttpCodes.BadGateway,
-    HttpCodes.ServiceUnavailable,
-    HttpCodes.GatewayTimeout
-];
-const RetryableHttpVerbs = ['OPTIONS', 'GET', 'DELETE', 'HEAD'];
-const ExponentialBackoffCeiling = 10;
-const ExponentialBackoffTimeSlice = 5;
-class HttpClientError extends Error {
-    constructor(message, statusCode) {
-        super(message);
-        this.name = 'HttpClientError';
-        this.statusCode = statusCode;
-        Object.setPrototypeOf(this, HttpClientError.prototype);
-    }
-}
-class HttpClientResponse {
-    constructor(message) {
-        this.message = message;
-    }
-    readBody() {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return new Promise((resolve) => lib_awaiter(this, void 0, void 0, function* () {
-                let output = Buffer.alloc(0);
-                this.message.on('data', (chunk) => {
-                    output = Buffer.concat([output, chunk]);
-                });
-                this.message.on('end', () => {
-                    resolve(output.toString());
-                });
-            }));
-        });
-    }
-    readBodyBuffer() {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return new Promise((resolve) => lib_awaiter(this, void 0, void 0, function* () {
-                const chunks = [];
-                this.message.on('data', (chunk) => {
-                    chunks.push(chunk);
-                });
-                this.message.on('end', () => {
-                    resolve(Buffer.concat(chunks));
-                });
-            }));
-        });
-    }
-}
-function isHttps(requestUrl) {
-    const parsedUrl = new URL(requestUrl);
-    return parsedUrl.protocol === 'https:';
-}
-class main_HttpClient {
-    constructor(userAgent, handlers, requestOptions) {
-        this._ignoreSslError = false;
-        this._allowRedirects = true;
-        this._allowRedirectDowngrade = false;
-        this._maxRedirects = 50;
-        this._allowRetries = false;
-        this._maxRetries = 1;
-        this._keepAlive = false;
-        this._disposed = false;
-        this.userAgent = this._getUserAgentWithOrchestrationId(userAgent);
-        this.handlers = handlers || [];
-        this.requestOptions = requestOptions;
-        if (requestOptions) {
-            if (requestOptions.ignoreSslError != null) {
-                this._ignoreSslError = requestOptions.ignoreSslError;
-            }
-            this._socketTimeout = requestOptions.socketTimeout;
-            if (requestOptions.allowRedirects != null) {
-                this._allowRedirects = requestOptions.allowRedirects;
-            }
-            if (requestOptions.allowRedirectDowngrade != null) {
-                this._allowRedirectDowngrade = requestOptions.allowRedirectDowngrade;
-            }
-            if (requestOptions.maxRedirects != null) {
-                this._maxRedirects = Math.max(requestOptions.maxRedirects, 0);
-            }
-            if (requestOptions.keepAlive != null) {
-                this._keepAlive = requestOptions.keepAlive;
-            }
-            if (requestOptions.allowRetries != null) {
-                this._allowRetries = requestOptions.allowRetries;
-            }
-            if (requestOptions.maxRetries != null) {
-                this._maxRetries = requestOptions.maxRetries;
-            }
-        }
-    }
-    options(requestUrl, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('OPTIONS', requestUrl, null, additionalHeaders || {});
-        });
-    }
-    get(requestUrl, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('GET', requestUrl, null, additionalHeaders || {});
-        });
-    }
-    del(requestUrl, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('DELETE', requestUrl, null, additionalHeaders || {});
-        });
-    }
-    post(requestUrl, data, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('POST', requestUrl, data, additionalHeaders || {});
-        });
-    }
-    patch(requestUrl, data, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('PATCH', requestUrl, data, additionalHeaders || {});
-        });
-    }
-    put(requestUrl, data, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('PUT', requestUrl, data, additionalHeaders || {});
-        });
-    }
-    head(requestUrl, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request('HEAD', requestUrl, null, additionalHeaders || {});
-        });
-    }
-    sendStream(verb, requestUrl, stream, additionalHeaders) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return this.request(verb, requestUrl, stream, additionalHeaders);
-        });
-    }
-    /**
-     * Gets a typed object from an endpoint
-     * Be aware that not found returns a null.  Other errors (4xx, 5xx) reject the promise
-     */
-    getJson(requestUrl_1) {
-        return lib_awaiter(this, arguments, void 0, function* (requestUrl, additionalHeaders = {}) {
-            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-            const res = yield this.get(requestUrl, additionalHeaders);
-            return this._processResponse(res, this.requestOptions);
-        });
-    }
-    postJson(requestUrl_1, obj_1) {
-        return lib_awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
-            const data = JSON.stringify(obj, null, 2);
-            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-            additionalHeaders[Headers.ContentType] =
-                this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
-            const res = yield this.post(requestUrl, data, additionalHeaders);
-            return this._processResponse(res, this.requestOptions);
-        });
-    }
-    putJson(requestUrl_1, obj_1) {
-        return lib_awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
-            const data = JSON.stringify(obj, null, 2);
-            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-            additionalHeaders[Headers.ContentType] =
-                this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
-            const res = yield this.put(requestUrl, data, additionalHeaders);
-            return this._processResponse(res, this.requestOptions);
-        });
-    }
-    patchJson(requestUrl_1, obj_1) {
-        return lib_awaiter(this, arguments, void 0, function* (requestUrl, obj, additionalHeaders = {}) {
-            const data = JSON.stringify(obj, null, 2);
-            additionalHeaders[Headers.Accept] = this._getExistingOrDefaultHeader(additionalHeaders, Headers.Accept, MediaTypes.ApplicationJson);
-            additionalHeaders[Headers.ContentType] =
-                this._getExistingOrDefaultContentTypeHeader(additionalHeaders, MediaTypes.ApplicationJson);
-            const res = yield this.patch(requestUrl, data, additionalHeaders);
-            return this._processResponse(res, this.requestOptions);
-        });
-    }
-    /**
-     * Makes a raw http request.
-     * All other methods such as get, post, patch, and request ultimately call this.
-     * Prefer get, del, post and patch
-     */
-    request(verb, requestUrl, data, headers) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            if (this._disposed) {
-                throw new Error('Client has already been disposed.');
-            }
-            const parsedUrl = new URL(requestUrl);
-            let info = this._prepareRequest(verb, parsedUrl, headers);
-            // Only perform retries on reads since writes may not be idempotent.
-            const maxTries = this._allowRetries && RetryableHttpVerbs.includes(verb)
-                ? this._maxRetries + 1
-                : 1;
-            let numTries = 0;
-            let response;
-            do {
-                response = yield this.requestRaw(info, data);
-                // Check if it's an authentication challenge
-                if (response &&
-                    response.message &&
-                    response.message.statusCode === HttpCodes.Unauthorized) {
-                    let authenticationHandler;
-                    for (const handler of this.handlers) {
-                        if (handler.canHandleAuthentication(response)) {
-                            authenticationHandler = handler;
-                            break;
-                        }
-                    }
-                    if (authenticationHandler) {
-                        return authenticationHandler.handleAuthentication(this, info, data);
-                    }
-                    else {
-                        // We have received an unauthorized response but have no handlers to handle it.
-                        // Let the response return to the caller.
-                        return response;
-                    }
-                }
-                let redirectsRemaining = this._maxRedirects;
-                while (response.message.statusCode &&
-                    HttpRedirectCodes.includes(response.message.statusCode) &&
-                    this._allowRedirects &&
-                    redirectsRemaining > 0) {
-                    const redirectUrl = response.message.headers['location'];
-                    if (!redirectUrl) {
-                        // if there's no location to redirect to, we won't
-                        break;
-                    }
-                    const parsedRedirectUrl = new URL(redirectUrl);
-                    if (parsedUrl.protocol === 'https:' &&
-                        parsedUrl.protocol !== parsedRedirectUrl.protocol &&
-                        !this._allowRedirectDowngrade) {
-                        throw new Error('Redirect from HTTPS to HTTP protocol. This downgrade is not allowed for security reasons. If you want to allow this behavior, set the allowRedirectDowngrade option to true.');
-                    }
-                    // we need to finish reading the response before reassigning response
-                    // which will leak the open socket.
-                    yield response.readBody();
-                    // strip authorization header if redirected to a different hostname
-                    if (parsedRedirectUrl.hostname !== parsedUrl.hostname) {
-                        for (const header in headers) {
-                            // header names are case insensitive
-                            if (header.toLowerCase() === 'authorization') {
-                                delete headers[header];
-                            }
-                        }
-                    }
-                    // let's make the request with the new redirectUrl
-                    info = this._prepareRequest(verb, parsedRedirectUrl, headers);
-                    response = yield this.requestRaw(info, data);
-                    redirectsRemaining--;
-                }
-                if (!response.message.statusCode ||
-                    !HttpResponseRetryCodes.includes(response.message.statusCode)) {
-                    // If not a retry code, return immediately instead of retrying
-                    return response;
-                }
-                numTries += 1;
-                if (numTries < maxTries) {
-                    yield response.readBody();
-                    yield this._performExponentialBackoff(numTries);
-                }
-            } while (numTries < maxTries);
-            return response;
-        });
-    }
-    /**
-     * Needs to be called if keepAlive is set to true in request options.
-     */
-    dispose() {
-        if (this._agent) {
-            this._agent.destroy();
-        }
-        this._disposed = true;
-    }
-    /**
-     * Raw request.
-     * @param info
-     * @param data
-     */
-    requestRaw(info, data) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return new Promise((resolve, reject) => {
-                function callbackForResult(err, res) {
-                    if (err) {
-                        reject(err);
-                    }
-                    else if (!res) {
-                        // If `err` is not passed, then `res` must be passed.
-                        reject(new Error('Unknown error'));
-                    }
-                    else {
-                        resolve(res);
-                    }
-                }
-                this.requestRawWithCallback(info, data, callbackForResult);
-            });
-        });
-    }
-    /**
-     * Raw request with callback.
-     * @param info
-     * @param data
-     * @param onResult
-     */
-    requestRawWithCallback(info, data, onResult) {
-        if (typeof data === 'string') {
-            if (!info.options.headers) {
-                info.options.headers = {};
-            }
-            info.options.headers['Content-Length'] = Buffer.byteLength(data, 'utf8');
-        }
-        let callbackCalled = false;
-        function handleResult(err, res) {
-            if (!callbackCalled) {
-                callbackCalled = true;
-                onResult(err, res);
-            }
-        }
-        const req = info.httpModule.request(info.options, (msg) => {
-            const res = new HttpClientResponse(msg);
-            handleResult(undefined, res);
-        });
-        let socket;
-        req.on('socket', sock => {
-            socket = sock;
-        });
-        // If we ever get disconnected, we want the socket to timeout eventually
-        req.setTimeout(this._socketTimeout || 3 * 60000, () => {
-            if (socket) {
-                socket.end();
-            }
-            handleResult(new Error(`Request timeout: ${info.options.path}`));
-        });
-        req.on('error', function (err) {
-            // err has statusCode property
-            // res should have headers
-            handleResult(err);
-        });
-        if (data && typeof data === 'string') {
-            req.write(data, 'utf8');
-        }
-        if (data && typeof data !== 'string') {
-            data.on('close', function () {
-                req.end();
-            });
-            data.pipe(req);
-        }
-        else {
-            req.end();
-        }
-    }
-    /**
-     * Gets an http agent. This function is useful when you need an http agent that handles
-     * routing through a proxy server - depending upon the url and proxy environment variables.
-     * @param serverUrl  The server URL where the request will be sent. For example, https://api.github.com
-     */
-    getAgent(serverUrl) {
-        const parsedUrl = new URL(serverUrl);
-        return this._getAgent(parsedUrl);
-    }
-    getAgentDispatcher(serverUrl) {
-        const parsedUrl = new URL(serverUrl);
-        const proxyUrl = getProxyUrl(parsedUrl);
-        const useProxy = proxyUrl && proxyUrl.hostname;
-        if (!useProxy) {
-            return;
-        }
-        return this._getProxyAgentDispatcher(parsedUrl, proxyUrl);
-    }
-    _prepareRequest(method, requestUrl, headers) {
-        const info = {};
-        info.parsedUrl = requestUrl;
-        const usingSsl = info.parsedUrl.protocol === 'https:';
-        info.httpModule = usingSsl ? external_https_namespaceObject : external_http_namespaceObject;
-        const defaultPort = usingSsl ? 443 : 80;
-        info.options = {};
-        info.options.host = info.parsedUrl.hostname;
-        info.options.port = info.parsedUrl.port
-            ? parseInt(info.parsedUrl.port)
-            : defaultPort;
-        info.options.path =
-            (info.parsedUrl.pathname || '') + (info.parsedUrl.search || '');
-        info.options.method = method;
-        info.options.headers = this._mergeHeaders(headers);
-        if (this.userAgent != null) {
-            info.options.headers['user-agent'] = this.userAgent;
-        }
-        info.options.agent = this._getAgent(info.parsedUrl);
-        // gives handlers an opportunity to participate
-        if (this.handlers) {
-            for (const handler of this.handlers) {
-                handler.prepareRequest(info.options);
-            }
-        }
-        return info;
-    }
-    _mergeHeaders(headers) {
-        if (this.requestOptions && this.requestOptions.headers) {
-            return Object.assign({}, lowercaseKeys(this.requestOptions.headers), lowercaseKeys(headers || {}));
-        }
-        return lowercaseKeys(headers || {});
-    }
-    /**
-     * Gets an existing header value or returns a default.
-     * Handles converting number header values to strings since HTTP headers must be strings.
-     * Note: This returns string | string[] since some headers can have multiple values.
-     * For headers that must always be a single string (like Content-Type), use the
-     * specialized _getExistingOrDefaultContentTypeHeader method instead.
-     */
-    _getExistingOrDefaultHeader(additionalHeaders, header, _default) {
-        let clientHeader;
-        if (this.requestOptions && this.requestOptions.headers) {
-            const headerValue = lowercaseKeys(this.requestOptions.headers)[header];
-            if (headerValue) {
-                clientHeader =
-                    typeof headerValue === 'number' ? headerValue.toString() : headerValue;
-            }
-        }
-        const additionalValue = additionalHeaders[header];
-        if (additionalValue !== undefined) {
-            return typeof additionalValue === 'number'
-                ? additionalValue.toString()
-                : additionalValue;
-        }
-        if (clientHeader !== undefined) {
-            return clientHeader;
-        }
-        return _default;
-    }
-    /**
-     * Specialized version of _getExistingOrDefaultHeader for Content-Type header.
-     * Always returns a single string (not an array) since Content-Type should be a single value.
-     * Converts arrays to comma-separated strings and numbers to strings to ensure type safety.
-     * This was split from _getExistingOrDefaultHeader to provide stricter typing for callers
-     * that assign the result to places expecting a string (e.g., additionalHeaders[Headers.ContentType]).
-     */
-    _getExistingOrDefaultContentTypeHeader(additionalHeaders, _default) {
-        let clientHeader;
-        if (this.requestOptions && this.requestOptions.headers) {
-            const headerValue = lowercaseKeys(this.requestOptions.headers)[Headers.ContentType];
-            if (headerValue) {
-                if (typeof headerValue === 'number') {
-                    clientHeader = String(headerValue);
-                }
-                else if (Array.isArray(headerValue)) {
-                    clientHeader = headerValue.join(', ');
-                }
-                else {
-                    clientHeader = headerValue;
-                }
-            }
-        }
-        const additionalValue = additionalHeaders[Headers.ContentType];
-        // Return the first non-undefined value, converting numbers or arrays to strings if necessary
-        if (additionalValue !== undefined) {
-            if (typeof additionalValue === 'number') {
-                return String(additionalValue);
-            }
-            else if (Array.isArray(additionalValue)) {
-                return additionalValue.join(', ');
-            }
-            else {
-                return additionalValue;
-            }
-        }
-        if (clientHeader !== undefined) {
-            return clientHeader;
-        }
-        return _default;
-    }
-    _getAgent(parsedUrl) {
-        let agent;
-        const proxyUrl = getProxyUrl(parsedUrl);
-        const useProxy = proxyUrl && proxyUrl.hostname;
-        if (this._keepAlive && useProxy) {
-            agent = this._proxyAgent;
-        }
-        if (!useProxy) {
-            agent = this._agent;
-        }
-        // if agent is already assigned use that agent.
-        if (agent) {
-            return agent;
-        }
-        const usingSsl = parsedUrl.protocol === 'https:';
-        let maxSockets = 100;
-        if (this.requestOptions) {
-            maxSockets = this.requestOptions.maxSockets || external_http_.globalAgent.maxSockets;
-        }
-        // This is `useProxy` again, but we need to check `proxyURl` directly for TypeScripts's flow analysis.
-        if (proxyUrl && proxyUrl.hostname) {
-            const agentOptions = {
-                maxSockets,
-                keepAlive: this._keepAlive,
-                proxy: Object.assign(Object.assign({}, ((proxyUrl.username || proxyUrl.password) && {
-                    proxyAuth: `${proxyUrl.username}:${proxyUrl.password}`
-                })), { host: proxyUrl.hostname, port: proxyUrl.port })
-            };
-            let tunnelAgent;
-            const overHttps = proxyUrl.protocol === 'https:';
-            if (usingSsl) {
-                tunnelAgent = overHttps ? main_tunnel.httpsOverHttps : main_tunnel.httpsOverHttp;
-            }
-            else {
-                tunnelAgent = overHttps ? main_tunnel.httpOverHttps : main_tunnel.httpOverHttp;
-            }
-            agent = tunnelAgent(agentOptions);
-            this._proxyAgent = agent;
-        }
-        // if tunneling agent isn't assigned create a new agent
-        if (!agent) {
-            const options = { keepAlive: this._keepAlive, maxSockets };
-            agent = usingSsl ? new external_https_.Agent(options) : new external_http_.Agent(options);
-            this._agent = agent;
-        }
-        if (usingSsl && this._ignoreSslError) {
-            // we don't want to set NODE_TLS_REJECT_UNAUTHORIZED=0 since that will affect request for entire process
-            // http.RequestOptions doesn't expose a way to modify RequestOptions.agent.options
-            // we have to cast it to any and change it directly
-            agent.options = Object.assign(agent.options || {}, {
-                rejectUnauthorized: false
-            });
-        }
-        return agent;
-    }
-    _getProxyAgentDispatcher(parsedUrl, proxyUrl) {
-        let proxyAgent;
-        if (this._keepAlive) {
-            proxyAgent = this._proxyAgentDispatcher;
-        }
-        // if agent is already assigned use that agent.
-        if (proxyAgent) {
-            return proxyAgent;
-        }
-        const usingSsl = parsedUrl.protocol === 'https:';
-        proxyAgent = new undici.ProxyAgent(Object.assign({ uri: proxyUrl.href, pipelining: !this._keepAlive ? 0 : 1 }, ((proxyUrl.username || proxyUrl.password) && {
-            token: `Basic ${Buffer.from(`${proxyUrl.username}:${proxyUrl.password}`).toString('base64')}`
-        })));
-        this._proxyAgentDispatcher = proxyAgent;
-        if (usingSsl && this._ignoreSslError) {
-            // we don't want to set NODE_TLS_REJECT_UNAUTHORIZED=0 since that will affect request for entire process
-            // http.RequestOptions doesn't expose a way to modify RequestOptions.agent.options
-            // we have to cast it to any and change it directly
-            proxyAgent.options = Object.assign(proxyAgent.options.requestTls || {}, {
-                rejectUnauthorized: false
-            });
-        }
-        return proxyAgent;
-    }
-    _getUserAgentWithOrchestrationId(userAgent) {
-        const baseUserAgent = userAgent || 'actions/http-client';
-        const orchId = process.env['ACTIONS_ORCHESTRATION_ID'];
-        if (orchId) {
-            // Sanitize the orchestration ID to ensure it contains only valid characters
-            // Valid characters: 0-9, a-z, _, -, .
-            const sanitizedId = orchId.replace(/[^a-z0-9_.-]/gi, '_');
-            return `${baseUserAgent} actions_orchestration_id/${sanitizedId}`;
-        }
-        return baseUserAgent;
-    }
-    _performExponentialBackoff(retryNumber) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            retryNumber = Math.min(ExponentialBackoffCeiling, retryNumber);
-            const ms = ExponentialBackoffTimeSlice * Math.pow(2, retryNumber);
-            return new Promise(resolve => setTimeout(() => resolve(), ms));
-        });
-    }
-    _processResponse(res, options) {
-        return lib_awaiter(this, void 0, void 0, function* () {
-            return new Promise((resolve, reject) => lib_awaiter(this, void 0, void 0, function* () {
-                const statusCode = res.message.statusCode || 0;
-                const response = {
-                    statusCode,
-                    result: null,
-                    headers: {}
-                };
-                // not found leads to null obj returned
-                if (statusCode === HttpCodes.NotFound) {
-                    resolve(response);
-                }
-                // get the result from the body
-                function dateTimeDeserializer(key, value) {
-                    if (typeof value === 'string') {
-                        const a = new Date(value);
-                        if (!isNaN(a.valueOf())) {
-                            return a;
-                        }
-                    }
-                    return value;
-                }
-                let obj;
-                let contents;
-                try {
-                    contents = yield res.readBody();
-                    if (contents && contents.length > 0) {
-                        if (options && options.deserializeDates) {
-                            obj = JSON.parse(contents, dateTimeDeserializer);
-                        }
-                        else {
-                            obj = JSON.parse(contents);
-                        }
-                        response.result = obj;
-                    }
-                    response.headers = res.message.headers;
-                }
-                catch (err) {
-                    // Invalid resource (contents not json);  leaving result obj null
-                }
-                // note that 3xx redirects are handled by the http layer.
-                if (statusCode > 299) {
-                    let msg;
-                    // if exception/error in body, attempt to get better error
-                    if (obj && obj.message) {
-                        msg = obj.message;
-                    }
-                    else if (contents && contents.length > 0) {
-                        // it may be the case that the exception is in the body message as string
-                        msg = contents;
-                    }
-                    else {
-                        msg = `Failed request: (${statusCode})`;
-                    }
-                    const err = new HttpClientError(msg, statusCode);
-                    err.result = response.result;
-                    reject(err);
-                }
-                else {
-                    resolve(response);
-                }
-            }));
-        });
-    }
-}
-const lowercaseKeys = (obj) => Object.keys(obj).reduce((c, k) => ((c[k.toLowerCase()] = obj[k]), c), {});
-//# sourceMappingURL=index.js.map
-;// CONCATENATED MODULE: external "stream"
-const external_stream_namespaceObject = __WEBPACK_EXTERNAL_createRequire(import.meta.url)("stream");
-// EXTERNAL MODULE: external "util"
-var external_util_ = __nccwpck_require__(9023);
-// EXTERNAL MODULE: external "assert"
-var external_assert_ = __nccwpck_require__(2613);
-;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/lib/retry-helper.js
-var retry_helper_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-
-/**
- * Internal class for retries
- */
-class RetryHelper {
-    constructor(maxAttempts, minSeconds, maxSeconds) {
-        if (maxAttempts < 1) {
-            throw new Error('max attempts should be greater than or equal to 1');
-        }
-        this.maxAttempts = maxAttempts;
-        this.minSeconds = Math.floor(minSeconds);
-        this.maxSeconds = Math.floor(maxSeconds);
-        if (this.minSeconds > this.maxSeconds) {
-            throw new Error('min seconds should be less than or equal to max seconds');
-        }
-    }
-    execute(action, isRetryable) {
-        return retry_helper_awaiter(this, void 0, void 0, function* () {
-            let attempt = 1;
-            while (attempt < this.maxAttempts) {
-                // Try
-                try {
-                    return yield action();
-                }
-                catch (err) {
-                    if (isRetryable && !isRetryable(err)) {
-                        throw err;
-                    }
-                    lib_core/* info */.pq(err.message);
-                }
-                // Sleep
-                const seconds = this.getSleepAmount();
-                lib_core/* info */.pq(`Waiting ${seconds} seconds before trying again`);
-                yield this.sleep(seconds);
-                attempt++;
-            }
-            // Last attempt
-            return yield action();
-        });
-    }
-    getSleepAmount() {
-        return (Math.floor(Math.random() * (this.maxSeconds - this.minSeconds + 1)) +
-            this.minSeconds);
-    }
-    sleep(seconds) {
-        return retry_helper_awaiter(this, void 0, void 0, function* () {
-            return new Promise(resolve => setTimeout(resolve, seconds * 1000));
-        });
-    }
-}
-//# sourceMappingURL=retry-helper.js.map
-;// CONCATENATED MODULE: ./node_modules/@actions/tool-cache/lib/tool-cache.js
-var tool_cache_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-class HTTPError extends Error {
-    constructor(httpStatusCode) {
-        super(`Unexpected HTTP response: ${httpStatusCode}`);
-        this.httpStatusCode = httpStatusCode;
-        Object.setPrototypeOf(this, new.target.prototype);
-    }
-}
-const IS_WINDOWS = process.platform === 'win32';
-const IS_MAC = process.platform === 'darwin';
-const userAgent = 'actions/tool-cache';
-/**
- * Download a tool from an url and stream it into a file
- *
- * @param url       url of tool to download
- * @param dest      path to download tool
- * @param auth      authorization header
- * @param headers   other headers
- * @returns         path to downloaded tool
- */
-function downloadTool(url, dest, auth, headers) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        dest = dest || external_path_.join(_getTempDirectory(), external_crypto_.randomUUID());
-        yield lib_io/* mkdirP */.U$(external_path_.dirname(dest));
-        lib_core/* debug */.Yz(`Downloading ${url}`);
-        lib_core/* debug */.Yz(`Destination ${dest}`);
-        const maxAttempts = 3;
-        const minSeconds = _getGlobal('TEST_DOWNLOAD_TOOL_RETRY_MIN_SECONDS', 10);
-        const maxSeconds = _getGlobal('TEST_DOWNLOAD_TOOL_RETRY_MAX_SECONDS', 20);
-        const retryHelper = new RetryHelper(maxAttempts, minSeconds, maxSeconds);
-        return yield retryHelper.execute(() => tool_cache_awaiter(this, void 0, void 0, function* () {
-            return yield downloadToolAttempt(url, dest || '', auth, headers);
-        }), (err) => {
-            if (err instanceof HTTPError && err.httpStatusCode) {
-                // Don't retry anything less than 500, except 408 Request Timeout and 429 Too Many Requests
-                if (err.httpStatusCode < 500 &&
-                    err.httpStatusCode !== 408 &&
-                    err.httpStatusCode !== 429) {
-                    return false;
-                }
-            }
-            // Otherwise retry
-            return true;
-        });
-    });
-}
-function downloadToolAttempt(url, dest, auth, headers) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        if (external_fs_.existsSync(dest)) {
-            throw new Error(`Destination file path ${dest} already exists`);
-        }
-        // Get the response headers
-        const http = new main_HttpClient(userAgent, [], {
-            allowRetries: false
-        });
-        if (auth) {
-            lib_core/* debug */.Yz('set auth');
-            if (headers === undefined) {
-                headers = {};
-            }
-            headers.authorization = auth;
-        }
-        const response = yield http.get(url, headers);
-        if (response.message.statusCode !== 200) {
-            const err = new HTTPError(response.message.statusCode);
-            lib_core/* debug */.Yz(`Failed to download from "${url}". Code(${response.message.statusCode}) Message(${response.message.statusMessage})`);
-            throw err;
-        }
-        // Download the response body
-        const pipeline = external_util_.promisify(external_stream_namespaceObject.pipeline);
-        const responseMessageFactory = _getGlobal('TEST_DOWNLOAD_TOOL_RESPONSE_MESSAGE_FACTORY', () => response.message);
-        const readStream = responseMessageFactory();
-        let succeeded = false;
-        try {
-            yield pipeline(readStream, external_fs_.createWriteStream(dest));
-            lib_core/* debug */.Yz('download complete');
-            succeeded = true;
-            return dest;
-        }
-        finally {
-            // Error, delete dest before retry
-            if (!succeeded) {
-                lib_core/* debug */.Yz('download failed');
-                try {
-                    yield lib_io/* rmRF */.Yz(dest);
-                }
-                catch (err) {
-                    lib_core/* debug */.Yz(`Failed to delete '${dest}'. ${err.message}`);
-                }
-            }
-        }
-    });
-}
-/**
- * Extract a .7z file
- *
- * @param file     path to the .7z file
- * @param dest     destination directory. Optional.
- * @param _7zPath  path to 7zr.exe. Optional, for long path support. Most .7z archives do not have this
- * problem. If your .7z archive contains very long paths, you can pass the path to 7zr.exe which will
- * gracefully handle long paths. By default 7zdec.exe is used because it is a very small program and is
- * bundled with the tool lib. However it does not support long paths. 7zr.exe is the reduced command line
- * interface, it is smaller than the full command line interface, and it does support long paths. At the
- * time of this writing, it is freely available from the LZMA SDK that is available on the 7zip website.
- * Be sure to check the current license agreement. If 7zr.exe is bundled with your action, then the path
- * to 7zr.exe can be pass to this function.
- * @returns        path to the destination directory
- */
-function extract7z(file, dest, _7zPath) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        ok(IS_WINDOWS, 'extract7z() not supported on current OS');
-        ok(file, 'parameter "file" is required');
-        dest = yield _createExtractFolder(dest);
-        const originalCwd = process.cwd();
-        process.chdir(dest);
-        if (_7zPath) {
-            try {
-                const logLevel = core.isDebug() ? '-bb1' : '-bb0';
-                const args = [
-                    'x', // eXtract files with full paths
-                    logLevel, // -bb[0-3] : set output log level
-                    '-bd', // disable progress indicator
-                    '-sccUTF-8', // set charset for for console input/output
-                    file
-                ];
-                const options = {
-                    silent: true
-                };
-                yield exec(`"${_7zPath}"`, args, options);
-            }
-            finally {
-                process.chdir(originalCwd);
-            }
-        }
-        else {
-            const escapedScript = path
-                .join(__dirname, '..', 'scripts', 'Invoke-7zdec.ps1')
-                .replace(/'/g, "''")
-                .replace(/"|\n|\r/g, ''); // double-up single quotes, remove double quotes and newlines
-            const escapedFile = file.replace(/'/g, "''").replace(/"|\n|\r/g, '');
-            const escapedTarget = dest.replace(/'/g, "''").replace(/"|\n|\r/g, '');
-            const command = `& '${escapedScript}' -Source '${escapedFile}' -Target '${escapedTarget}'`;
-            const args = [
-                '-NoLogo',
-                '-Sta',
-                '-NoProfile',
-                '-NonInteractive',
-                '-ExecutionPolicy',
-                'Unrestricted',
-                '-Command',
-                command
-            ];
-            const options = {
-                silent: true
-            };
-            try {
-                const powershellPath = yield io.which('powershell', true);
-                yield exec(`"${powershellPath}"`, args, options);
-            }
-            finally {
-                process.chdir(originalCwd);
-            }
-        }
-        return dest;
-    });
-}
-/**
- * Extract a compressed tar archive
- *
- * @param file     path to the tar
- * @param dest     destination directory. Optional.
- * @param flags    flags for the tar command to use for extraction. Defaults to 'xz' (extracting gzipped tars). Optional.
- * @returns        path to the destination directory
- */
-function extractTar(file_1, dest_1) {
-    return tool_cache_awaiter(this, arguments, void 0, function* (file, dest, flags = 'xz') {
-        if (!file) {
-            throw new Error("parameter 'file' is required");
-        }
-        // Create dest
-        dest = yield _createExtractFolder(dest);
-        // Determine whether GNU tar
-        lib_core/* debug */.Yz('Checking tar --version');
-        let versionOutput = '';
-        yield (0,lib_exec/* exec */.m)('tar --version', [], {
-            ignoreReturnCode: true,
-            silent: true,
-            listeners: {
-                stdout: (data) => (versionOutput += data.toString()),
-                stderr: (data) => (versionOutput += data.toString())
-            }
-        });
-        lib_core/* debug */.Yz(versionOutput.trim());
-        const isGnuTar = versionOutput.toUpperCase().includes('GNU TAR');
-        // Initialize args
-        let args;
-        if (flags instanceof Array) {
-            args = flags;
-        }
-        else {
-            args = [flags];
-        }
-        if (lib_core/* isDebug */._o() && !flags.includes('v')) {
-            args.push('-v');
-        }
-        let destArg = dest;
-        let fileArg = file;
-        if (IS_WINDOWS && isGnuTar) {
-            args.push('--force-local');
-            destArg = dest.replace(/\\/g, '/');
-            // Technically only the dest needs to have `/` but for aesthetic consistency
-            // convert slashes in the file arg too.
-            fileArg = file.replace(/\\/g, '/');
-        }
-        if (isGnuTar) {
-            // Suppress warnings when using GNU tar to extract archives created by BSD tar
-            args.push('--warning=no-unknown-keyword');
-            args.push('--overwrite');
-        }
-        args.push('-C', destArg, '-f', fileArg);
-        yield (0,lib_exec/* exec */.m)(`tar`, args);
-        return dest;
-    });
-}
-/**
- * Extract a xar compatible archive
- *
- * @param file     path to the archive
- * @param dest     destination directory. Optional.
- * @param flags    flags for the xar. Optional.
- * @returns        path to the destination directory
- */
-function extractXar(file_1, dest_1) {
-    return tool_cache_awaiter(this, arguments, void 0, function* (file, dest, flags = []) {
-        ok(IS_MAC, 'extractXar() not supported on current OS');
-        ok(file, 'parameter "file" is required');
-        dest = yield _createExtractFolder(dest);
-        let args;
-        if (flags instanceof Array) {
-            args = flags;
-        }
-        else {
-            args = [flags];
-        }
-        args.push('-x', '-C', dest, '-f', file);
-        if (core.isDebug()) {
-            args.push('-v');
-        }
-        const xarPath = yield io.which('xar', true);
-        yield exec(`"${xarPath}"`, _unique(args));
-        return dest;
-    });
-}
-/**
- * Extract a zip
- *
- * @param file     path to the zip
- * @param dest     destination directory. Optional.
- * @returns        path to the destination directory
- */
-function extractZip(file, dest) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        if (!file) {
-            throw new Error("parameter 'file' is required");
-        }
-        dest = yield _createExtractFolder(dest);
-        if (IS_WINDOWS) {
-            yield extractZipWin(file, dest);
-        }
-        else {
-            yield extractZipNix(file, dest);
-        }
-        return dest;
-    });
-}
-function extractZipWin(file, dest) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        // build the powershell command
-        const escapedFile = file.replace(/'/g, "''").replace(/"|\n|\r/g, ''); // double-up single quotes, remove double quotes and newlines
-        const escapedDest = dest.replace(/'/g, "''").replace(/"|\n|\r/g, '');
-        const pwshPath = yield lib_io/* which */.K7('pwsh', false);
-        //To match the file overwrite behavior on nix systems, we use the overwrite = true flag for ExtractToDirectory
-        //and the -Force flag for Expand-Archive as a fallback
-        if (pwshPath) {
-            //attempt to use pwsh with ExtractToDirectory, if this fails attempt Expand-Archive
-            const pwshCommand = [
-                `$ErrorActionPreference = 'Stop' ;`,
-                `try { Add-Type -AssemblyName System.IO.Compression.ZipFile } catch { } ;`,
-                `try { [System.IO.Compression.ZipFile]::ExtractToDirectory('${escapedFile}', '${escapedDest}', $true) }`,
-                `catch { if (($_.Exception.GetType().FullName -eq 'System.Management.Automation.MethodException') -or ($_.Exception.GetType().FullName -eq 'System.Management.Automation.RuntimeException') ){ Expand-Archive -LiteralPath '${escapedFile}' -DestinationPath '${escapedDest}' -Force } else { throw $_ } } ;`
-            ].join(' ');
-            const args = [
-                '-NoLogo',
-                '-NoProfile',
-                '-NonInteractive',
-                '-ExecutionPolicy',
-                'Unrestricted',
-                '-Command',
-                pwshCommand
-            ];
-            lib_core/* debug */.Yz(`Using pwsh at path: ${pwshPath}`);
-            yield (0,lib_exec/* exec */.m)(`"${pwshPath}"`, args);
-        }
-        else {
-            const powershellCommand = [
-                `$ErrorActionPreference = 'Stop' ;`,
-                `try { Add-Type -AssemblyName System.IO.Compression.FileSystem } catch { } ;`,
-                `if ((Get-Command -Name Expand-Archive -Module Microsoft.PowerShell.Archive -ErrorAction Ignore)) { Expand-Archive -LiteralPath '${escapedFile}' -DestinationPath '${escapedDest}' -Force }`,
-                `else {[System.IO.Compression.ZipFile]::ExtractToDirectory('${escapedFile}', '${escapedDest}', $true) }`
-            ].join(' ');
-            const args = [
-                '-NoLogo',
-                '-Sta',
-                '-NoProfile',
-                '-NonInteractive',
-                '-ExecutionPolicy',
-                'Unrestricted',
-                '-Command',
-                powershellCommand
-            ];
-            const powershellPath = yield lib_io/* which */.K7('powershell', true);
-            lib_core/* debug */.Yz(`Using powershell at path: ${powershellPath}`);
-            yield (0,lib_exec/* exec */.m)(`"${powershellPath}"`, args);
-        }
-    });
-}
-function extractZipNix(file, dest) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        const unzipPath = yield lib_io/* which */.K7('unzip', true);
-        const args = [file];
-        if (!lib_core/* isDebug */._o()) {
-            args.unshift('-q');
-        }
-        args.unshift('-o'); //overwrite with -o, otherwise a prompt is shown which freezes the run
-        yield (0,lib_exec/* exec */.m)(`"${unzipPath}"`, args, { cwd: dest });
-    });
-}
-/**
- * Caches a directory and installs it into the tool cacheDir
- *
- * @param sourceDir    the directory to cache into tools
- * @param tool          tool name
- * @param version       version of the tool.  semver format
- * @param arch          architecture of the tool.  Optional.  Defaults to machine architecture
- */
-function cacheDir(sourceDir, tool, version, arch) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        version = node_modules_semver.clean(version) || version;
-        arch = arch || external_os_.arch();
-        lib_core/* debug */.Yz(`Caching tool ${tool} ${version} ${arch}`);
-        lib_core/* debug */.Yz(`source dir: ${sourceDir}`);
-        if (!external_fs_.statSync(sourceDir).isDirectory()) {
-            throw new Error('sourceDir is not a directory');
-        }
-        // Create the tool dir
-        const destPath = yield _createToolPath(tool, version, arch);
-        // copy each child item. do not move. move can fail on Windows
-        // due to anti-virus software having an open handle on a file.
-        for (const itemName of external_fs_.readdirSync(sourceDir)) {
-            const s = external_path_.join(sourceDir, itemName);
-            yield lib_io.cp(s, destPath, { recursive: true });
-        }
-        // write .complete
-        _completeToolPath(tool, version, arch);
-        return destPath;
-    });
-}
-/**
- * Caches a downloaded file (GUID) and installs it
- * into the tool cache with a given targetName
- *
- * @param sourceFile    the file to cache into tools.  Typically a result of downloadTool which is a guid.
- * @param targetFile    the name of the file name in the tools directory
- * @param tool          tool name
- * @param version       version of the tool.  semver format
- * @param arch          architecture of the tool.  Optional.  Defaults to machine architecture
- */
-function cacheFile(sourceFile, targetFile, tool, version, arch) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        version = semver.clean(version) || version;
-        arch = arch || os.arch();
-        core.debug(`Caching tool ${tool} ${version} ${arch}`);
-        core.debug(`source file: ${sourceFile}`);
-        if (!fs.statSync(sourceFile).isFile()) {
-            throw new Error('sourceFile is not a file');
-        }
-        // create the tool dir
-        const destFolder = yield _createToolPath(tool, version, arch);
-        // copy instead of move. move can fail on Windows due to
-        // anti-virus software having an open handle on a file.
-        const destPath = path.join(destFolder, targetFile);
-        core.debug(`destination file ${destPath}`);
-        yield io.cp(sourceFile, destPath);
-        // write .complete
-        _completeToolPath(tool, version, arch);
-        return destFolder;
-    });
-}
-/**
- * Finds the path to a tool version in the local installed tool cache
- *
- * @param toolName      name of the tool
- * @param versionSpec   version of the tool
- * @param arch          optional arch.  defaults to arch of computer
- */
-function find(toolName, versionSpec, arch) {
-    if (!toolName) {
-        throw new Error('toolName parameter is required');
-    }
-    if (!versionSpec) {
-        throw new Error('versionSpec parameter is required');
-    }
-    arch = arch || external_os_.arch();
-    // attempt to resolve an explicit version
-    if (!isExplicitVersion(versionSpec)) {
-        const localVersions = findAllVersions(toolName, arch);
-        const match = evaluateVersions(localVersions, versionSpec);
-        versionSpec = match;
-    }
-    // check for the explicit version in the cache
-    let toolPath = '';
-    if (versionSpec) {
-        versionSpec = node_modules_semver.clean(versionSpec) || '';
-        const cachePath = external_path_.join(_getCacheDirectory(), toolName, versionSpec, arch);
-        lib_core/* debug */.Yz(`checking cache: ${cachePath}`);
-        if (external_fs_.existsSync(cachePath) && external_fs_.existsSync(`${cachePath}.complete`)) {
-            lib_core/* debug */.Yz(`Found tool in cache ${toolName} ${versionSpec} ${arch}`);
-            toolPath = cachePath;
-        }
-        else {
-            lib_core/* debug */.Yz('not found');
-        }
-    }
-    return toolPath;
-}
-/**
- * Finds the paths to all versions of a tool that are installed in the local tool cache
- *
- * @param toolName  name of the tool
- * @param arch      optional arch.  defaults to arch of computer
- */
-function findAllVersions(toolName, arch) {
-    const versions = [];
-    arch = arch || external_os_.arch();
-    const toolPath = external_path_.join(_getCacheDirectory(), toolName);
-    if (external_fs_.existsSync(toolPath)) {
-        const children = external_fs_.readdirSync(toolPath);
-        for (const child of children) {
-            if (isExplicitVersion(child)) {
-                const fullPath = external_path_.join(toolPath, child, arch || '');
-                if (external_fs_.existsSync(fullPath) && external_fs_.existsSync(`${fullPath}.complete`)) {
-                    versions.push(child);
-                }
-            }
-        }
-    }
-    return versions;
-}
-function getManifestFromRepo(owner_1, repo_1, auth_1) {
-    return tool_cache_awaiter(this, arguments, void 0, function* (owner, repo, auth, branch = 'master') {
-        let releases = [];
-        const treeUrl = `https://api.github.com/repos/${owner}/${repo}/git/trees/${branch}`;
-        const http = new httpm.HttpClient('tool-cache');
-        const headers = {};
-        if (auth) {
-            core.debug('set auth');
-            headers.authorization = auth;
-        }
-        const response = yield http.getJson(treeUrl, headers);
-        if (!response.result) {
-            return releases;
-        }
-        let manifestUrl = '';
-        for (const item of response.result.tree) {
-            if (item.path === 'versions-manifest.json') {
-                manifestUrl = item.url;
-                break;
-            }
-        }
-        headers['accept'] = 'application/vnd.github.VERSION.raw';
-        let versionsRaw = yield (yield http.get(manifestUrl, headers)).readBody();
-        if (versionsRaw) {
-            // shouldn't be needed but protects against invalid json saved with BOM
-            versionsRaw = versionsRaw.replace(/^\uFEFF/, '');
-            try {
-                releases = JSON.parse(versionsRaw);
-            }
-            catch (_a) {
-                core.debug('Invalid json');
-            }
-        }
-        return releases;
-    });
-}
-function findFromManifest(versionSpec_1, stable_1, manifest_1) {
-    return tool_cache_awaiter(this, arguments, void 0, function* (versionSpec, stable, manifest, archFilter = os.arch()) {
-        // wrap the internal impl
-        const match = yield mm._findMatch(versionSpec, stable, manifest, archFilter);
-        return match;
-    });
-}
-function _createExtractFolder(dest) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        if (!dest) {
-            // create a temp dir
-            dest = external_path_.join(_getTempDirectory(), external_crypto_.randomUUID());
-        }
-        yield lib_io/* mkdirP */.U$(dest);
-        return dest;
-    });
-}
-function _createToolPath(tool, version, arch) {
-    return tool_cache_awaiter(this, void 0, void 0, function* () {
-        const folderPath = external_path_.join(_getCacheDirectory(), tool, node_modules_semver.clean(version) || version, arch || '');
-        lib_core/* debug */.Yz(`destination ${folderPath}`);
-        const markerPath = `${folderPath}.complete`;
-        yield lib_io/* rmRF */.Yz(folderPath);
-        yield lib_io/* rmRF */.Yz(markerPath);
-        yield lib_io/* mkdirP */.U$(folderPath);
-        return folderPath;
-    });
-}
-function _completeToolPath(tool, version, arch) {
-    const folderPath = external_path_.join(_getCacheDirectory(), tool, node_modules_semver.clean(version) || version, arch || '');
-    const markerPath = `${folderPath}.complete`;
-    external_fs_.writeFileSync(markerPath, '');
-    lib_core/* debug */.Yz('finished caching tool');
-}
-/**
- * Check if version string is explicit
- *
- * @param versionSpec      version string to check
- */
-function isExplicitVersion(versionSpec) {
-    const c = node_modules_semver.clean(versionSpec) || '';
-    lib_core/* debug */.Yz(`isExplicit: ${c}`);
-    const valid = node_modules_semver.valid(c) != null;
-    lib_core/* debug */.Yz(`explicit? ${valid}`);
-    return valid;
-}
-/**
- * Get the highest satisfiying semantic version in `versions` which satisfies `versionSpec`
- *
- * @param versions        array of versions to evaluate
- * @param versionSpec     semantic version spec to satisfy
- */
-function evaluateVersions(versions, versionSpec) {
-    let version = '';
-    lib_core/* debug */.Yz(`evaluating ${versions.length} versions`);
-    versions = versions.sort((a, b) => {
-        if (node_modules_semver.gt(a, b)) {
-            return 1;
-        }
-        return -1;
-    });
-    for (let i = versions.length - 1; i >= 0; i--) {
-        const potential = versions[i];
-        const satisfied = node_modules_semver.satisfies(potential, versionSpec);
-        if (satisfied) {
-            version = potential;
-            break;
-        }
-    }
-    if (version) {
-        lib_core/* debug */.Yz(`matched: ${version}`);
-    }
-    else {
-        lib_core/* debug */.Yz('match not found');
-    }
-    return version;
-}
-/**
- * Gets RUNNER_TOOL_CACHE
- */
-function _getCacheDirectory() {
-    const cacheDirectory = process.env['RUNNER_TOOL_CACHE'] || '';
-    (0,external_assert_.ok)(cacheDirectory, 'Expected RUNNER_TOOL_CACHE to be defined');
-    return cacheDirectory;
-}
-/**
- * Gets RUNNER_TEMP
- */
-function _getTempDirectory() {
-    const tempDirectory = process.env['RUNNER_TEMP'] || '';
-    (0,external_assert_.ok)(tempDirectory, 'Expected RUNNER_TEMP to be defined');
-    return tempDirectory;
-}
-/**
- * Gets a global variable
- */
-function _getGlobal(key, defaultValue) {
-    /* eslint-disable @typescript-eslint/no-explicit-any */
-    const value = global[key];
-    /* eslint-enable @typescript-eslint/no-explicit-any */
-    return value !== undefined ? value : defaultValue;
-}
-/**
- * Returns an array of unique values.
- * @param values Values to make unique.
- */
-function _unique(values) {
-    return Array.from(new Set(values));
-}
-//# sourceMappingURL=tool-cache.js.map
-;// CONCATENATED MODULE: ./src/install.ts
-
-
-
-
-
-
-const REPO_OWNER = 'rshade';
-const REPO_NAME = 'finfocus';
-const MAX_RATE_LIMIT_RETRIES = 3;
-const BASE_RETRY_DELAY_MS = 1000;
-const MAX_RETRY_DELAY_MS = 10_000;
-const RELEASE_LOOKUP_WORKAROUNDS = 'Set github-token to authenticate the GitHub API request, ' +
-    'or pin finfocus-version (for example, v0.5.12) to skip the release lookup.';
-function getRetryDelayMs(response, attempt) {
-    const retryAfter = response.headers?.get?.('retry-after');
-    if (retryAfter) {
-        const seconds = Number(retryAfter.trim());
-        if (Number.isFinite(seconds) && seconds >= 0) {
-            return Math.min(Math.ceil(seconds * 1000), MAX_RETRY_DELAY_MS);
-        }
-        const retryDateMs = Date.parse(retryAfter);
-        if (!Number.isNaN(retryDateMs)) {
-            const deltaMs = Math.max(0, retryDateMs - Date.now());
-            return Math.min(deltaMs, MAX_RETRY_DELAY_MS);
-        }
-    }
-    return Math.min(BASE_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_RETRY_DELAY_MS);
-}
-function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-}
-/**
- * Oldest finfocus release the action installs. v0.5.0 renamed the scoring
- * plugin to scorer, and the action configures only scorer.
- */
-const MIN_FINFOCUS_VERSION = '0.5.0';
-/**
- * Minimum finfocus version that supports exit codes for budget threshold checks.
- */
-const EXIT_CODE_MIN_VERSION = '0.2.5';
-/**
- * Minimum finfocus version that answers as `pulumi-language-finfocus`, the language host
- * Pulumi 3.270+ launches for policy packs (rshade/finfocus#1917).
- */
-const LANGUAGE_HOST_MIN_VERSION = '0.5.4';
-/** finfocus versions that inputs newer than the v0.5.0 floor need. */
-const INPUT_MIN_VERSIONS = {
-    /**
-     * `cost projected --terraform-plan`. The flag exists from v0.5.2, but v0.5.2 and
-     * v0.5.3 print plain text instead of JSON for a plan with no changes.
-     */
-    'terraform-plan-json': '0.5.4',
-    /** `cost push` (rshade/finfocus#2360). */
-    'push-costs': '0.5.12',
-};
-/** What `getFinfocusVersion` returns when `finfocus --version` cannot be read. */
-const UNKNOWN_VERSION = '0.0.0';
-/**
- * Get the installed finfocus version by running `finfocus --version`.
- * Returns '0.0.0' if version cannot be determined.
- */
-async function getFinfocusVersion() {
-    try {
-        const output = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
-            ignoreReturnCode: true,
-            silent: true,
-        });
-        // Parse "finfocus v0.2.5" or "finfocus 0.2.5" format
-        const match = output.stdout.match(/v?(\d+\.\d+\.\d+)/);
-        return match ? match[1] : UNKNOWN_VERSION;
-    }
-    catch {
-        return UNKNOWN_VERSION;
-    }
-}
-/**
- * Check if the given version supports exit codes for budget threshold checks.
- * Requires finfocus v0.2.5 or higher.
- */
-function supportsExitCodes(version) {
-    return compareVersions(version, EXIT_CODE_MIN_VERSION) >= 0;
-}
-/**
- * Check if the given version can serve as the `pulumi-language-finfocus` language host.
- * Older binaries fail when Pulumi launches them under that name, so the policy pack
- * must not contain the entry for them. Accepts an optional leading "v".
- */
-function supportsLanguageHost(version) {
-    return isAtLeastVersion(version, LANGUAGE_HOST_MIN_VERSION);
-}
-/** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
-function versionedInputsInUse(config) {
-    const inputs = [];
-    if (config.terraformPlanJsonPath) {
-        inputs.push('terraform-plan-json');
-    }
-    if (config.pushCosts) {
-        inputs.push('push-costs');
-    }
-    return inputs;
-}
-/** The error for an input the installed finfocus is too old for, or undefined. */
-function inputVersionError(input, version) {
-    const minimum = INPUT_MIN_VERSIONS[input];
-    if (isAtLeastVersion(version, minimum)) {
-        return undefined;
-    }
-    const installed = version.replace(/^v/, '');
-    const found = installed === UNKNOWN_VERSION
-        ? ', and the installed finfocus version could not be read.'
-        : ` (installed v${installed}).`;
-    return (`${input} needs finfocus v${minimum} or later${found} ` +
-        `Set finfocus-version to latest or v${minimum}+.`);
-}
-/**
- * Whether `version` (as `getFinfocusVersion` returns it, optionally with a
- * leading "v") is `min` or later. A version that does not parse is never at
- * least `min`, so callers treat an unknown binary as the oldest supported one.
- */
-function isAtLeastVersion(version, min) {
-    const normalized = version.replace(/^v/, '');
-    if (!/^\d+\.\d+\.\d+$/.test(normalized)) {
-        return false;
-    }
-    return compareVersions(normalized, min) >= 0;
-}
-/**
- * Compare two semantic versions.
- * @returns -1 if a < b, 0 if a == b, 1 if a > b
- */
-function compareVersions(a, b) {
-    const [aMajor, aMinor, aPatch] = a.split('.').map(Number);
-    const [bMajor, bMinor, bPatch] = b.split('.').map(Number);
-    if (aMajor > bMajor)
-        return 1;
-    if (aMajor < bMajor)
-        return -1;
-    if (aMinor > bMinor)
-        return 1;
-    if (aMinor < bMinor)
-        return -1;
-    if (aPatch > bPatch)
-        return 1;
-    if (aPatch < bPatch)
-        return -1;
-    return 0;
-}
-/**
- * Check if a tag name matches the stable CLI release pattern (v<major>.<minor>.<patch>).
- * Excludes prefixed tags like kubernetes-v*, scorer-v*, and other non-CLI tags.
- */
-function isStableCliRelease(tagName) {
-    return /^v\d+\.\d+\.\d+$/.test(tagName);
-}
-class Installer {
-    async install(version, config) {
-        const debug = config?.debug === true;
-        const platform = this.getPlatform();
-        const arch = this.getArch();
-        if (debug) {
-            lib_core/* info */.pq(`=== Installer: Starting installation ===`);
-            lib_core/* info */.pq(`  Requested version: ${version}`);
-            lib_core/* info */.pq(`  Detected OS platform: ${external_os_.platform()}`);
-            lib_core/* info */.pq(`  Detected OS arch: ${external_os_.arch()}`);
-            lib_core/* info */.pq(`  Mapped platform: ${platform}`);
-            lib_core/* info */.pq(`  Mapped arch: ${arch}`);
-        }
-        else {
-            lib_core/* info */.pq(`Installing finfocus (${version})...`);
-        }
-        const token = config?.githubToken?.trim() || undefined;
-        const resolvedVersion = await this.resolveVersion(version, debug, token);
-        if (debug)
-            lib_core/* info */.pq(`  Resolved version: ${resolvedVersion}`);
-        if (compareVersions(resolvedVersion, MIN_FINFOCUS_VERSION) < 0) {
-            throw new Error(`finfocus ${resolvedVersion} is not supported. finfocus-action needs finfocus ` +
-                `v${MIN_FINFOCUS_VERSION} or later; set finfocus-version to latest or a newer release.`);
-        }
-        if (debug)
-            lib_core/* info */.pq(`=== Checking tool cache ===`);
-        const cached = find('finfocus', resolvedVersion, arch);
-        if (cached) {
-            if (debug) {
-                lib_core/* info */.pq(`  Cache HIT: Found finfocus at ${cached}`);
-                lib_core/* info */.pq(`  Binary path: ${external_path_.join(cached, this.getBinaryName())}`);
-            }
-            lib_core/* addPath */.fM(cached);
-            await this.verifyInstallation(debug);
-            return external_path_.join(cached, this.getBinaryName());
-        }
-        if (debug)
-            lib_core/* info */.pq(`  Cache MISS: Will download`);
-        const ext = platform === 'windows' ? 'zip' : 'tar.gz';
-        const assetName = `finfocus-v${resolvedVersion}-${platform}-${arch}.${ext}`;
-        const downloadUrl = `https://github.com/${REPO_OWNER}/${REPO_NAME}/releases/download/v${resolvedVersion}/${assetName}`;
-        if (debug) {
-            lib_core/* info */.pq(`=== Download Details ===`);
-            lib_core/* info */.pq(`  Asset name: ${assetName}`);
-            lib_core/* info */.pq(`  Download URL: ${downloadUrl}`);
-        }
-        let downloadPath;
-        try {
-            if (debug)
-                lib_core/* info */.pq(`  Starting download...`);
-            const downloadStart = Date.now();
-            downloadPath = await downloadTool(downloadUrl);
-            if (debug) {
-                lib_core/* info */.pq(`  Download completed in ${Date.now() - downloadStart}ms`);
-                lib_core/* info */.pq(`  Downloaded to: ${downloadPath}`);
-                const downloadStats = external_fs_.statSync(downloadPath);
-                lib_core/* info */.pq(`  Downloaded file size: ${downloadStats.size} bytes`);
-            }
-        }
-        catch (err) {
-            lib_core/* error */.z3(`  Download FAILED`);
-            throw new Error(`Failed to download finfocus from ${downloadUrl}. ` +
-                `Check if version ${resolvedVersion} exists and has ${assetName} asset. ` +
-                `Error: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-        }
-        let extractPath;
-        try {
-            if (debug) {
-                lib_core/* info */.pq(`=== Extracting archive ===`);
-                lib_core/* info */.pq(`  Archive type: ${ext}`);
-            }
-            const extractStart = Date.now();
-            if (platform === 'windows') {
-                extractPath = await extractZip(downloadPath);
-            }
-            else {
-                extractPath = await extractTar(downloadPath);
-            }
-            if (debug) {
-                lib_core/* info */.pq(`  Extraction completed in ${Date.now() - extractStart}ms`);
-                lib_core/* info */.pq(`  Extracted to: ${extractPath}`);
-                const extractedFiles = external_fs_.readdirSync(extractPath);
-                lib_core/* info */.pq(`  Extracted files: ${extractedFiles.join(', ')}`);
-            }
-        }
-        catch (err) {
-            lib_core/* error */.z3(`  Extraction FAILED`);
-            throw new Error(`Failed to extract finfocus archive. Error: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
-        }
-        if (debug)
-            lib_core/* info */.pq(`=== Caching binary ===`);
-        const cachedPath = await cacheDir(extractPath, 'finfocus', resolvedVersion, arch);
-        lib_core/* addPath */.fM(cachedPath);
-        const binaryPath = external_path_.join(cachedPath, this.getBinaryName());
-        if (platform !== 'windows') {
-            await lib_exec/* exec */.m('chmod', ['+x', binaryPath], { silent: !debug });
-        }
-        await this.verifyInstallation(debug);
-        if (debug) {
-            lib_core/* info */.pq(`=== Installation complete ===`);
-            lib_core/* info */.pq(`  Final binary path: ${binaryPath}`);
-        }
-        return binaryPath;
-    }
-    async verifyInstallation(debug) {
-        if (debug)
-            lib_core/* info */.pq(`=== Verifying installation ===`);
-        try {
-            if (debug)
-                lib_core/* info */.pq(`  Running: finfocus --version`);
-            const output = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
-                silent: !debug,
-                ignoreReturnCode: true,
-            });
-            if (debug) {
-                lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
-                lib_core/* info */.pq(`  Stdout: ${output.stdout.trim()}`);
-            }
-            if (output.exitCode !== 0) {
-                lib_core/* warning */.$e(`  finfocus --version returned non-zero exit code: ${output.exitCode}`);
-            }
-            else if (debug) {
-                lib_core/* info */.pq(`  Verification successful`);
-            }
-        }
-        catch (err) {
-            if (debug)
-                lib_core/* warning */.$e(`  Verification FAILED: ${err instanceof Error ? err.message : String(err)}`);
-        }
-        if (debug) {
-            lib_core/* info */.pq(`  Checking PATH for finfocus...`);
-            try {
-                const whichOutput = await lib_exec/* getExecOutput */.H('which', ['finfocus'], {
-                    silent: true,
-                    ignoreReturnCode: true,
-                });
-                lib_core/* info */.pq(`  which finfocus: ${whichOutput.stdout.trim() || '(not found)'}`);
-            }
-            catch {
-                lib_core/* info */.pq(`  which command failed`);
-            }
-        }
-    }
-    async resolveVersion(version, debug, githubToken) {
-        if (version !== 'latest') {
-            return version.replace(/^v/, '');
-        }
-        if (debug)
-            lib_core/* info */.pq(`=== Resolving 'latest' version ===`);
-        const apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=100`;
-        let useAuth = Boolean(githubToken);
-        let didFallbackAnonymous = false;
-        let rateLimitRetries = 0;
-        if (debug) {
-            lib_core/* info */.pq(`  github-token: ${useAuth ? '[PROVIDED]' : '[EMPTY]'}`);
-        }
-        let response;
-        for (;;) {
-            const headers = {
-                Accept: 'application/vnd.github.v3+json',
-                'User-Agent': 'finfocus-action',
-            };
-            if (useAuth && githubToken) {
-                headers.Authorization = `Bearer ${githubToken}`;
-            }
-            response = await fetch(apiUrl, { headers });
-            if (response.status === 401 && useAuth && !didFallbackAnonymous) {
-                lib_core/* warning */.$e('GitHub API returned 401 for the configured github-token; retrying release lookup without authentication.');
-                useAuth = false;
-                didFallbackAnonymous = true;
-                continue;
-            }
-            if ((response.status === 403 || response.status === 429) &&
-                rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
-                const delayMs = getRetryDelayMs(response, rateLimitRetries);
-                rateLimitRetries += 1;
-                lib_core/* warning */.$e(`GitHub API returned ${response.status} (${response.statusText}); retrying release lookup ` +
-                    `(${rateLimitRetries}/${MAX_RATE_LIMIT_RETRIES}) in ${delayMs}ms.`);
-                await sleep(delayMs);
-                continue;
-            }
-            break;
-        }
-        if (!response.ok) {
-            throw new Error(`Failed to fetch releases: ${response.status} ${response.statusText}. ${RELEASE_LOOKUP_WORKAROUNDS}`);
-        }
-        const releases = (await response.json());
-        if (debug) {
-            lib_core/* info */.pq(`  Total releases fetched: ${releases.length}`);
-        }
-        // Filter to stable CLI releases (not prefixed, not prerelease/draft)
-        const stableReleases = releases.filter((r) => isStableCliRelease(r.tag_name) && !r.prerelease && !r.draft);
-        if (stableReleases.length === 0) {
-            throw new Error(`No stable release found matching v<major>.<minor>.<patch> pattern in the first 100 releases`);
-        }
-        // Sort by semantic version (descending) to get the highest version
-        stableReleases.sort((a, b) => {
-            const aVersion = a.tag_name.replace(/^v/, '');
-            const bVersion = b.tag_name.replace(/^v/, '');
-            return compareVersions(bVersion, aVersion); // b - a for descending order
-        });
-        const latestRelease = stableReleases[0];
-        if (debug) {
-            lib_core/* info */.pq(`  Stable releases found: ${stableReleases.length}`);
-            lib_core/* info */.pq(`  Selected tag_name: ${latestRelease.tag_name}`);
-        }
-        return latestRelease.tag_name.replace(/^v/, '');
-    }
-    getPlatform() {
-        const p = external_os_.platform();
-        if (p === 'win32')
-            return 'windows';
-        if (p === 'darwin')
-            return 'macos';
-        return p;
-    }
-    getArch() {
-        const a = external_os_.arch();
-        if (a === 'x64')
-            return 'amd64';
-        if (a === 'arm64')
-            return 'arm64';
-        return a;
-    }
-    getBinaryName() {
-        return external_os_.platform() === 'win32' ? 'finfocus.exe' : 'finfocus';
-    }
-}
-
+// EXTERNAL MODULE: ./src/install.ts + 6 modules
+var install = __nccwpck_require__(8638);
 ;// CONCATENATED MODULE: ./src/cost-push.ts
 
 
@@ -38131,18 +38274,18 @@ async function runCostPush(config) {
     if (cwd && !external_fs_.existsSync(cwd)) {
         throw new Error(`pulumi-project-dir "${cwd}" does not exist.`);
     }
-    const { exitCode, stdout, stderr } = await lib_exec/* getExecOutput */.H('finfocus', costPushArgs(config), {
+    const { exitCode, stdout, stderr } = await main_exec/* getExecOutput */.H('finfocus', costPushArgs(config), {
         cwd,
         ignoreReturnCode: true,
         silent: !config.debug,
     });
     const result = parseCostPushResult(stdout);
     if (result) {
-        lib_core/* setOutput */.uH('cost-push-result', JSON.stringify(result));
-        costPushLines(result).forEach((line) => lib_core/* info */.pq(line));
+        main_core/* setOutput */.uH('cost-push-result', JSON.stringify(result));
+        costPushLines(result).forEach((line) => main_core/* info */.pq(line));
         const coverageWarning = costPushCoverageWarning(result);
         if (coverageWarning) {
-            lib_core/* warning */.$e(coverageWarning);
+            main_core/* warning */.$e(coverageWarning);
         }
     }
     if (exitCode !== 0) {
@@ -38154,93 +38297,8 @@ async function runCostPush(config) {
     return result;
 }
 
-;// CONCATENATED MODULE: ./src/budget-alerts.ts
-
-
-/**
- * One alert at 100% of the budget. finfocus `cost projected` compares the
- * plan's projected monthly cost with each alert, so this fails
- * `fail-on-budget-breach` only when the projected cost reaches `budget-amount`.
- */
-const DEFAULT_BUDGET_ALERTS = Object.freeze([
-    { threshold: 100, type: 'actual' },
-]);
-/**
- * First finfocus release that evaluates `forecasted` alerts on a projected plan
- * without extrapolating from the day of the month (rshade/finfocus#2271).
- */
-const FORECASTED_ALERTS_FIXED_VERSION = '0.5.11';
-/** finfocus rejects a config whose alert threshold is above 1000 percent. */
-const MAX_THRESHOLD_PERCENT = 1000;
-function defaults() {
-    return DEFAULT_BUDGET_ALERTS.map((alert) => ({ ...alert }));
-}
-/**
- * Parses the `budget-alerts` input. Empty input gives the default; invalid
- * entries are dropped with a warning, and input with no valid entry falls back
- * to the default with a warning. A caller that parses the input again can pass
- * a no-op `onWarning` so the same warning is not repeated.
- */
-function parseBudgetAlerts(alertsInput, onWarning = lib_core/* warning */.$e) {
-    if (!alertsInput || alertsInput.trim() === '') {
-        return defaults();
-    }
-    let parsed;
-    try {
-        parsed = JSON.parse(alertsInput);
-    }
-    catch (err) {
-        onWarning(`Failed to parse budget alerts JSON: ${err instanceof Error ? err.message : String(err)}. Using default alerts.`);
-        return defaults();
-    }
-    if (!Array.isArray(parsed)) {
-        onWarning('Budget alerts must be an array. Using default alerts.');
-        return defaults();
-    }
-    const validAlerts = parsed.filter((entry) => {
-        if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-            onWarning(`Budget alert ${JSON.stringify(entry)} is not an alert object. Skipping.`);
-            return false;
-        }
-        const alert = entry;
-        if (typeof alert.threshold !== 'number' ||
-            !Number.isFinite(alert.threshold) ||
-            alert.threshold <= 0 ||
-            alert.threshold > MAX_THRESHOLD_PERCENT) {
-            onWarning(`Invalid alert threshold: ${alert.threshold}. Use a percentage above 0 and at most ${MAX_THRESHOLD_PERCENT}. Skipping.`);
-            return false;
-        }
-        if (alert.type !== 'actual' && alert.type !== 'forecasted') {
-            onWarning(`Invalid alert type: ${alert.type}. Must be "actual" or "forecasted". Skipping.`);
-            return false;
-        }
-        return true;
-    });
-    if (validAlerts.length === 0) {
-        onWarning('No valid alerts found. Using default alerts.');
-        return defaults();
-    }
-    return validAlerts.map(({ threshold, type }) => ({ threshold, type }));
-}
-/**
- * The warning for a `forecasted` alert under `fail-on-budget-breach` when the
- * installed finfocus predates v0.5.11. Those releases treat the projected
- * monthly cost as month-to-date spend and extrapolate it by the day of the
- * month, so the gate can fail a plan that is under budget.
- */
-function forecastedAlertWarning(alerts, failOnBudgetBreach, finfocusVersion) {
-    if (!failOnBudgetBreach || !alerts.some((alert) => alert.type === 'forecasted')) {
-        return undefined;
-    }
-    if (isAtLeastVersion(finfocusVersion, FORECASTED_ALERTS_FIXED_VERSION)) {
-        return undefined;
-    }
-    return (`budget-alerts has a "forecasted" alert and fail-on-budget-breach is on. finfocus ` +
-        `${finfocusVersion} forecasts a plan's projected cost from the day of the month, so the ` +
-        `gate can fail a plan that is under budget. Use finfocus v${FORECASTED_ALERTS_FIXED_VERSION} ` +
-        `or later, or an "actual" alert.`);
-}
-
+// EXTERNAL MODULE: ./src/budget-alerts.ts
+var budget_alerts = __nccwpck_require__(9128);
 ;// CONCATENATED MODULE: ./src/scoring.ts
 /**
  * The only scoring plugin the action configures. finfocus v0.5.0 renamed the
@@ -38298,6 +38356,8 @@ function failedScoringWarnings(report) {
     return scoring.warnings ?? [];
 }
 
+// EXTERNAL MODULE: external "path"
+var external_path_ = __nccwpck_require__(6928);
 ;// CONCATENATED MODULE: ./src/plugin-specs.ts
 /**
  * Plugin specifiers accepted by `finfocus plugin install` (finfocus v0.4.0+).
@@ -38405,13 +38465,13 @@ class PluginManager {
         const debug = config?.debug === true;
         let installEnv = pluginInstallEnv(config?.githubToken);
         if (debug) {
-            lib_core/* info */.pq(`=== PluginManager: Starting plugin installation ===`);
-            lib_core/* info */.pq(`  Plugins to install: [${plugins.map((p) => `"${p}"`).join(', ')}]`);
+            main_core/* info */.pq(`=== PluginManager: Starting plugin installation ===`);
+            main_core/* info */.pq(`  Plugins to install: [${plugins.map((p) => `"${p}"`).join(', ')}]`);
         }
         const requested = plugins.map((plugin) => plugin.trim()).filter((plugin) => plugin.length > 0);
         if (requested.length === 0) {
             if (debug)
-                lib_core/* info */.pq(`  No plugins to install`);
+                main_core/* info */.pq(`  No plugins to install`);
             return;
         }
         const registryNames = await this.availablePluginNames(debug);
@@ -38420,69 +38480,69 @@ class PluginManager {
         }
         const pluginDir = external_path_.join(external_os_.homedir(), '.finfocus', 'plugins');
         if (debug) {
-            lib_core/* info */.pq(`  Plugin directory: ${pluginDir}`);
-            lib_core/* info */.pq(`  Plugin directory exists: ${external_fs_.existsSync(pluginDir)}`);
+            main_core/* info */.pq(`  Plugin directory: ${pluginDir}`);
+            main_core/* info */.pq(`  Plugin directory exists: ${external_fs_.existsSync(pluginDir)}`);
         }
         for (let i = 0; i < requested.length; i++) {
             const trimmedPlugin = requested[i];
             if (debug)
-                lib_core/* info */.pq(`=== Installing plugin ${i + 1}/${requested.length}: "${trimmedPlugin}" ===`);
+                main_core/* info */.pq(`=== Installing plugin ${i + 1}/${requested.length}: "${trimmedPlugin}" ===`);
             else
-                lib_core/* info */.pq(`Installing finfocus plugin: "${trimmedPlugin}"`);
+                main_core/* info */.pq(`Installing finfocus plugin: "${trimmedPlugin}"`);
             // We avoid the progress bar in logs by using silent mode in exec
             const args = ['plugin', 'install', trimmedPlugin];
             if (debug)
-                lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+                main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
             try {
                 const installStart = Date.now();
                 const options = { silent: !debug, ignoreReturnCode: true };
-                let output = await lib_exec/* getExecOutput */.H('finfocus', args, installEnv ? { ...options, env: installEnv } : options);
+                let output = await main_exec/* getExecOutput */.H('finfocus', args, installEnv ? { ...options, env: installEnv } : options);
                 if (installEnv && output.exitCode !== 0 && tokenRejected(output.stderr)) {
-                    lib_core/* warning */.$e(`GitHub rejected github-token while installing ${trimmedPlugin} (HTTP 401). Retrying without it.`);
+                    main_core/* warning */.$e(`GitHub rejected github-token while installing ${trimmedPlugin} (HTTP 401). Retrying without it.`);
                     installEnv = undefined;
-                    output = await lib_exec/* getExecOutput */.H('finfocus', args, options);
+                    output = await main_exec/* getExecOutput */.H('finfocus', args, options);
                 }
                 if (debug) {
-                    lib_core/* info */.pq(`  Installation took: ${Date.now() - installStart}ms`);
-                    lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
-                    lib_core/* info */.pq(`  Stdout length: ${output.stdout.length} chars`);
+                    main_core/* info */.pq(`  Installation took: ${Date.now() - installStart}ms`);
+                    main_core/* info */.pq(`  Exit code: ${output.exitCode}`);
+                    main_core/* info */.pq(`  Stdout length: ${output.stdout.length} chars`);
                     if (output.stdout) {
-                        lib_core/* info */.pq(`  Stdout:\n${output.stdout}`);
+                        main_core/* info */.pq(`  Stdout:\n${output.stdout}`);
                     }
                     if (output.stderr) {
-                        lib_core/* info */.pq(`  Stderr:\n${output.stderr}`);
+                        main_core/* info */.pq(`  Stderr:\n${output.stderr}`);
                     }
                 }
                 if (output.exitCode !== 0) {
-                    lib_core/* error */.z3(`  Plugin installation FAILED with exit code ${output.exitCode}`);
+                    main_core/* error */.z3(`  Plugin installation FAILED with exit code ${output.exitCode}`);
                     throw new Error(`Failed to install plugin ${trimmedPlugin}.\n` +
                         `Exit code: ${output.exitCode}\n` +
                         `Stderr: ${output.stderr}\n` +
                         `Stdout: ${output.stdout}`);
                 }
                 if (debug)
-                    lib_core/* info */.pq(`  Plugin "${trimmedPlugin}" installed successfully`);
+                    main_core/* info */.pq(`  Plugin "${trimmedPlugin}" installed successfully`);
             }
             catch (err) {
-                lib_core/* error */.z3(`  Plugin installation threw exception`);
-                lib_core/* error */.z3(`  Error message: ${err instanceof Error ? err.message : String(err)}`);
+                main_core/* error */.z3(`  Plugin installation threw exception`);
+                main_core/* error */.z3(`  Error message: ${err instanceof Error ? err.message : String(err)}`);
                 throw new Error(`Error installing plugin ${trimmedPlugin}: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
             }
         }
         if (debug) {
-            lib_core/* info */.pq(`=== Listing installed plugins ===`);
+            main_core/* info */.pq(`=== Listing installed plugins ===`);
             await this.listInstalledPlugins(debug);
-            lib_core/* info */.pq(`=== Checking plugin directory contents ===`);
+            main_core/* info */.pq(`=== Checking plugin directory contents ===`);
             if (external_fs_.existsSync(pluginDir)) {
                 const contents = external_fs_.readdirSync(pluginDir);
-                lib_core/* info */.pq(`  Plugin directory contents: ${contents.join(', ') || '(empty)'}`);
+                main_core/* info */.pq(`  Plugin directory contents: ${contents.join(', ') || '(empty)'}`);
             }
         }
     }
     async availablePluginNames(debug) {
         if (debug)
-            lib_core/* info */.pq(`  Running: finfocus plugin list --available --output json`);
-        const output = await lib_exec/* getExecOutput */.H('finfocus', ['plugin', 'list', '--available', '--output', 'json'], { silent: !debug, ignoreReturnCode: true });
+            main_core/* info */.pq(`  Running: finfocus plugin list --available --output json`);
+        const output = await main_exec/* getExecOutput */.H('finfocus', ['plugin', 'list', '--available', '--output', 'json'], { silent: !debug, ignoreReturnCode: true });
         if (output.exitCode !== 0) {
             throw new Error(`Failed to list registry plugins.\n` +
                 `Exit code: ${output.exitCode}\n` +
@@ -38491,25 +38551,25 @@ class PluginManager {
         }
         const names = registryNamesFromList(output.stdout);
         if (debug)
-            lib_core/* info */.pq(`  Registry plugins: ${names.join(', ')}`);
+            main_core/* info */.pq(`  Registry plugins: ${names.join(', ')}`);
         return names;
     }
     async listInstalledPlugins(debug) {
         try {
             if (debug)
-                lib_core/* info */.pq(`  Running: finfocus plugin list`);
-            const output = await lib_exec/* getExecOutput */.H('finfocus', ['plugin', 'list'], {
+                main_core/* info */.pq(`  Running: finfocus plugin list`);
+            const output = await main_exec/* getExecOutput */.H('finfocus', ['plugin', 'list'], {
                 silent: !debug,
                 ignoreReturnCode: true,
             });
             if (debug) {
-                lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
-                lib_core/* info */.pq(`  Stdout:\n${output.stdout || '(empty)'}`);
+                main_core/* info */.pq(`  Exit code: ${output.exitCode}`);
+                main_core/* info */.pq(`  Stdout:\n${output.stdout || '(empty)'}`);
             }
         }
         catch (err) {
             if (debug)
-                lib_core/* warning */.$e(`  Could not list plugins: ${err instanceof Error ? err.message : String(err)}`);
+                main_core/* warning */.$e(`  Could not list plugins: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
 }
@@ -38579,7 +38639,7 @@ function sumCarbonFootprint(resources, warn = true) {
                 const reason = Number.isFinite(footprint.value) && footprint.value >= 0
                     ? `unrecognized unit "${footprint.unit}"`
                     : 'invalid value';
-                lib_core/* warning */.$e(`Skipping carbon footprint of ${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}: ${reason} (value ${footprint.value}, unit "${footprint.unit}")`);
+                main_core/* warning */.$e(`Skipping carbon footprint of ${resource.resourceType ?? 'resource'} ${resource.resourceId ?? ''}: ${reason} (value ${footprint.value}, unit "${footprint.unit}")`);
             }
             continue;
         }
@@ -38609,27 +38669,27 @@ class Analyzer {
         const isTerraformState = input.kind === 'terraform-state';
         const label = INPUT_LABELS[input.kind];
         if (isTerraformState && external_fs_.existsSync(planPath)) {
-            lib_core/* warning */.$e(`Both pulumi-plan-json ("${planPath}") and terraform-state ("${inputPath}") ` +
+            main_core/* warning */.$e(`Both pulumi-plan-json ("${planPath}") and terraform-state ("${inputPath}") ` +
                 `are present; finfocus treats them as mutually exclusive. Using --terraform-state.`);
         }
         if (debug) {
-            lib_core/* info */.pq(`=== Analyzer: Running cost analysis ===`);
-            lib_core/* info */.pq(`  Input file path: ${inputPath} (${input.flag})`);
-            lib_core/* info */.pq(`  Absolute path: ${external_path_.resolve(inputPath)}`);
+            main_core/* info */.pq(`=== Analyzer: Running cost analysis ===`);
+            main_core/* info */.pq(`  Input file path: ${inputPath} (${input.flag})`);
+            main_core/* info */.pq(`  Absolute path: ${external_path_.resolve(inputPath)}`);
         }
         if (!external_fs_.existsSync(inputPath)) {
-            lib_core/* error */.z3(`  Input file NOT FOUND: ${inputPath}`);
+            main_core/* error */.z3(`  Input file NOT FOUND: ${inputPath}`);
             if (debug) {
-                lib_core/* info */.pq(`  Current working directory: ${process.cwd()}`);
-                lib_core/* info */.pq(`  Directory contents:`);
+                main_core/* info */.pq(`  Current working directory: ${process.cwd()}`);
+                main_core/* info */.pq(`  Directory contents:`);
                 const files = external_fs_.readdirSync('.');
                 for (const file of files) {
                     try {
                         const stat = external_fs_.statSync(file);
-                        lib_core/* info */.pq(`    ${file} (${stat.isDirectory() ? 'directory' : stat.size + ' bytes'})`);
+                        main_core/* info */.pq(`    ${file} (${stat.isDirectory() ? 'directory' : stat.size + ' bytes'})`);
                     }
                     catch {
-                        lib_core/* info */.pq(`    ${file} (stat failed)`);
+                        main_core/* info */.pq(`    ${file} (stat failed)`);
                     }
                 }
             }
@@ -38637,27 +38697,27 @@ class Analyzer {
         }
         const planStats = external_fs_.statSync(inputPath);
         if (debug) {
-            lib_core/* info */.pq(`  Input file size: ${planStats.size} bytes`);
-            lib_core/* info */.pq(`  Input file modified: ${planStats.mtime.toISOString()}`);
+            main_core/* info */.pq(`  Input file size: ${planStats.size} bytes`);
+            main_core/* info */.pq(`  Input file modified: ${planStats.mtime.toISOString()}`);
         }
         if (planStats.size === 0) {
-            lib_core/* error */.z3(`  Input file is EMPTY`);
+            main_core/* error */.z3(`  Input file is EMPTY`);
             throw new Error(`${label} is empty: ${inputPath}`);
         }
         const planContent = external_fs_.readFileSync(inputPath, 'utf8');
         if (debug) {
-            lib_core/* info */.pq(`  Input file content length: ${planContent.length} chars`);
+            main_core/* info */.pq(`  Input file content length: ${planContent.length} chars`);
         }
         let parsedInput;
         try {
             parsedInput = JSON.parse(planContent);
             if (debug)
-                lib_core/* info */.pq(`  Input file is valid JSON`);
+                main_core/* info */.pq(`  Input file is valid JSON`);
         }
         catch (parseErr) {
             const reason = (0,errors/* jsonErrorWithoutExcerpt */.UY)(parseErr);
-            lib_core/* error */.z3(`  Input file is NOT valid JSON`);
-            lib_core/* error */.z3(`  JSON parse error: ${reason}`);
+            main_core/* error */.z3(`  Input file is NOT valid JSON`);
+            main_core/* error */.z3(`  JSON parse error: ${reason}`);
             if (input.kind === 'terraform-plan') {
                 throw new Error(`Terraform plan file ${inputPath} is not JSON. Pass the output of ` +
                     '`terraform show -json tfplan` (or `tofu show -json tfplan`), not the binary plan file.', { cause: parseErr });
@@ -38675,34 +38735,34 @@ class Analyzer {
             args.push('--utilization', config.utilizationRate);
         }
         if (debug) {
-            lib_core/* info */.pq(`=== Running finfocus command ===`);
-            lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+            main_core/* info */.pq(`=== Running finfocus command ===`);
+            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
         }
         const analysisStart = Date.now();
-        const output = await lib_exec/* getExecOutput */.H('finfocus', args, {
+        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
             silent: !debug,
             ignoreReturnCode: true,
         });
         if (debug) {
-            lib_core/* info */.pq(`  Execution took: ${Date.now() - analysisStart}ms`);
-            lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
-            lib_core/* info */.pq(`  Stdout length: ${output.stdout.length} chars`);
-            lib_core/* info */.pq(`  Stderr length: ${output.stderr.length} chars`);
+            main_core/* info */.pq(`  Execution took: ${Date.now() - analysisStart}ms`);
+            main_core/* info */.pq(`  Exit code: ${output.exitCode}`);
+            main_core/* info */.pq(`  Stdout length: ${output.stdout.length} chars`);
+            main_core/* info */.pq(`  Stderr length: ${output.stderr.length} chars`);
             if (output.stdout) {
                 if (output.stdout.length < 5000) {
-                    lib_core/* info */.pq(`  Stdout:\n${output.stdout}`);
+                    main_core/* info */.pq(`  Stdout:\n${output.stdout}`);
                 }
                 else {
-                    lib_core/* info */.pq(`  Stdout (first 2000 chars):\n${output.stdout.substring(0, 2000)}`);
-                    lib_core/* info */.pq(`  ... (truncated, total ${output.stdout.length} chars)`);
+                    main_core/* info */.pq(`  Stdout (first 2000 chars):\n${output.stdout.substring(0, 2000)}`);
+                    main_core/* info */.pq(`  ... (truncated, total ${output.stdout.length} chars)`);
                 }
             }
             if (output.stderr) {
-                lib_core/* info */.pq(`  Stderr:\n${output.stderr}`);
+                main_core/* info */.pq(`  Stderr:\n${output.stderr}`);
             }
         }
         if (output.exitCode !== 0) {
-            lib_core/* error */.z3(`  finfocus command FAILED with exit code ${output.exitCode}`);
+            main_core/* error */.z3(`  finfocus command FAILED with exit code ${output.exitCode}`);
             const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
             if (envelope) {
                 throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
@@ -38712,18 +38772,18 @@ class Analyzer {
                 `Stdout: ${output.stdout}`);
         }
         if (debug)
-            lib_core/* info */.pq(`=== Parsing analysis output ===`);
+            main_core/* info */.pq(`=== Parsing analysis output ===`);
         try {
             const parsed = JSON.parse(output.stdout);
             // Handle wrapped format (finfocus v0.2.4+) where output is wrapped in "finfocus" key
             // Also maintain backward compatibility with unwrapped format
             const report = (parsed.finfocus ? parsed.finfocus : parsed);
             if (debug) {
-                lib_core/* info */.pq(`  Parsed successfully`);
-                lib_core/* info */.pq(`  Format: ${parsed.finfocus ? 'wrapped' : 'unwrapped'}`);
-                lib_core/* info */.pq(`  Report fields: ${Object.keys(report).join(', ')}`);
-                lib_core/* info */.pq(`  projected_monthly_cost: ${report.projected_monthly_cost}`);
-                lib_core/* info */.pq(`  currency: ${report.currency}`);
+                main_core/* info */.pq(`  Parsed successfully`);
+                main_core/* info */.pq(`  Format: ${parsed.finfocus ? 'wrapped' : 'unwrapped'}`);
+                main_core/* info */.pq(`  Report fields: ${Object.keys(report).join(', ')}`);
+                main_core/* info */.pq(`  projected_monthly_cost: ${report.projected_monthly_cost}`);
+                main_core/* info */.pq(`  currency: ${report.currency}`);
                 if (report.diff) {
                     let diffChange;
                     if ((0,types/* isV041Diff */.k)(report.diff)) {
@@ -38732,15 +38792,15 @@ class Analyzer {
                     else {
                         diffChange = report.diff.monthly_cost_change;
                     }
-                    lib_core/* info */.pq(`  diff change: ${diffChange}`);
+                    main_core/* info */.pq(`  diff change: ${diffChange}`);
                 }
             }
             return report;
         }
         catch (err) {
-            lib_core/* error */.z3(`  Failed to parse finfocus output as JSON`);
-            lib_core/* error */.z3(`  Parse error: ${err instanceof Error ? err.message : String(err)}`);
-            lib_core/* error */.z3(`  Raw output (first 1000 chars): ${output.stdout.substring(0, 1000)}`);
+            main_core/* error */.z3(`  Failed to parse finfocus output as JSON`);
+            main_core/* error */.z3(`  Parse error: ${err instanceof Error ? err.message : String(err)}`);
+            main_core/* error */.z3(`  Raw output (first 1000 chars): ${output.stdout.substring(0, 1000)}`);
             throw new Error(`Failed to parse finfocus JSON output.\n` +
                 `Error: ${err instanceof Error ? err.message : String(err)}\n` +
                 `Raw output: ${output.stdout.substring(0, 500)}...`, { cause: err });
@@ -38784,15 +38844,15 @@ class Analyzer {
         }
         const args = recommendationArgs(input, config);
         if (debug) {
-            lib_core/* info */.pq(`=== Running finfocus recommendations command ===`);
-            lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+            main_core/* info */.pq(`=== Running finfocus recommendations command ===`);
+            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
         }
-        const output = await lib_exec/* getExecOutput */.H('finfocus', args, {
+        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
             silent: !debug,
             ignoreReturnCode: true,
         });
         if (output.exitCode !== 0) {
-            lib_core/* warning */.$e(`finfocus recommendations failed with exit code ${output.exitCode}: ${output.stderr}`);
+            main_core/* warning */.$e(`finfocus recommendations failed with exit code ${output.exitCode}: ${output.stderr}`);
             // Return empty recommendations instead of failing
             return {
                 summary: {
@@ -38808,16 +38868,16 @@ class Analyzer {
             const parsed = JSON.parse(output.stdout);
             const report = hideDismissedRecommendations(parsed.finfocus ?? parsed, config);
             for (const warning of failedScoringWarnings(report)) {
-                lib_core/* warning */.$e(`finfocus scoring: ${warning}`);
+                main_core/* warning */.$e(`finfocus scoring: ${warning}`);
             }
             if (debug) {
-                lib_core/* info */.pq(`  Parsed recommendations successfully`);
-                lib_core/* info */.pq(`  Total recommendations: ${report.summary.total_count}`);
+                main_core/* info */.pq(`  Parsed recommendations successfully`);
+                main_core/* info */.pq(`  Total recommendations: ${report.summary.total_count}`);
             }
             return report;
         }
         catch (err) {
-            lib_core/* warning */.$e(`Failed to parse finfocus recommendations output: ${err instanceof Error ? err.message : String(err)}`);
+            main_core/* warning */.$e(`Failed to parse finfocus recommendations output: ${err instanceof Error ? err.message : String(err)}`);
             // Return empty recommendations
             return {
                 summary: {
@@ -38842,7 +38902,7 @@ class Analyzer {
     async runActualCosts(config) {
         const debug = config?.debug === true;
         if (debug) {
-            lib_core/* info */.pq(`=== Analyzer: Running actual costs ===`);
+            main_core/* info */.pq(`=== Analyzer: Running actual costs ===`);
         }
         // Validate group-by parameter
         const validGroupByOptions = ['resource', 'type', 'provider', 'service', 'region', 'tag'];
@@ -38882,14 +38942,14 @@ class Analyzer {
         }
         args.push(...(0,display/* filterArgs */.et)(config.resourceFilters));
         if (debug) {
-            lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
         }
-        const output = await lib_exec/* getExecOutput */.H('finfocus', args, {
+        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
             silent: !debug,
             ignoreReturnCode: true,
         });
         if (output.exitCode !== 0) {
-            lib_core/* warning */.$e(`finfocus cost actual failed with exit code ${output.exitCode}: ${output.stderr}`);
+            main_core/* warning */.$e(`finfocus cost actual failed with exit code ${output.exitCode}: ${output.stderr}`);
             return {
                 total: 0,
                 currency: 'USD',
@@ -38901,7 +38961,7 @@ class Analyzer {
         try {
             const raw = JSON.parse(output.stdout);
             if (debug) {
-                lib_core/* info */.pq(`  Parsed actual costs successfully`);
+                main_core/* info */.pq(`  Parsed actual costs successfully`);
             }
             // Map raw output to ActualCostReport
             const total = raw.total ?? raw.summary?.total ?? raw.totalCost ?? 0;
@@ -38920,7 +38980,7 @@ class Analyzer {
             };
         }
         catch (err) {
-            lib_core/* warning */.$e(`Failed to parse actual cost output: ${err instanceof Error ? err.message : String(err)}`);
+            main_core/* warning */.$e(`Failed to parse actual cost output: ${err instanceof Error ? err.message : String(err)}`);
             return {
                 total: 0,
                 currency: 'USD',
@@ -38941,9 +39001,9 @@ class Analyzer {
             return undefined;
         }
         if (debug) {
-            lib_core/* info */.pq(`=== Analyzer: Running what-if cost estimate ===`);
-            lib_core/* info */.pq(`  Provider: ${spec.provider}`);
-            lib_core/* info */.pq(`  Resource type: ${spec.resource_type}`);
+            main_core/* info */.pq(`=== Analyzer: Running what-if cost estimate ===`);
+            main_core/* info */.pq(`  Provider: ${spec.provider}`);
+            main_core/* info */.pq(`  Resource type: ${spec.resource_type}`);
         }
         const args = [
             'cost',
@@ -38961,25 +39021,25 @@ class Analyzer {
         }
         args.push('--output', 'json');
         if (debug) {
-            lib_core/* info */.pq(`=== Running finfocus estimate command ===`);
-            lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
+            main_core/* info */.pq(`=== Running finfocus estimate command ===`);
+            main_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
         }
         const estimateStart = Date.now();
-        const output = await lib_exec/* getExecOutput */.H('finfocus', args, {
+        const output = await main_exec/* getExecOutput */.H('finfocus', args, {
             silent: !debug,
             ignoreReturnCode: true,
         });
         if (debug) {
-            lib_core/* info */.pq(`  Execution took: ${Date.now() - estimateStart}ms`);
-            lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
-            lib_core/* info */.pq(`  Stdout length: ${output.stdout.length} chars`);
-            lib_core/* info */.pq(`  Stderr length: ${output.stderr.length} chars`);
+            main_core/* info */.pq(`  Execution took: ${Date.now() - estimateStart}ms`);
+            main_core/* info */.pq(`  Exit code: ${output.exitCode}`);
+            main_core/* info */.pq(`  Stdout length: ${output.stdout.length} chars`);
+            main_core/* info */.pq(`  Stderr length: ${output.stderr.length} chars`);
             if (output.stderr) {
-                lib_core/* info */.pq(`  Stderr:\n${output.stderr}`);
+                main_core/* info */.pq(`  Stderr:\n${output.stderr}`);
             }
         }
         if (output.exitCode !== 0) {
-            lib_core/* error */.z3(`  finfocus estimate command FAILED with exit code ${output.exitCode}`);
+            main_core/* error */.z3(`  finfocus estimate command FAILED with exit code ${output.exitCode}`);
             const envelope = (0,errors/* parseErrorEnvelope */.aL)(output.stderr);
             if (envelope) {
                 throw new Error((0,errors/* formatEnvelopeError */.uK)(envelope, output.exitCode));
@@ -38991,15 +39051,15 @@ class Analyzer {
         try {
             const report = JSON.parse(output.stdout);
             if (debug) {
-                lib_core/* info */.pq(`  Parsed estimate successfully`);
-                lib_core/* info */.pq(`  Total change: ${report.totalChange} ${report.modified.currency}`);
-                lib_core/* info */.pq(`  Deltas: ${report.deltas.length}`);
+                main_core/* info */.pq(`  Parsed estimate successfully`);
+                main_core/* info */.pq(`  Total change: ${report.totalChange} ${report.modified.currency}`);
+                main_core/* info */.pq(`  Deltas: ${report.deltas.length}`);
             }
             return report;
         }
         catch (err) {
-            lib_core/* error */.z3(`  Failed to parse finfocus estimate output as JSON`);
-            lib_core/* error */.z3(`  Parse error: ${err instanceof Error ? err.message : String(err)}`);
+            main_core/* error */.z3(`  Failed to parse finfocus estimate output as JSON`);
+            main_core/* error */.z3(`  Parse error: ${err instanceof Error ? err.message : String(err)}`);
             throw new Error(`Failed to parse finfocus estimate JSON output.\n` +
                 `Error: ${err instanceof Error ? err.message : String(err)}\n` +
                 `Raw output: ${output.stdout.substring(0, 500)}...`, { cause: err });
@@ -39011,40 +39071,40 @@ class Analyzer {
             parsed = JSON.parse(raw);
         }
         catch (err) {
-            lib_core/* warning */.$e(`Invalid estimate-spec JSON: ${err instanceof Error ? err.message : String(err)}. ` +
+            main_core/* warning */.$e(`Invalid estimate-spec JSON: ${err instanceof Error ? err.message : String(err)}. ` +
                 `Skipping what-if estimate.`);
             return undefined;
         }
         if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            lib_core/* warning */.$e('Invalid estimate-spec: must be a JSON object. Skipping what-if estimate.');
+            main_core/* warning */.$e('Invalid estimate-spec: must be a JSON object. Skipping what-if estimate.');
             return undefined;
         }
         const spec = parsed;
         if (typeof spec.provider !== 'string' || spec.provider.trim() === '') {
-            lib_core/* warning */.$e('Invalid estimate-spec: "provider" must be a non-empty string. Skipping what-if estimate.');
+            main_core/* warning */.$e('Invalid estimate-spec: "provider" must be a non-empty string. Skipping what-if estimate.');
             return undefined;
         }
         if (typeof spec.resource_type !== 'string' || spec.resource_type.trim() === '') {
-            lib_core/* warning */.$e('Invalid estimate-spec: "resource_type" must be a non-empty string. Skipping what-if estimate.');
+            main_core/* warning */.$e('Invalid estimate-spec: "resource_type" must be a non-empty string. Skipping what-if estimate.');
             return undefined;
         }
         if (spec.properties !== undefined) {
             if (!spec.properties ||
                 typeof spec.properties !== 'object' ||
                 Array.isArray(spec.properties)) {
-                lib_core/* warning */.$e('Invalid estimate-spec: "properties" must be an object of string values. ' +
+                main_core/* warning */.$e('Invalid estimate-spec: "properties" must be an object of string values. ' +
                     'Skipping what-if estimate.');
                 return undefined;
             }
             for (const value of Object.values(spec.properties)) {
                 if (typeof value !== 'string') {
-                    lib_core/* warning */.$e('Invalid estimate-spec: "properties" values must be strings. Skipping what-if estimate.');
+                    main_core/* warning */.$e('Invalid estimate-spec: "properties" values must be strings. Skipping what-if estimate.');
                     return undefined;
                 }
             }
         }
         if (spec.region !== undefined && typeof spec.region !== 'string') {
-            lib_core/* warning */.$e('Invalid estimate-spec: "region" must be a string. Skipping what-if estimate.');
+            main_core/* warning */.$e('Invalid estimate-spec: "region" must be a string. Skipping what-if estimate.');
             return undefined;
         }
         return spec;
@@ -39106,50 +39166,50 @@ class Analyzer {
     async setupAnalyzerMode(config) {
         const debug = config?.debug === true;
         if (debug)
-            lib_core/* info */.pq(`=== Analyzer: Setting up analyzer mode ===`);
+            main_core/* info */.pq(`=== Analyzer: Setting up analyzer mode ===`);
         else
-            lib_core/* info */.pq(`Setting up finfocus analyzer mode...`);
+            main_core/* info */.pq(`Setting up finfocus analyzer mode...`);
         // 1. Get finfocus version for metadata
         let version = '0.0.0-dev';
         try {
-            const versionOutput = await lib_exec/* getExecOutput */.H('finfocus', ['--version'], {
+            const versionOutput = await main_exec/* getExecOutput */.H('finfocus', ['--version'], {
                 silent: true,
                 ignoreReturnCode: true,
             });
             version = versionOutput.stdout.trim().match(/v?[\d.]+/)?.[0] || version;
         }
         catch (e) {
-            lib_core/* debug */.Yz(`Failed to get version: ${e instanceof Error ? e.message : String(e)}`);
+            main_core/* debug */.Yz(`Failed to get version: ${e instanceof Error ? e.message : String(e)}`);
         }
         if (debug)
-            lib_core/* info */.pq(`  Using version: ${version}`);
+            main_core/* info */.pq(`  Using version: ${version}`);
         // 2. Define Policy Pack Directory
         const policyPackDir = external_path_.join(external_os_.homedir(), '.finfocus', 'analyzer');
         if (debug)
-            lib_core/* info */.pq(`  Policy Pack directory: ${policyPackDir}`);
+            main_core/* info */.pq(`  Policy Pack directory: ${policyPackDir}`);
         if (!external_fs_.existsSync(policyPackDir)) {
             if (debug)
-                lib_core/* info */.pq(`  Creating policy pack directory...`);
+                main_core/* info */.pq(`  Creating policy pack directory...`);
             external_fs_.mkdirSync(policyPackDir, { recursive: true });
         }
         // 3. Create PulumiPolicy.yaml
         const policyYamlPath = external_path_.join(policyPackDir, 'PulumiPolicy.yaml');
         if (debug)
-            lib_core/* info */.pq(`  Writing PulumiPolicy.yaml to: ${policyYamlPath}`);
+            main_core/* info */.pq(`  Writing PulumiPolicy.yaml to: ${policyYamlPath}`);
         // The runtime 'finfocus' tells Pulumi which binary names to look for (see step 4)
         const policyYamlContent = `runtime: finfocus\nname: finfocus\nversion: ${version}\n`;
         external_fs_.writeFileSync(policyYamlPath, policyYamlContent);
         // 4. Locate and Copy Binary
         const finfocusBinary = await this.findBinary('finfocus', debug);
         if (debug)
-            lib_core/* info */.pq(`  Source binary: ${finfocusBinary}`);
+            main_core/* info */.pq(`  Source binary: ${finfocusBinary}`);
         // Pulumi before 3.270 launches 'pulumi-analyzer-policy-finfocus' for the 'finfocus'
         // runtime; 3.270+ launches the language host 'pulumi-language-finfocus' instead.
         const entries = this.policyPackEntries(version);
         for (const entry of entries) {
             const entryPath = external_path_.join(policyPackDir, entry);
             if (debug)
-                lib_core/* info */.pq(`  Installing policy binary to: ${entryPath}`);
+                main_core/* info */.pq(`  Installing policy binary to: ${entryPath}`);
             // copyFileSync writes through an existing symlink (finfocus analyzer install
             // creates them), which would overwrite the binary it points to.
             external_fs_.rmSync(entryPath, { force: true });
@@ -39164,35 +39224,35 @@ class Analyzer {
         // 5. Configure Environment
         // - Add to PATH so Pulumi can find the policy pack binaries
         if (debug) {
-            lib_core/* info */.pq(`  Adding ${policyPackDir} to PATH`);
-            lib_core/* addPath */.fM(policyPackDir);
+            main_core/* info */.pq(`  Adding ${policyPackDir} to PATH`);
+            main_core/* addPath */.fM(policyPackDir);
         }
         else {
-            lib_core/* addPath */.fM(policyPackDir);
+            main_core/* addPath */.fM(policyPackDir);
         }
         // - Export environment variables to trigger automatic loading in subsequent steps
         // PULUMI_POLICY_PACK is the environment variable equivalent of the --policy-pack flag
         if (debug) {
-            lib_core/* info */.pq(`  Exporting PULUMI_POLICY_PACK=${policyPackDir}`);
-            lib_core/* exportVariable */.dN('PULUMI_POLICY_PACK', policyPackDir);
-            lib_core/* exportVariable */.dN('PULUMI_POLICY_PACKS', policyPackDir);
-            lib_core/* exportVariable */.dN('PULUMI_POLICY_PACK_PATH', policyPackDir);
+            main_core/* info */.pq(`  Exporting PULUMI_POLICY_PACK=${policyPackDir}`);
+            main_core/* exportVariable */.dN('PULUMI_POLICY_PACK', policyPackDir);
+            main_core/* exportVariable */.dN('PULUMI_POLICY_PACKS', policyPackDir);
+            main_core/* exportVariable */.dN('PULUMI_POLICY_PACK_PATH', policyPackDir);
         }
         else {
-            lib_core/* exportVariable */.dN('PULUMI_POLICY_PACK', policyPackDir);
-            lib_core/* exportVariable */.dN('PULUMI_POLICY_PACKS', policyPackDir);
-            lib_core/* exportVariable */.dN('PULUMI_POLICY_PACK_PATH', policyPackDir);
+            main_core/* exportVariable */.dN('PULUMI_POLICY_PACK', policyPackDir);
+            main_core/* exportVariable */.dN('PULUMI_POLICY_PACKS', policyPackDir);
+            main_core/* exportVariable */.dN('PULUMI_POLICY_PACK_PATH', policyPackDir);
         }
         // - Export log level if provided
         if (config?.logLevel) {
             if (debug)
-                lib_core/* info */.pq(`  Exporting FINFOCUS_LOG_LEVEL=${config.logLevel}`);
-            lib_core/* exportVariable */.dN('FINFOCUS_LOG_LEVEL', config.logLevel);
+                main_core/* info */.pq(`  Exporting FINFOCUS_LOG_LEVEL=${config.logLevel}`);
+            main_core/* exportVariable */.dN('FINFOCUS_LOG_LEVEL', config.logLevel);
         }
         // Set output for use in subsequent steps
-        lib_core/* setOutput */.uH('policy-pack-path', policyPackDir);
+        main_core/* setOutput */.uH('policy-pack-path', policyPackDir);
         if (debug)
-            lib_core/* info */.pq(`  Analyzer (Policy Pack) setup complete.`);
+            main_core/* info */.pq(`  Analyzer (Policy Pack) setup complete.`);
     }
     calculateBudgetStatus(config, report) {
         // Return undefined if budget is not configured
@@ -39201,53 +39261,53 @@ class Analyzer {
         }
         const debug = config?.debug === true;
         if (debug) {
-            lib_core/* info */.pq('=== Calculating budget status ===');
+            main_core/* info */.pq('=== Calculating budget status ===');
         }
         const currency = config.budgetCurrency || 'USD';
         const totals = (0,src_totals/* monthlyTotals */.Pp)(report);
         let projectedCost = totals.displayed;
         if (totals.stack !== undefined && totals.currency !== currency) {
-            lib_core/* warning */.$e(`The stack total is in ${totals.currency} and the budget in ${currency}, so the budget status uses the plan total.`);
+            main_core/* warning */.$e(`The stack total is in ${totals.currency} and the budget in ${currency}, so the budget status uses the plan total.`);
             projectedCost = totals.plan;
         }
         const period = config.budgetPeriod || 'monthly';
-        const alerts = parseBudgetAlerts(config.budgetAlerts, () => { });
-        const status = buildBudgetStatus({ amount: config.budgetAmount, currency, period }, alerts, projectedCost);
+        const alerts = (0,budget_alerts/* parseBudgetAlerts */.w_)(config.budgetAlerts, () => { });
+        const status = (0,budget_status/* buildBudgetStatus */.E)({ amount: config.budgetAmount, currency, period }, alerts, projectedCost);
         if (debug) {
-            lib_core/* info */.pq(`  Budget amount: ${config.budgetAmount} ${currency}/${period}`);
-            lib_core/* info */.pq(`  Projected cost: ${projectedCost} ${currency}`);
-            lib_core/* info */.pq(`  Spent: ${status.spent?.toFixed(2)} ${currency}`);
-            lib_core/* info */.pq(`  Remaining: ${status.remaining?.toFixed(2)} ${currency}`);
-            lib_core/* info */.pq(`  Percent used: ${status.percentUsed?.toFixed(1)}%`);
+            main_core/* info */.pq(`  Budget amount: ${config.budgetAmount} ${currency}/${period}`);
+            main_core/* info */.pq(`  Projected cost: ${projectedCost} ${currency}`);
+            main_core/* info */.pq(`  Spent: ${status.spent?.toFixed(2)} ${currency}`);
+            main_core/* info */.pq(`  Remaining: ${status.remaining?.toFixed(2)} ${currency}`);
+            main_core/* info */.pq(`  Percent used: ${status.percentUsed?.toFixed(1)}%`);
             status.alerts
                 ?.filter((alert) => alert.triggered)
-                .forEach((alert) => lib_core/* info */.pq(`  Alert triggered: ${alert.threshold}% (${alert.type})`));
+                .forEach((alert) => main_core/* info */.pq(`  Alert triggered: ${alert.threshold}% (${alert.type})`));
         }
         return status;
     }
     policyPackEntries(version) {
         if (!/^v?\d+\.\d+\.\d+$/.test(version)) {
-            lib_core/* warning */.$e(`Could not determine the finfocus version ("${version}"); installing ${LANGUAGE_HOST_ENTRY} ` +
+            main_core/* warning */.$e(`Could not determine the finfocus version ("${version}"); installing ${LANGUAGE_HOST_ENTRY} ` +
                 `for Pulumi 3.270+. finfocus before v0.5.4 cannot run under that name.`);
             return [LEGACY_POLICY_ENTRY, LANGUAGE_HOST_ENTRY];
         }
-        return supportsLanguageHost(version)
+        return (0,install/* supportsLanguageHost */.XR)(version)
             ? [LEGACY_POLICY_ENTRY, LANGUAGE_HOST_ENTRY]
             : [LEGACY_POLICY_ENTRY];
     }
     async findBinary(name, debug) {
         if (debug)
-            lib_core/* info */.pq(`  Finding binary: ${name}`);
-        const output = await lib_exec/* getExecOutput */.H('which', [name], {
+            main_core/* info */.pq(`  Finding binary: ${name}`);
+        const output = await main_exec/* getExecOutput */.H('which', [name], {
             silent: !debug,
             ignoreReturnCode: true,
         });
         if (debug) {
-            lib_core/* info */.pq(`  which exit code: ${output.exitCode}`);
-            lib_core/* info */.pq(`  which output: ${output.stdout.trim()}`);
+            main_core/* info */.pq(`  which exit code: ${output.exitCode}`);
+            main_core/* info */.pq(`  which output: ${output.stdout.trim()}`);
         }
         if (output.exitCode !== 0) {
-            lib_core/* error */.z3(`  Binary not found in PATH`);
+            main_core/* error */.z3(`  Binary not found in PATH`);
             throw new Error(`Could not find ${name} binary in PATH`);
         }
         return output.stdout.trim();
@@ -40190,7 +40250,7 @@ ${actualRows}
     const planTotal = `${totals.plan.toFixed(2)} ${currency}`;
     const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
     // Budget exit codes from finfocus use the plan total, not the stack total.
-    const gateNote = config?.failOnBudgetBreach && stackDiffers
+    const gateNote = config?.failOnBudgetBreach && config.budgetScope !== 'stack' && stackDiffers
         ? `\`fail-on-budget-breach\` checks the changed resources (${planTotal}), not the whole stack.`
         : undefined;
     // Basic budget status section (local math; finfocus has no budget status command)
@@ -40287,8 +40347,10 @@ class Context {
 //# sourceMappingURL=context.js.map
 // EXTERNAL MODULE: ./node_modules/@actions/http-client/lib/index.js
 var lib = __nccwpck_require__(4844);
+// EXTERNAL MODULE: ./node_modules/undici/index.js
+var undici = __nccwpck_require__(6752);
 ;// CONCATENATED MODULE: ./node_modules/@actions/github/lib/internal/utils.js
-var utils_awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
+var __awaiter = (undefined && undefined.__awaiter) || function (thisArg, _arguments, P, generator) {
     function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
     return new (P || (P = Promise))(function (resolve, reject) {
         function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
@@ -40318,7 +40380,7 @@ function getProxyAgentDispatcher(destinationUrl) {
 }
 function getProxyFetch(destinationUrl) {
     const httpDispatcher = getProxyAgentDispatcher(destinationUrl);
-    const proxyFetch = (url, opts) => utils_awaiter(this, void 0, void 0, function* () {
+    const proxyFetch = (url, opts) => __awaiter(this, void 0, void 0, function* () {
         return (0,undici.fetch)(url, Object.assign(Object.assign({}, opts), { dispatcher: httpDispatcher }));
     });
     return proxyFetch;
@@ -40508,13 +40570,13 @@ function Collection() {
 var dist_bundle_VERSION = "0.0.0-development";
 
 // pkg/dist-src/defaults.js
-var dist_bundle_userAgent = `octokit-endpoint.js/${dist_bundle_VERSION} ${getUserAgent()}`;
+var userAgent = `octokit-endpoint.js/${dist_bundle_VERSION} ${getUserAgent()}`;
 var DEFAULTS = {
   method: "GET",
   baseUrl: "https://api.github.com",
   headers: {
     accept: "application/vnd.github.v3+json",
-    "user-agent": dist_bundle_userAgent
+    "user-agent": userAgent
   },
   mediaType: {
     format: ""
@@ -40522,7 +40584,7 @@ var DEFAULTS = {
 };
 
 // pkg/dist-src/util/lowercase-keys.js
-function dist_bundle_lowercaseKeys(object) {
+function lowercaseKeys(object) {
   if (!object) {
     return {};
   }
@@ -40574,7 +40636,7 @@ function merge(defaults, route, options) {
   } else {
     options = Object.assign({}, route);
   }
-  options.headers = dist_bundle_lowercaseKeys(options.headers);
+  options.headers = lowercaseKeys(options.headers);
   removeUndefinedProperties(options);
   removeUndefinedProperties(options.headers);
   const mergedOptions = mergeDeep(defaults || {}, options);
@@ -45185,14 +45247,14 @@ paginateRest.VERSION = plugin_paginate_rest_dist_bundle_VERSION;
 
 const context = new Context();
 const baseUrl = getApiBaseUrl();
-const utils_defaults = {
+const defaults = {
     baseUrl,
     request: {
         agent: getProxyAgent(baseUrl),
         fetch: getProxyFetch(baseUrl)
     }
 };
-const GitHub = Octokit.plugin(restEndpointMethods, paginateRest).defaults(utils_defaults);
+const GitHub = Octokit.plugin(restEndpointMethods, paginateRest).defaults(defaults);
 
 /**
  * Convience function to correctly format Octokit Options to pass into the constructor.
@@ -45274,7 +45336,7 @@ class Commenter {
         const octokit = getOctokit(token);
         const context = github_context;
         if (!context.payload.pull_request) {
-            lib_core/* info */.pq('Not a pull request, skipping comment.');
+            main_core/* info */.pq('Not a pull request, skipping comment.');
             return;
         }
         const prNumber = context.payload.pull_request.number;
@@ -45285,7 +45347,7 @@ class Commenter {
         });
         const existingComment = comments.find((c) => c.body?.includes(this.marker));
         if (existingComment) {
-            lib_core/* info */.pq(`Updating existing comment ${existingComment.id}`);
+            main_core/* info */.pq(`Updating existing comment ${existingComment.id}`);
             await octokit.rest.issues.updateComment({
                 ...context.repo,
                 comment_id: existingComment.id,
@@ -45293,7 +45355,7 @@ class Commenter {
             });
         }
         else {
-            lib_core/* info */.pq('Creating new comment');
+            main_core/* info */.pq('Creating new comment');
             await octokit.rest.issues.createComment({
                 ...context.repo,
                 issue_number: prNumber,
@@ -45404,26 +45466,57 @@ function isTrailingComma(input, start) {
 
 
 const CONFIG_FILE = 'config.hujson';
+/**
+ * Parses the `budget-scope` input. Empty or omitted defaults to `'plan'`.
+ * Throws on any value other than `'plan'` or `'stack'`.
+ */
+function parseBudgetScope(value) {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === '' || normalized === 'plan') {
+        return 'plan';
+    }
+    if (normalized === 'stack') {
+        return 'stack';
+    }
+    throw new Error(`Invalid budget-scope "${value}". Supported values: plan, stack.`);
+}
+/**
+ * Rejects `budget-scope: stack` with inputs that do not report a Pulumi stack total.
+ */
+function validateBudgetScope(config) {
+    if (config.budgetScope !== 'stack') {
+        return;
+    }
+    if (config.terraformPlanJsonPath) {
+        throw new Error('budget-scope "stack" is not supported with terraform-plan-json: Terraform plans do not report a Pulumi stack total.');
+    }
+    if (config.terraformStatePath) {
+        throw new Error('budget-scope "stack" is not supported with terraform-state: Terraform state does not report a Pulumi stack total.');
+    }
+    if (config.stateOnly) {
+        throw new Error('budget-scope "stack" is not supported with state-only: state-only mode does not report a Pulumi stack total.');
+    }
+}
 class ConfigManager {
     async writeConfig(config) {
         const debug = config?.debug === true;
         if (!config.budgetAmount || config.budgetAmount <= 0) {
-            lib_core/* warning */.$e('Budget amount is not configured or invalid. Skipping budget configuration.');
+            main_core/* warning */.$e('Budget amount is not configured or invalid. Skipping budget configuration.');
             return;
         }
         if (debug) {
-            lib_core/* info */.pq('=== ConfigManager: Writing budget configuration ===');
-            lib_core/* info */.pq(`  Budget amount: ${config.budgetAmount}`);
-            lib_core/* info */.pq(`  Currency: ${config.budgetCurrency || 'USD'}`);
-            lib_core/* info */.pq(`  Period: ${config.budgetPeriod || 'monthly'}`);
+            main_core/* info */.pq('=== ConfigManager: Writing budget configuration ===');
+            main_core/* info */.pq(`  Budget amount: ${config.budgetAmount}`);
+            main_core/* info */.pq(`  Currency: ${config.budgetCurrency || 'USD'}`);
+            main_core/* info */.pq(`  Period: ${config.budgetPeriod || 'monthly'}`);
         }
         const budgetConfig = this.parseBudgetConfig(config);
         const document = this.mergeBudget(this.readDocument(), budgetConfig);
         this.writeDocument(document);
         if (debug)
-            lib_core/* info */.pq('  Budget configuration written successfully');
+            main_core/* info */.pq('  Budget configuration written successfully');
         else
-            lib_core/* info */.pq('Budget configuration created successfully');
+            main_core/* info */.pq('Budget configuration created successfully');
     }
     /**
      * Opt in to recommendation scoring with the scorer plugin. finfocus reads
@@ -45440,7 +45533,7 @@ class ConfigManager {
         }
         const document = this.readDocument();
         if ('scoring' in document) {
-            lib_core/* info */.pq(`scoring section already present in ${CONFIG_FILE}; leaving it unchanged`);
+            main_core/* info */.pq(`scoring section already present in ${CONFIG_FILE}; leaving it unchanged`);
             const existing = isJsonObject(document.scoring) ? document.scoring.plugin : undefined;
             return typeof existing === 'string' ? existing : undefined;
         }
@@ -45450,7 +45543,7 @@ class ConfigManager {
             identifier_mode: 'pseudonymized',
         };
         this.writeDocument(document);
-        lib_core/* info */.pq(`Scoring configuration written (scoring.plugin: ${SCORING_PLUGIN})`);
+        main_core/* info */.pq(`Scoring configuration written (scoring.plugin: ${SCORING_PLUGIN})`);
         return SCORING_PLUGIN;
     }
     /**
@@ -45473,7 +45566,7 @@ class ConfigManager {
             }
         }
         catch (error) {
-            lib_core/* debug */.Yz(`os.homedir() failed: ${error instanceof Error ? error.message : String(error)}. Using ./.finfocus.`);
+            main_core/* debug */.Yz(`os.homedir() failed: ${error instanceof Error ? error.message : String(error)}. Using ./.finfocus.`);
         }
         return external_path_.join(process.cwd(), '.finfocus');
     }
@@ -45531,7 +45624,7 @@ class ConfigManager {
                 external_fs_.unlinkSync(temporary);
             }
             catch (unlinkError) {
-                lib_core/* debug */.Yz(`Failed to remove temporary config file: ${unlinkError instanceof Error ? unlinkError.message : String(unlinkError)}`);
+                main_core/* debug */.Yz(`Failed to remove temporary config file: ${unlinkError instanceof Error ? unlinkError.message : String(unlinkError)}`);
             }
             throw new Error(`Failed to write ${target}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
         }
@@ -45540,7 +45633,7 @@ class ConfigManager {
         const amount = config.budgetAmount || 0;
         const currency = config.budgetCurrency || 'USD';
         const period = this.validatePeriod(config.budgetPeriod || 'monthly');
-        const alerts = parseBudgetAlerts(config.budgetAlerts);
+        const alerts = (0,budget_alerts/* parseBudgetAlerts */.w_)(config.budgetAlerts);
         return {
             amount,
             currency,
@@ -45551,7 +45644,7 @@ class ConfigManager {
     validatePeriod(period) {
         const validPeriods = ['monthly', 'quarterly', 'yearly'];
         if (!validPeriods.includes(period)) {
-            lib_core/* warning */.$e(`Invalid budget period "${period}". Supported: ${validPeriods.join(', ')}. Defaulting to "monthly".`);
+            main_core/* warning */.$e(`Invalid budget period "${period}". Supported: ${validPeriods.join(', ')}. Defaulting to "monthly".`);
             return 'monthly';
         }
         return period;
@@ -45566,7 +45659,7 @@ function objectField(parent, key) {
         return { ...value };
     }
     if (value !== undefined) {
-        lib_core/* warning */.$e(`${key} in the finfocus config is not an object. Replacing it so the budget can be saved.`);
+        main_core/* warning */.$e(`${key} in the finfocus config is not an object. Replacing it so the budget can be saved.`);
     }
     return {};
 }
@@ -45605,7 +45698,7 @@ function parseForecastMonths(value) {
         return 3;
     const parsed = Number(value);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 12) {
-        lib_core/* warning */.$e(`forecast-months "${value}" is not an integer from 1 to 12. Using 3.`);
+        main_core/* warning */.$e(`forecast-months "${value}" is not an integer from 1 to 12. Using 3.`);
         return 3;
     }
     return parsed;
@@ -45613,40 +45706,40 @@ function parseForecastMonths(value) {
 function readLifecycleWarningDays(value) {
     const { days, warning } = parseLifecycleWarningDays(value);
     if (warning)
-        lib_core/* warning */.$e(warning);
+        main_core/* warning */.$e(warning);
     return days;
 }
 function parseGrowthModel(value) {
     if (value === 'exponential' || value === 'average' || value === 'linear' || value === '') {
         return value === '' ? 'linear' : value;
     }
-    lib_core/* warning */.$e(`growth-model "${value}" is not linear, exponential, or average. Using linear.`);
+    main_core/* warning */.$e(`growth-model "${value}" is not linear, exponential, or average. Using linear.`);
     return 'linear';
 }
 function logEnvironment() {
-    lib_core/* info */.pq('=== Environment Diagnostics ===');
-    lib_core/* info */.pq(`Node version: ${process.version}`);
-    lib_core/* info */.pq(`Platform: ${process.platform}`);
-    lib_core/* info */.pq(`Architecture: ${process.arch}`);
-    lib_core/* info */.pq(`CWD: ${process.cwd()}`);
-    lib_core/* info */.pq(`HOME: ${process.env.HOME || process.env.USERPROFILE || 'unknown'}`);
-    lib_core/* info */.pq(`PATH: ${process.env.PATH?.split(':').slice(0, 5).join(':') || 'unknown'}...`);
+    main_core/* info */.pq('=== Environment Diagnostics ===');
+    main_core/* info */.pq(`Node version: ${process.version}`);
+    main_core/* info */.pq(`Platform: ${process.platform}`);
+    main_core/* info */.pq(`Architecture: ${process.arch}`);
+    main_core/* info */.pq(`CWD: ${process.cwd()}`);
+    main_core/* info */.pq(`HOME: ${process.env.HOME || process.env.USERPROFILE || 'unknown'}`);
+    main_core/* info */.pq(`PATH: ${process.env.PATH?.split(':').slice(0, 5).join(':') || 'unknown'}...`);
     const relevantEnvVars = Object.keys(process.env)
         .filter((k) => k.startsWith('INPUT_') || k.startsWith('GITHUB_') || k.startsWith('RUNNER_'))
         .sort();
-    lib_core/* info */.pq('=== Relevant Environment Variables ===');
+    main_core/* info */.pq('=== Relevant Environment Variables ===');
     for (const key of relevantEnvVars) {
         const value = process.env[key];
         if (key.includes('TOKEN') || key.includes('SECRET')) {
-            lib_core/* info */.pq(`  ${key}: [REDACTED]`);
+            main_core/* info */.pq(`  ${key}: [REDACTED]`);
         }
         else {
-            lib_core/* info */.pq(`  ${key}: ${value}`);
+            main_core/* info */.pq(`  ${key}: ${value}`);
         }
     }
 }
 function logInputs() {
-    lib_core/* info */.pq('=== Action Inputs (raw) ===');
+    main_core/* info */.pq('=== Action Inputs (raw) ===');
     const inputs = [
         'pulumi_plan_json',
         'terraform_plan_json',
@@ -45672,27 +45765,27 @@ function logInputs() {
         'actual_costs_group_by',
     ];
     for (const input of inputs) {
-        const value = lib_core/* getInput */.V4(input);
+        const value = main_core/* getInput */.V4(input);
         if (input === 'github_token') {
-            lib_core/* info */.pq(`  ${input}: ${value ? '[PROVIDED]' : '[EMPTY]'}`);
+            main_core/* info */.pq(`  ${input}: ${value ? '[PROVIDED]' : '[EMPTY]'}`);
         }
         else {
-            lib_core/* info */.pq(`  ${input}: "${value}"`);
+            main_core/* info */.pq(`  ${input}: "${value}"`);
         }
     }
 }
 function logAnalyzerOutput() {
     const logPath = '/tmp/finfocus-analyzer.log';
     if (external_fs_.existsSync(logPath)) {
-        lib_core/* startGroup */.Oh('🔍 Finfocus Analyzer Logs');
+        main_core/* startGroup */.Oh('🔍 Finfocus Analyzer Logs');
         try {
             const logs = external_fs_.readFileSync(logPath, 'utf8');
-            lib_core/* info */.pq(logs);
+            main_core/* info */.pq(logs);
         }
         catch (err) {
-            lib_core/* info */.pq(`Failed to read analyzer logs: ${err}`);
+            main_core/* info */.pq(`Failed to read analyzer logs: ${err}`);
         }
-        lib_core/* endGroup */.N4();
+        main_core/* endGroup */.N4();
     }
 }
 /**
@@ -45703,25 +45796,25 @@ function logAnalyzerOutput() {
  * @throws Error if configured guardrails fail (for example cost threshold or carbon increase checks) or other unrecoverable conditions occur.
  */
 function setBudgetOutputs(status) {
-    lib_core/* setOutput */.uH('budget-spent', status.spent?.toString() || '0');
-    lib_core/* setOutput */.uH('budget-remaining', status.remaining?.toString() || '0');
-    lib_core/* setOutput */.uH('budget-percent-used', status.percentUsed?.toString() || '0');
+    main_core/* setOutput */.uH('budget-spent', status.spent?.toString() || '0');
+    main_core/* setOutput */.uH('budget-remaining', status.remaining?.toString() || '0');
+    main_core/* setOutput */.uH('budget-percent-used', status.percentUsed?.toString() || '0');
 }
 async function run() {
     const startTime = Date.now();
     let config;
     let guardrails;
     try {
-        lib_core/* info */.pq('🚀 Starting finfocus-action');
+        main_core/* info */.pq('🚀 Starting finfocus-action');
         // Read before any input that can throw, so the error handler knows which
         // guardrails this run checks.
-        const threshold = lib_core/* getInput */.V4('fail_on_cost_increase') || null;
-        const failOnBudgetBreach = parseBoolean(lib_core/* getInput */.V4('fail_on_budget_breach'), false);
-        const failOnCarbonIncrease = lib_core/* getInput */.V4('fail_on_carbon_increase') || null;
-        const analyzerModeRaw = lib_core/* getInput */.V4('analyzer_mode');
+        const threshold = main_core/* getInput */.V4('fail_on_cost_increase') || null;
+        const failOnBudgetBreach = parseBoolean(main_core/* getInput */.V4('fail_on_budget_breach'), false);
+        const failOnCarbonIncrease = main_core/* getInput */.V4('fail_on_carbon_increase') || null;
+        const analyzerModeRaw = main_core/* getInput */.V4('analyzer_mode');
         const analyzerMode = parseBoolean(analyzerModeRaw, false);
-        const pushCosts = parseBoolean(lib_core/* getInput */.V4('push_costs'), false);
-        const includeSustainabilityRaw = lib_core/* getInput */.V4('include_sustainability');
+        const pushCosts = parseBoolean(main_core/* getInput */.V4('push_costs'), false);
+        const includeSustainabilityRaw = main_core/* getInput */.V4('include_sustainability');
         const includeSustainability = parseBoolean(includeSustainabilityRaw, true);
         guardrails = (0,errors/* activeGuardrails */.BI)({
             threshold,
@@ -45732,70 +45825,71 @@ async function run() {
             includeSustainability,
         });
         // Parse config first to know if we are in debug mode
-        const pulumiPlanJsonPath = lib_core/* getInput */.V4('pulumi_plan_json') || 'plan.json';
-        const githubToken = lib_core/* getInput */.V4('github_token');
-        const finfocusVersion = lib_core/* getInput */.V4('finfocus_version') || 'latest';
-        const installPluginsRaw = lib_core/* getInput */.V4('install_plugins') || '';
+        const pulumiPlanJsonPath = main_core/* getInput */.V4('pulumi_plan_json') || 'plan.json';
+        const githubToken = main_core/* getInput */.V4('github_token');
+        const finfocusVersion = main_core/* getInput */.V4('finfocus_version') || 'latest';
+        const installPluginsRaw = main_core/* getInput */.V4('install_plugins') || '';
         const installPlugins = installPluginsRaw
             .split(',')
             .map((p) => p.trim())
             .filter((p) => p.length > 0);
-        const behaviorOnError = (0,errors/* readBehaviorOnError */.io)(lib_core/* getInput */.V4('behavior_on_error'));
-        const postCommentRaw = lib_core/* getInput */.V4('post_comment');
+        const behaviorOnError = (0,errors/* readBehaviorOnError */.io)(main_core/* getInput */.V4('behavior_on_error'));
+        const postCommentRaw = main_core/* getInput */.V4('post_comment');
         const postComment = parseBoolean(postCommentRaw, true);
-        const commentTag = parseCommentTag(lib_core/* getInput */.V4('comment_tag'));
-        const detailedCommentRaw = lib_core/* getInput */.V4('detailed_comment');
+        const commentTag = parseCommentTag(main_core/* getInput */.V4('comment_tag'));
+        const detailedCommentRaw = main_core/* getInput */.V4('detailed_comment');
         const detailedComment = parseBoolean(detailedCommentRaw, false);
-        const includeRecommendationsRaw = lib_core/* getInput */.V4('include_recommendations');
+        const includeRecommendationsRaw = main_core/* getInput */.V4('include_recommendations');
         const includeRecommendations = parseBoolean(includeRecommendationsRaw, true);
-        const logLevel = lib_core/* getInput */.V4('log_level') || 'error';
-        const debugRaw = lib_core/* getInput */.V4('debug');
+        const logLevel = main_core/* getInput */.V4('log_level') || 'error';
+        const debugRaw = main_core/* getInput */.V4('debug');
         const debug = parseBoolean(debugRaw, false);
-        const includeActualCostsRaw = lib_core/* getInput */.V4('include_actual_costs');
+        const includeActualCostsRaw = main_core/* getInput */.V4('include_actual_costs');
         const includeActualCosts = parseBoolean(includeActualCostsRaw, false);
-        const actualCostsPeriod = lib_core/* getInput */.V4('actual_costs_period') || '7d';
-        const pulumiStateJsonPath = lib_core/* getInput */.V4('pulumi_state_json') || '';
-        const terraformStatePath = lib_core/* getInput */.V4('terraform_state') || '';
-        const terraformPlanJsonPath = lib_core/* getInput */.V4('terraform_plan_json') || '';
-        const pushDryRun = parseBoolean(lib_core/* getInput */.V4('push_dry_run'), false);
-        const pulumiStack = lib_core/* getInput */.V4('pulumi_stack') || '';
-        const pulumiProjectDir = lib_core/* getInput */.V4('pulumi_project_dir') || '';
-        const actualCostsGroupBy = lib_core/* getInput */.V4('actual_costs_group_by') || 'provider';
-        const utilizationRate = lib_core/* getInput */.V4('utilization_rate') || '1.0';
-        const sustainabilityEquivalentsRaw = lib_core/* getInput */.V4('sustainability_equivalents');
+        const actualCostsPeriod = main_core/* getInput */.V4('actual_costs_period') || '7d';
+        const pulumiStateJsonPath = main_core/* getInput */.V4('pulumi_state_json') || '';
+        const terraformStatePath = main_core/* getInput */.V4('terraform_state') || '';
+        const terraformPlanJsonPath = main_core/* getInput */.V4('terraform_plan_json') || '';
+        const pushDryRun = parseBoolean(main_core/* getInput */.V4('push_dry_run'), false);
+        const pulumiStack = main_core/* getInput */.V4('pulumi_stack') || '';
+        const pulumiProjectDir = main_core/* getInput */.V4('pulumi_project_dir') || '';
+        const actualCostsGroupBy = main_core/* getInput */.V4('actual_costs_group_by') || 'provider';
+        const utilizationRate = main_core/* getInput */.V4('utilization_rate') || '1.0';
+        const sustainabilityEquivalentsRaw = main_core/* getInput */.V4('sustainability_equivalents');
         const sustainabilityEquivalents = parseBoolean(sustainabilityEquivalentsRaw, true);
-        const budgetAmountRaw = lib_core/* getInput */.V4('budget_amount');
+        const budgetAmountRaw = main_core/* getInput */.V4('budget_amount');
         const budgetAmount = budgetAmountRaw ? parseFloat(budgetAmountRaw) : undefined;
-        const budgetCurrency = lib_core/* getInput */.V4('budget_currency') || 'USD';
-        const budgetPeriod = lib_core/* getInput */.V4('budget_period') || 'monthly';
-        const budgetAlerts = lib_core/* getInput */.V4('budget_alerts') || '';
-        const estimateSpec = lib_core/* getInput */.V4('estimate_spec') || '';
-        const includeClusterCosts = parseBoolean(lib_core/* getInput */.V4('include_cluster_costs'), false);
-        const clusterGroupBy = lib_core/* getInput */.V4('cluster_group_by') || 'namespace';
-        const clusterNamespace = lib_core/* getInput */.V4('cluster_namespace') || '';
-        const clusterContext = lib_core/* getInput */.V4('cluster_context') || '';
-        const clusterSelector = lib_core/* getInput */.V4('cluster_selector') || '';
-        const enableJevScoring = parseBoolean(lib_core/* getInput */.V4('enable_jev_scoring'), false);
-        const includeDismissedRecommendations = parseBoolean(lib_core/* getInput */.V4('include_dismissed_recommendations'), false);
-        const dismissRecommendations = lib_core/* getInput */.V4('dismiss_recommendations') || '';
-        const snoozeRecommendations = lib_core/* getInput */.V4('snooze_recommendations') || '';
-        const stateOnly = parseBoolean(lib_core/* getInput */.V4('state_only'), false);
-        const resourceFilters = (0,display/* parseResourceFilters */.Pq)(lib_core/* getInput */.V4('resource_filter'));
-        const groupBy = (0,display/* parseGroupBy */.eh)(lib_core/* getInput */.V4('group_by'));
-        const minCostThreshold = (0,display/* parseMinCostThreshold */.yi)(lib_core/* getInput */.V4('min_cost_threshold'));
-        const maxResourcesDisplayed = (0,display/* parseMaxResourcesDisplayed */.qr)(lib_core/* getInput */.V4('max_resources_displayed'));
-        const showOnlyChanges = parseBoolean(lib_core/* getInput */.V4('show_only_changes'), false);
-        const sortBy = (0,display/* parseSortBy */.Lh)(lib_core/* getInput */.V4('sort_by'));
-        const generateArtifact = parseBoolean(lib_core/* getInput */.V4('generate_artifact'), false);
-        const artifactName = lib_core/* getInput */.V4('artifact_name') || 'cost-report';
-        const outputFormatInput = lib_core/* getInput */.V4('output_format') || 'json';
+        const budgetCurrency = main_core/* getInput */.V4('budget_currency') || 'USD';
+        const budgetPeriod = main_core/* getInput */.V4('budget_period') || 'monthly';
+        const budgetAlerts = main_core/* getInput */.V4('budget_alerts') || '';
+        const budgetScope = parseBudgetScope(main_core/* getInput */.V4('budget_scope'));
+        const estimateSpec = main_core/* getInput */.V4('estimate_spec') || '';
+        const includeClusterCosts = parseBoolean(main_core/* getInput */.V4('include_cluster_costs'), false);
+        const clusterGroupBy = main_core/* getInput */.V4('cluster_group_by') || 'namespace';
+        const clusterNamespace = main_core/* getInput */.V4('cluster_namespace') || '';
+        const clusterContext = main_core/* getInput */.V4('cluster_context') || '';
+        const clusterSelector = main_core/* getInput */.V4('cluster_selector') || '';
+        const enableJevScoring = parseBoolean(main_core/* getInput */.V4('enable_jev_scoring'), false);
+        const includeDismissedRecommendations = parseBoolean(main_core/* getInput */.V4('include_dismissed_recommendations'), false);
+        const dismissRecommendations = main_core/* getInput */.V4('dismiss_recommendations') || '';
+        const snoozeRecommendations = main_core/* getInput */.V4('snooze_recommendations') || '';
+        const stateOnly = parseBoolean(main_core/* getInput */.V4('state_only'), false);
+        const resourceFilters = (0,display/* parseResourceFilters */.Pq)(main_core/* getInput */.V4('resource_filter'));
+        const groupBy = (0,display/* parseGroupBy */.eh)(main_core/* getInput */.V4('group_by'));
+        const minCostThreshold = (0,display/* parseMinCostThreshold */.yi)(main_core/* getInput */.V4('min_cost_threshold'));
+        const maxResourcesDisplayed = (0,display/* parseMaxResourcesDisplayed */.qr)(main_core/* getInput */.V4('max_resources_displayed'));
+        const showOnlyChanges = parseBoolean(main_core/* getInput */.V4('show_only_changes'), false);
+        const sortBy = (0,display/* parseSortBy */.Lh)(main_core/* getInput */.V4('sort_by'));
+        const generateArtifact = parseBoolean(main_core/* getInput */.V4('generate_artifact'), false);
+        const artifactName = main_core/* getInput */.V4('artifact_name') || 'cost-report';
+        const outputFormatInput = main_core/* getInput */.V4('output_format') || 'json';
         const outputFormat = outputFormatInput === 'ndjson' ? 'ndjson' : 'json';
-        const includeForecast = parseBoolean(lib_core/* getInput */.V4('include_forecast'), false);
-        const forecastMonths = parseForecastMonths(lib_core/* getInput */.V4('forecast_months'));
-        const lifecycleWarningDays = readLifecycleWarningDays(lib_core/* getInput */.V4('lifecycle_warning_days'));
-        const growthModel = parseGrowthModel(lib_core/* getInput */.V4('growth_model'));
+        const includeForecast = parseBoolean(main_core/* getInput */.V4('include_forecast'), false);
+        const forecastMonths = parseForecastMonths(main_core/* getInput */.V4('forecast_months'));
+        const lifecycleWarningDays = readLifecycleWarningDays(main_core/* getInput */.V4('lifecycle_warning_days'));
+        const growthModel = parseGrowthModel(main_core/* getInput */.V4('growth_model'));
         if (outputFormatInput !== 'json' && outputFormatInput !== 'ndjson') {
-            lib_core/* warning */.$e(`output-format "${outputFormatInput}" is not json or ndjson. Using json.`);
+            main_core/* warning */.$e(`output-format "${outputFormatInput}" is not json or ndjson. Using json.`);
         }
         config = {
             pulumiPlanJsonPath,
@@ -45830,6 +45924,7 @@ async function run() {
             budgetCurrency,
             budgetPeriod,
             budgetAlerts,
+            budgetScope,
             estimateSpec,
             includeClusterCosts,
             clusterGroupBy,
@@ -45856,110 +45951,112 @@ async function run() {
             lifecycleWarningDays,
         };
         if (config.debug) {
-            lib_core/* info */.pq(`Timestamp: ${new Date().toISOString()}`);
+            main_core/* info */.pq(`Timestamp: ${new Date().toISOString()}`);
             logEnvironment();
             logInputs();
-            lib_core/* info */.pq('=== Parsing Configuration ===');
-            lib_core/* info */.pq(`  pulumi-plan-json resolved to: "${pulumiPlanJsonPath}"`);
-            lib_core/* info */.pq(`  github-token: ${githubToken ? '[PROVIDED]' : '[EMPTY]'}`);
-            lib_core/* info */.pq(`  finfocus-version resolved to: "${finfocusVersion}"`);
-            lib_core/* info */.pq(`  install-plugins raw: "${installPluginsRaw}"`);
-            lib_core/* info */.pq(`  install-plugins parsed: [${installPlugins.map((p) => `"${p}"`).join(', ')}]`);
-            lib_core/* info */.pq(`  behavior-on-error: "${behaviorOnError}"`);
-            lib_core/* info */.pq(`  post-comment raw: "${postCommentRaw}" -> parsed: ${postComment}`);
-            lib_core/* info */.pq(`  comment-tag: "${commentTag ?? ''}"`);
-            lib_core/* info */.pq(`  fail-on-cost-increase: "${threshold}"`);
-            lib_core/* info */.pq(`  fail-on-budget-breach: ${failOnBudgetBreach}`);
-            lib_core/* info */.pq(`  analyzer-mode raw: "${analyzerModeRaw}" -> parsed: ${analyzerMode}`);
-            lib_core/* info */.pq(`  detailed-comment raw: "${detailedCommentRaw}" -> parsed: ${detailedComment}`);
-            lib_core/* info */.pq(`  include-recommendations raw: "${includeRecommendationsRaw}" -> parsed: ${includeRecommendations}`);
-            lib_core/* info */.pq(`  log-level: "${logLevel}"`);
-            lib_core/* info */.pq(`  debug raw: "${debugRaw}" -> parsed: ${debug}`);
-            lib_core/* info */.pq(`  include-actual-costs raw: "${includeActualCostsRaw}" -> parsed: ${includeActualCosts}`);
-            lib_core/* info */.pq(`  actual-costs-period: "${actualCostsPeriod}"`);
-            lib_core/* info */.pq(`  pulumi-state-json: "${pulumiStateJsonPath}"`);
-            lib_core/* info */.pq(`  actual-costs-group-by: "${actualCostsGroupBy}"`);
-            lib_core/* info */.pq(`  include-sustainability raw: "${includeSustainabilityRaw}" -> parsed: ${includeSustainability}`);
-            lib_core/* info */.pq(`  utilization-rate: "${utilizationRate}"`);
-            lib_core/* info */.pq(`  sustainability-equivalents raw: "${sustainabilityEquivalentsRaw}" -> parsed: ${sustainabilityEquivalents}`);
-            lib_core/* info */.pq(`  fail-on-carbon-increase: "${failOnCarbonIncrease}"`);
+            main_core/* info */.pq('=== Parsing Configuration ===');
+            main_core/* info */.pq(`  pulumi-plan-json resolved to: "${pulumiPlanJsonPath}"`);
+            main_core/* info */.pq(`  github-token: ${githubToken ? '[PROVIDED]' : '[EMPTY]'}`);
+            main_core/* info */.pq(`  finfocus-version resolved to: "${finfocusVersion}"`);
+            main_core/* info */.pq(`  install-plugins raw: "${installPluginsRaw}"`);
+            main_core/* info */.pq(`  install-plugins parsed: [${installPlugins.map((p) => `"${p}"`).join(', ')}]`);
+            main_core/* info */.pq(`  behavior-on-error: "${behaviorOnError}"`);
+            main_core/* info */.pq(`  post-comment raw: "${postCommentRaw}" -> parsed: ${postComment}`);
+            main_core/* info */.pq(`  comment-tag: "${commentTag ?? ''}"`);
+            main_core/* info */.pq(`  fail-on-cost-increase: "${threshold}"`);
+            main_core/* info */.pq(`  fail-on-budget-breach: ${failOnBudgetBreach}`);
+            main_core/* info */.pq(`  budget-scope: "${budgetScope}"`);
+            main_core/* info */.pq(`  analyzer-mode raw: "${analyzerModeRaw}" -> parsed: ${analyzerMode}`);
+            main_core/* info */.pq(`  detailed-comment raw: "${detailedCommentRaw}" -> parsed: ${detailedComment}`);
+            main_core/* info */.pq(`  include-recommendations raw: "${includeRecommendationsRaw}" -> parsed: ${includeRecommendations}`);
+            main_core/* info */.pq(`  log-level: "${logLevel}"`);
+            main_core/* info */.pq(`  debug raw: "${debugRaw}" -> parsed: ${debug}`);
+            main_core/* info */.pq(`  include-actual-costs raw: "${includeActualCostsRaw}" -> parsed: ${includeActualCosts}`);
+            main_core/* info */.pq(`  actual-costs-period: "${actualCostsPeriod}"`);
+            main_core/* info */.pq(`  pulumi-state-json: "${pulumiStateJsonPath}"`);
+            main_core/* info */.pq(`  actual-costs-group-by: "${actualCostsGroupBy}"`);
+            main_core/* info */.pq(`  include-sustainability raw: "${includeSustainabilityRaw}" -> parsed: ${includeSustainability}`);
+            main_core/* info */.pq(`  utilization-rate: "${utilizationRate}"`);
+            main_core/* info */.pq(`  sustainability-equivalents raw: "${sustainabilityEquivalentsRaw}" -> parsed: ${sustainabilityEquivalents}`);
+            main_core/* info */.pq(`  fail-on-carbon-increase: "${failOnCarbonIncrease}"`);
         }
         if (config.debug) {
-            lib_core/* info */.pq('=== Checking Plan File ===');
+            main_core/* info */.pq('=== Checking Plan File ===');
             if (external_fs_.existsSync(config.pulumiPlanJsonPath)) {
                 const stats = external_fs_.statSync(config.pulumiPlanJsonPath);
-                lib_core/* info */.pq(`  Plan file exists: ${config.pulumiPlanJsonPath}`);
-                lib_core/* info */.pq(`  Plan file size: ${stats.size} bytes`);
+                main_core/* info */.pq(`  Plan file exists: ${config.pulumiPlanJsonPath}`);
+                main_core/* info */.pq(`  Plan file size: ${stats.size} bytes`);
                 if (stats.size === 0) {
-                    lib_core/* warning */.$e('  Plan file is EMPTY!');
+                    main_core/* warning */.$e('  Plan file is EMPTY!');
                 }
             }
             else {
-                lib_core/* warning */.$e(`  Plan file NOT FOUND: ${config.pulumiPlanJsonPath}`);
-                lib_core/* info */.pq(`  Current directory contents:`);
+                main_core/* warning */.$e(`  Plan file NOT FOUND: ${config.pulumiPlanJsonPath}`);
+                main_core/* info */.pq(`  Current directory contents:`);
                 const files = external_fs_.readdirSync('.');
                 for (const file of files) {
                     const stat = external_fs_.statSync(file);
-                    lib_core/* info */.pq(`    ${file} (${stat.isDirectory() ? 'dir' : stat.size + ' bytes'})`);
+                    main_core/* info */.pq(`    ${file} (${stat.isDirectory() ? 'dir' : stat.size + ' bytes'})`);
                 }
             }
         }
+        validateBudgetScope(config);
         const pushCheck = validateCostPushInputs(config);
         if (pushCheck.error) {
             throw new Error(pushCheck.error);
         }
-        pushCheck.warnings.forEach((warning) => lib_core/* warning */.$e(warning));
+        pushCheck.warnings.forEach((warning) => main_core/* warning */.$e(warning));
         const prepared = (0,projected_input/* prepareProjectedInput */.kx)(config, external_fs_.existsSync(config.pulumiPlanJsonPath));
         config.groupBy = prepared.groupBy;
         const projectedInput = prepared.input;
-        const installer = new Installer();
+        const installer = new install/* Installer */.PQ();
         const pluginManager = new PluginManager();
         const analyzer = new Analyzer();
         const commenter = new Commenter(config.commentTag);
-        lib_core/* info */.pq('');
-        lib_core/* startGroup */.Oh('📦 Installing finfocus');
+        main_core/* info */.pq('');
+        main_core/* startGroup */.Oh('📦 Installing finfocus');
         const installStartTime = Date.now();
         const binaryPath = await installer.install(config.finfocusVersion, config);
         if (config.debug) {
-            lib_core/* info */.pq(`Installed finfocus at: ${binaryPath}`);
-            lib_core/* info */.pq(`Installation took: ${Date.now() - installStartTime}ms`);
+            main_core/* info */.pq(`Installed finfocus at: ${binaryPath}`);
+            main_core/* info */.pq(`Installation took: ${Date.now() - installStartTime}ms`);
         }
-        lib_core/* endGroup */.N4();
-        const versionedInputs = versionedInputsInUse(config);
+        main_core/* endGroup */.N4();
+        const versionedInputs = (0,install/* versionedInputsInUse */.T2)(config);
         if (versionedInputs.length > 0) {
-            const installedVersion = await getFinfocusVersion();
+            const installedVersion = await (0,install/* getFinfocusVersion */.g5)();
             for (const input of versionedInputs) {
-                const versionError = inputVersionError(input, installedVersion);
+                const versionError = (0,install/* inputVersionError */.D5)(input, installedVersion);
                 if (versionError) {
                     throw new Error(versionError);
                 }
             }
         }
         if (config.installPlugins.length > 0) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🔌 Installing plugins');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🔌 Installing plugins');
             const pluginStartTime = Date.now();
             await pluginManager.installPlugins(config.installPlugins, config);
             if (config.debug) {
-                lib_core/* info */.pq(`Plugin installation took: ${Date.now() - pluginStartTime}ms`);
+                main_core/* info */.pq(`Plugin installation took: ${Date.now() - pluginStartTime}ms`);
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         else {
             if (config.debug)
-                lib_core/* info */.pq('No plugins to install (install-plugins is empty)');
+                main_core/* info */.pq('No plugins to install (install-plugins is empty)');
         }
         // Setup budget configuration if budget amount is provided
         const configManager = new ConfigManager();
         if (config.budgetAmount && config.budgetAmount > 0) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('📊 Setting up budget configuration');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('📊 Setting up budget configuration');
             await configManager.writeConfig(config);
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         if (config.enableJevScoring) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🧮 Enabling recommendation scoring');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🧮 Enabling recommendation scoring');
             const plugin = await configManager.writeScoringConfig(config);
             if (plugin) {
                 const warnings = scoringWarnings({
@@ -45968,118 +46065,118 @@ async function run() {
                     env: process.env,
                 });
                 for (const warning of warnings) {
-                    lib_core/* warning */.$e(warning);
+                    main_core/* warning */.$e(warning);
                 }
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         if (config.analyzerMode) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🔍 Setting up Analyzer Mode');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🔍 Setting up Analyzer Mode');
             await analyzer.setupAnalyzerMode(config);
-            lib_core/* endGroup */.N4();
-            lib_core/* info */.pq('✅ Analyzer mode configured. Run "pulumi preview" to see cost estimates.');
+            main_core/* endGroup */.N4();
+            main_core/* info */.pq('✅ Analyzer mode configured. Run "pulumi preview" to see cost estimates.');
             if (config.debug)
-                lib_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
+                main_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
             return;
         }
         if (config.pushCosts) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('☁️ Pushing deployed stack costs to Pulumi Cloud');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('☁️ Pushing deployed stack costs to Pulumi Cloud');
             try {
                 await runCostPush(config);
             }
             finally {
-                lib_core/* endGroup */.N4();
+                main_core/* endGroup */.N4();
             }
             if (config.debug)
-                lib_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
+                main_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
             return;
         }
         let stateOnlyReport;
         if (config.stateOnly) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('📋 Running state-only overview');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('📋 Running state-only overview');
             stateOnlyReport = await analyzer.runStateOnly(config);
-            lib_core/* info */.pq(`📋 State-only projected monthly: ${stateOnlyReport.summary.projectedMonthly} ${stateOnlyReport.summary.currency}`);
-            lib_core/* setOutput */.uH('state-projected-monthly', stateOnlyReport.summary.projectedMonthly.toString());
-            lib_core/* endGroup */.N4();
+            main_core/* info */.pq(`📋 State-only projected monthly: ${stateOnlyReport.summary.projectedMonthly} ${stateOnlyReport.summary.currency}`);
+            main_core/* setOutput */.uH('state-projected-monthly', stateOnlyReport.summary.projectedMonthly.toString());
+            main_core/* endGroup */.N4();
         }
         const planFileExists = external_fs_.existsSync(config.pulumiPlanJsonPath);
         const runProjected = projectedInput.kind !== 'pulumi-plan' || planFileExists || !config.stateOnly;
-        lib_core/* info */.pq('');
-        lib_core/* startGroup */.Oh('💰 Running cost analysis');
+        main_core/* info */.pq('');
+        main_core/* startGroup */.Oh('💰 Running cost analysis');
         const analysisStartTime = Date.now();
         let report;
         if (runProjected) {
             report = await analyzer.runAnalysis(config.pulumiPlanJsonPath, config);
         }
         else if (stateOnlyReport) {
-            lib_core/* info */.pq('No Pulumi plan or Terraform state file is present. Using the state-only overview as the cost total.');
+            main_core/* info */.pq('No Pulumi plan or Terraform state file is present. Using the state-only overview as the cost total.');
             report = reportFromStateOnly(stateOnlyReport);
         }
         else {
             throw new Error('state-only did not produce an overview report.');
         }
         if (config.debug) {
-            lib_core/* info */.pq(`Analysis took: ${Date.now() - analysisStartTime}ms`);
+            main_core/* info */.pq(`Analysis took: ${Date.now() - analysisStartTime}ms`);
         }
         const totals = (0,src_totals/* monthlyTotals */.Pp)(report);
         const totalMonthlyCost = totals.plan;
         const currency = totals.currency;
         if (config.debug) {
             const resourceCount = report.resources?.length ?? report.summary?.resources?.length ?? 0;
-            lib_core/* info */.pq(`Analysis result summary:`);
-            lib_core/* info */.pq(`  totalMonthly: ${totalMonthlyCost}`);
-            lib_core/* info */.pq(`  stack: ${report.stack ? JSON.stringify({ ...report.stack, unchanged: undefined }) : 'null'}`);
-            lib_core/* info */.pq(`  currency: ${currency}`);
-            lib_core/* info */.pq(`  resourceCount: ${resourceCount}`);
+            main_core/* info */.pq(`Analysis result summary:`);
+            main_core/* info */.pq(`  totalMonthly: ${totalMonthlyCost}`);
+            main_core/* info */.pq(`  stack: ${report.stack ? JSON.stringify({ ...report.stack, unchanged: undefined }) : 'null'}`);
+            main_core/* info */.pq(`  currency: ${currency}`);
+            main_core/* info */.pq(`  resourceCount: ${resourceCount}`);
             if (report.summary?.byProvider) {
-                lib_core/* info */.pq(`  byProvider: ${JSON.stringify(report.summary.byProvider)}`);
+                main_core/* info */.pq(`  byProvider: ${JSON.stringify(report.summary.byProvider)}`);
             }
             if (report.summary?.byService) {
-                lib_core/* info */.pq(`  byService: ${JSON.stringify(report.summary.byService)}`);
+                main_core/* info */.pq(`  byService: ${JSON.stringify(report.summary.byService)}`);
             }
-            lib_core/* info */.pq(`  diff: ${report.diff ? JSON.stringify(report.diff) : 'null'}`);
+            main_core/* info */.pq(`  diff: ${report.diff ? JSON.stringify(report.diff) : 'null'}`);
         }
-        lib_core/* endGroup */.N4();
+        main_core/* endGroup */.N4();
         for (const [name, value] of Object.entries((0,src_totals/* totalOutputs */.J2)(totals))) {
-            lib_core/* setOutput */.uH(name, value);
+            main_core/* setOutput */.uH(name, value);
         }
-        lib_core/* setOutput */.uH('currency', currency);
+        main_core/* setOutput */.uH('currency', currency);
         if (config.includeForecast) {
             const months = config.forecastMonths ?? 3;
             const model = config.growthModel ?? 'linear';
             const projected = projectMonthlyCost(totals.displayed, 0, months, model);
             config.forecast = { months, model, growthRate: 0, projected };
-            lib_core/* setOutput */.uH('monthly-growth-rate', '0');
-            lib_core/* setOutput */.uH('forecast-monthly', projected.toFixed(2));
-            lib_core/* info */.pq(`Forecast holds ${projected.toFixed(2)} ${currency} for ${months} months. No cost history, so the growth rate is 0.`);
+            main_core/* setOutput */.uH('monthly-growth-rate', '0');
+            main_core/* setOutput */.uH('forecast-monthly', projected.toFixed(2));
+            main_core/* info */.pq(`Forecast holds ${projected.toFixed(2)} ${currency} for ${months} months. No cost history, so the growth rate is 0.`);
         }
         const resourceCount = report.resources?.length ?? report.summary?.resources?.length ?? 0;
-        lib_core/* setOutput */.uH('total-resources', resourceCount.toString());
+        main_core/* setOutput */.uH('total-resources', resourceCount.toString());
         if (config.generateArtifact) {
             const directory = process.env.RUNNER_TEMP || external_os_.tmpdir();
             const artifact = config.artifactName || 'cost-report';
             const reportPath = writeReportJson(report, directory, artifact);
-            lib_core/* setOutput */.uH('report-json-path', reportPath);
-            lib_core/* info */.pq(`Wrote cost report JSON to ${reportPath}`);
+            main_core/* setOutput */.uH('report-json-path', reportPath);
+            main_core/* info */.pq(`Wrote cost report JSON to ${reportPath}`);
             if (config.outputFormat === 'ndjson') {
                 const ndjsonPath = writeReportNdjson(report, directory, artifact);
                 const ndjson = external_fs_.readFileSync(ndjsonPath, 'utf8');
-                lib_core/* setOutput */.uH('report-ndjson', ndjson.length > 50000 ? ndjsonPath : ndjson);
-                lib_core/* info */.pq(`Wrote cost report NDJSON to ${ndjsonPath}`);
+                main_core/* setOutput */.uH('report-ndjson', ndjson.length > 50000 ? ndjsonPath : ndjson);
+                main_core/* info */.pq(`Wrote cost report NDJSON to ${ndjsonPath}`);
             }
         }
-        lib_core/* info */.pq(`📊 Projected monthly cost: ${totals.displayed} ${currency}`);
+        main_core/* info */.pq(`📊 Projected monthly cost: ${totals.displayed} ${currency}`);
         if (totals.stack !== undefined) {
-            lib_core/* info */.pq(`   Whole stack; the changed resources total ${totalMonthlyCost} ${currency}`);
+            main_core/* info */.pq(`   Whole stack; the changed resources total ${totalMonthlyCost} ${currency}`);
         }
         // Set unpriced resource count (v0.4.1)
         const unpricedCount = totals.errors.length;
-        lib_core/* setOutput */.uH('unpriced-resource-count', unpricedCount.toString());
+        main_core/* setOutput */.uH('unpriced-resource-count', unpricedCount.toString());
         if (unpricedCount > 0) {
-            lib_core/* info */.pq(`⚠️  ${unpricedCount} resource(s) could not be priced`);
+            main_core/* info */.pq(`⚠️  ${unpricedCount} resource(s) could not be priced`);
         }
         if (report.diff) {
             // Handle both new v0.4.1 format and legacy format using type guard
@@ -46090,13 +46187,13 @@ async function run() {
             else {
                 monthlyChange = report.diff.monthly_cost_change ?? 0;
             }
-            lib_core/* setOutput */.uH('cost-diff', monthlyChange.toString());
-            lib_core/* info */.pq(`📈 Cost change: ${monthlyChange} ${currency}`);
+            main_core/* setOutput */.uH('cost-diff', monthlyChange.toString());
+            main_core/* info */.pq(`📈 Cost change: ${monthlyChange} ${currency}`);
         }
         let sustainabilityReport;
         if (config.includeSustainability) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🌱 Running sustainability analysis');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🌱 Running sustainability analysis');
             const { totalCO2e, totalCO2eDiff, carbonIntensity } = analyzer.calculateSustainabilityMetrics(report);
             sustainabilityReport = {
                 totalCO2e,
@@ -46107,157 +46204,166 @@ async function run() {
                 ? sumCarbonFootprint(report.resources ?? report.summary?.resources ?? [], false)
                 : totalCO2e;
             for (const [name, value] of Object.entries((0,src_totals/* carbonOutputs */.sm)(totals, planCO2e, totalCO2e, carbonIntensity))) {
-                lib_core/* setOutput */.uH(name, value);
+                main_core/* setOutput */.uH(name, value);
             }
-            lib_core/* info */.pq(`🌱 Total Carbon Footprint: ${totalCO2e.toFixed(2)} kgCO2e/month`);
-            lib_core/* info */.pq(`🌱 Carbon Intensity: ${carbonIntensity.toFixed(2)} gCO2e/USD`);
-            lib_core/* endGroup */.N4();
+            main_core/* info */.pq(`🌱 Total Carbon Footprint: ${totalCO2e.toFixed(2)} kgCO2e/month`);
+            main_core/* info */.pq(`🌱 Carbon Intensity: ${carbonIntensity.toFixed(2)} gCO2e/USD`);
+            main_core/* endGroup */.N4();
         }
         let clusterReport;
         if (config.includeClusterCosts) {
             const kubernetesRequested = config.installPlugins.some((plugin) => plugin.split('@')[0] === 'kubernetes');
             if (!kubernetesRequested) {
-                lib_core/* warning */.$e('include-cluster-costs needs the kubernetes plugin and a kubeconfig on the runner. ' +
+                main_core/* warning */.$e('include-cluster-costs needs the kubernetes plugin and a kubeconfig on the runner. ' +
                     'Add kubernetes to install-plugins if it is not already installed.');
             }
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('☸️ Running cluster cost allocation');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('☸️ Running cluster cost allocation');
             clusterReport = await analyzer.runCluster(config);
-            lib_core/* setOutput */.uH('cluster-total-cost', clusterReport.total.toString());
-            lib_core/* info */.pq(`☸️ Cluster cost (${clusterReport.group_by}): ${clusterReport.total} ${clusterReport.currency}`);
-            lib_core/* endGroup */.N4();
+            main_core/* setOutput */.uH('cluster-total-cost', clusterReport.total.toString());
+            main_core/* info */.pq(`☸️ Cluster cost (${clusterReport.group_by}): ${clusterReport.total} ${clusterReport.currency}`);
+            main_core/* endGroup */.N4();
         }
         let recommendationsReport;
         if (config.dismissRecommendations || config.snoozeRecommendations) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🙈 Applying recommendation dismissals');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🙈 Applying recommendation dismissals');
             const planForDismissal = (0,projected_input/* dismissalPlanPath */.I)(projectedInput, planFileExists);
             await analyzer.applyRecommendationLifecycle(planForDismissal, config);
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         if (config.includeRecommendations && projectedInput.kind === 'terraform-state') {
-            lib_core/* info */.pq('Skipping cost recommendations: the action runs them on a Pulumi plan, and terraform-state is the priced input.');
+            main_core/* info */.pq('Skipping cost recommendations: the action runs them on a Pulumi plan, and terraform-state is the priced input.');
         }
         else if (config.includeRecommendations &&
             (projectedInput.kind === 'terraform-plan' || planFileExists || !config.stateOnly)) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('💡 Running cost recommendations');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('💡 Running cost recommendations');
             const recommendationsStartTime = Date.now();
             recommendationsReport = await analyzer.runRecommendations(config.pulumiPlanJsonPath, config);
             if (config.debug) {
-                lib_core/* info */.pq(`Recommendations took: ${Date.now() - recommendationsStartTime}ms`);
+                main_core/* info */.pq(`Recommendations took: ${Date.now() - recommendationsStartTime}ms`);
             }
             const achievableSavings = calculateAchievableSavings(recommendationsReport.recommendations);
             if (achievableSavings === undefined) {
-                lib_core/* info */.pq('💰 Potential savings span several currencies; total-savings is not set');
+                main_core/* info */.pq('💰 Potential savings span several currencies; total-savings is not set');
             }
             else {
-                lib_core/* setOutput */.uH('total-savings', achievableSavings.toString());
-                lib_core/* info */.pq(`💰 Potential monthly savings: ${achievableSavings} ${recommendationsReport.summary.currency}`);
+                main_core/* setOutput */.uH('total-savings', achievableSavings.toString());
+                main_core/* info */.pq(`💰 Potential monthly savings: ${achievableSavings} ${recommendationsReport.summary.currency}`);
             }
-            lib_core/* setOutput */.uH('recommendation-count', recommendationsReport.summary.total_count.toString());
-            lib_core/* endGroup */.N4();
+            main_core/* setOutput */.uH('recommendation-count', recommendationsReport.summary.total_count.toString());
+            main_core/* endGroup */.N4();
         }
         else if (config.includeRecommendations && config.stateOnly && !planFileExists) {
-            lib_core/* info */.pq('Skipping recommendations: state-only mode has no Pulumi plan, and cost recommendations requires --pulumi-json.');
+            main_core/* info */.pq('Skipping recommendations: state-only mode has no Pulumi plan, and cost recommendations requires --pulumi-json.');
         }
         let estimateReport;
         if (config.estimateSpec) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🔮 Running what-if cost estimate');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🔮 Running what-if cost estimate');
             const estimateStartTime = Date.now();
             estimateReport = await analyzer.runEstimate(config);
             if (config.debug) {
-                lib_core/* info */.pq(`Estimate took: ${Date.now() - estimateStartTime}ms`);
+                main_core/* info */.pq(`Estimate took: ${Date.now() - estimateStartTime}ms`);
             }
             if (estimateReport) {
-                lib_core/* info */.pq(`🔮 What-if estimate change: ${estimateReport.totalChange} ${estimateReport.modified.currency}`);
+                main_core/* info */.pq(`🔮 What-if estimate change: ${estimateReport.totalChange} ${estimateReport.modified.currency}`);
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         let actualCostReport;
         const actualCostsSkip = (0,projected_input/* actualCostsSkipReason */.QP)(projectedInput);
         if (config.includeActualCosts && actualCostsSkip) {
-            lib_core/* warning */.$e(actualCostsSkip);
+            main_core/* warning */.$e(actualCostsSkip);
         }
         else if (config.includeActualCosts) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('📉 Running actual cost analysis');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('📉 Running actual cost analysis');
             const actualStart = Date.now();
             actualCostReport = await analyzer.runActualCosts(config);
             if (config.debug) {
-                lib_core/* info */.pq(`Actual costs took: ${Date.now() - actualStart}ms`);
+                main_core/* info */.pq(`Actual costs took: ${Date.now() - actualStart}ms`);
             }
-            lib_core/* setOutput */.uH('actual-total-cost', actualCostReport.total.toString());
-            lib_core/* setOutput */.uH('actual-cost-period', `${actualCostReport.startDate} to ${actualCostReport.endDate}`);
-            lib_core/* info */.pq(`📉 Actual Cost (${actualCostReport.startDate} to ${actualCostReport.endDate}): ${actualCostReport.total} ${actualCostReport.currency}`);
-            lib_core/* endGroup */.N4();
+            main_core/* setOutput */.uH('actual-total-cost', actualCostReport.total.toString());
+            main_core/* setOutput */.uH('actual-cost-period', `${actualCostReport.startDate} to ${actualCostReport.endDate}`);
+            main_core/* info */.pq(`📉 Actual Cost (${actualCostReport.startDate} to ${actualCostReport.endDate}): ${actualCostReport.total} ${actualCostReport.currency}`);
+            main_core/* endGroup */.N4();
         }
         // Calculate budget status if budget is configured
         let budgetStatus;
         let pluginBudgetStatuses = [];
         let pluginGateStatuses = [];
+        let pluginBudgetCurrencies = [];
         if (config.budgetAmount && config.budgetAmount > 0) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('📊 Calculating budget status');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('📊 Calculating budget status');
             budgetStatus = analyzer.calculateBudgetStatus(config, report);
             if (config.debug && budgetStatus) {
-                lib_core/* info */.pq(`📊 Budget status calculated: ${JSON.stringify(budgetStatus)}`);
+                main_core/* info */.pq(`📊 Budget status calculated: ${JSON.stringify(budgetStatus)}`);
             }
             if (budgetStatus) {
                 setBudgetOutputs(budgetStatus);
-                lib_core/* info */.pq(`📊 Budget: ${budgetStatus.spent?.toFixed(2)}/${budgetStatus.amount?.toFixed(2)} ${budgetStatus.currency} (${budgetStatus.percentUsed?.toFixed(1)}%)`);
+                main_core/* info */.pq(`📊 Budget: ${budgetStatus.spent?.toFixed(2)}/${budgetStatus.amount?.toFixed(2)} ${budgetStatus.currency} (${budgetStatus.percentUsed?.toFixed(1)}%)`);
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         else {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('📊 Reading plugin budgets');
-            const alerts = parseBudgetAlerts(config.budgetAlerts);
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('📊 Reading plugin budgets');
+            const alerts = (0,budget_alerts/* parseBudgetAlerts */.w_)(config.budgetAlerts);
             const pluginBudgets = await readVendorBudgets(config);
+            pluginBudgetCurrencies = pluginBudgets.map((budget) => budget.currency);
             pluginBudgetStatuses = vendorBudgetStatuses(pluginBudgets, totals.displayed, totals.currency, alerts);
             if (config.failOnBudgetBreach) {
-                const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
-                pluginGateStatuses = vendorBudgetStatuses(pluginBudgets, totals.plan, planCurrency, alerts, () => { });
+                if (config.budgetScope === 'stack') {
+                    if (totals.stack !== undefined) {
+                        pluginGateStatuses = vendorBudgetStatuses(pluginBudgets, totals.stack, totals.currency, alerts, () => { });
+                    }
+                }
+                else {
+                    const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+                    pluginGateStatuses = vendorBudgetStatuses(pluginBudgets, totals.plan, planCurrency, alerts, () => { });
+                }
             }
             budgetStatus = pluginBudgetStatuses[0];
             if (budgetStatus) {
                 setBudgetOutputs(budgetStatus);
-                lib_core/* setOutput */.uH('budget-source', budgetStatus.source ?? '');
-                pluginBudgetStatuses.forEach((status) => lib_core/* info */.pq(`📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`));
+                main_core/* setOutput */.uH('budget-source', budgetStatus.source ?? '');
+                pluginBudgetStatuses.forEach((status) => main_core/* info */.pq(`📊 Budget (${status.source}): ${status.spent?.toFixed(2)}/${status.amount?.toFixed(2)} ${status.currency} (${status.percentUsed?.toFixed(1)}%)`));
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
         const shouldPost = config.postComment && Boolean(config.githubToken);
         if (commentPath || shouldPost) {
             const commentReport = (0,display/* annotateReportForComment */.NX)(report, projectedInput, config);
             if (commentPath) {
-                lib_core/* info */.pq('');
-                lib_core/* startGroup */.Oh('💬 Writing PR comment body');
+                main_core/* info */.pq('');
+                main_core/* startGroup */.Oh('💬 Writing PR comment body');
                 commenter.writeCommentFile(commentPath, commentReport, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport);
-                lib_core/* info */.pq(`Wrote PR comment body to ${commentPath}`);
-                lib_core/* endGroup */.N4();
+                main_core/* info */.pq(`Wrote PR comment body to ${commentPath}`);
+                main_core/* endGroup */.N4();
             }
             if (shouldPost) {
-                lib_core/* info */.pq('');
-                lib_core/* startGroup */.Oh('💬 Posting PR comment');
+                main_core/* info */.pq('');
+                main_core/* startGroup */.Oh('💬 Posting PR comment');
                 const commentStartTime = Date.now();
                 await commenter.upsertComment(commentReport, config.githubToken, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport);
                 if (config.debug) {
-                    lib_core/* info */.pq(`Comment posting took: ${Date.now() - commentStartTime}ms`);
+                    main_core/* info */.pq(`Comment posting took: ${Date.now() - commentStartTime}ms`);
                 }
-                lib_core/* endGroup */.N4();
+                main_core/* endGroup */.N4();
             }
             else if (config.postComment) {
-                lib_core/* info */.pq('post-comment is set but github-token is empty. Skipping the GitHub comment.');
+                main_core/* info */.pq('post-comment is set but github-token is empty. Skipping the GitHub comment.');
             }
         }
         if (config.threshold) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🛡️ Checking cost increase');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🛡️ Checking cost increase');
             if (!report.diff) {
-                lib_core/* warning */.$e('fail-on-cost-increase is set but the report has no cost diff. Skipping the cost increase check.');
+                main_core/* warning */.$e('fail-on-cost-increase is set but the report has no cost diff. Skipping the cost increase check.');
             }
             else {
                 const { checkBudgetThreshold } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
@@ -46266,49 +46372,68 @@ async function run() {
                     throw new errors/* GuardrailError */.KW(thresholdResult.message);
                 }
                 if (!thresholdResult.skipped) {
-                    lib_core/* info */.pq(`✅ Cost increase within ${config.threshold}`);
+                    main_core/* info */.pq(`✅ Cost increase within ${config.threshold}`);
                 }
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         if (config.failOnBudgetBreach) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🛡️ Checking budget breach');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🛡️ Checking budget breach');
+            const { checkBudgetThresholdWithExitCodes, checkPluginBudgets, checkStackBudget, pluginStackCurrencyError, stackTotalError, } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
+            if (config.budgetScope === 'stack') {
+                const missingStack = stackTotalError(report);
+                if (missingStack) {
+                    throw new errors/* GuardrailError */.KW(missingStack);
+                }
+            }
             if (!config.budgetAmount || config.budgetAmount <= 0) {
+                const currencyError = config.budgetScope === 'stack'
+                    ? pluginStackCurrencyError(pluginBudgetCurrencies, totals.currency)
+                    : undefined;
+                if (currencyError) {
+                    throw new errors/* GuardrailError */.KW(currencyError);
+                }
                 if (pluginGateStatuses.length === 0) {
-                    lib_core/* warning */.$e('fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.');
+                    main_core/* warning */.$e('fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.');
                 }
                 else {
-                    const { checkPluginBudgets } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
                     const pluginResult = checkPluginBudgets(pluginGateStatuses);
                     if (!pluginResult.passed) {
                         throw new errors/* GuardrailError */.KW(pluginResult.message);
                     }
-                    lib_core/* info */.pq('✅ Projected cost is within every plugin budget');
+                    const scopeLabel = config.budgetScope === 'stack' ? 'Stack' : 'Projected';
+                    main_core/* info */.pq(`✅ ${scopeLabel} cost is within every plugin budget`);
                 }
             }
-            else {
-                const forecastedWarning = forecastedAlertWarning(parseBudgetAlerts(config.budgetAlerts, () => { }), true, await getFinfocusVersion());
-                if (forecastedWarning) {
-                    lib_core/* warning */.$e(forecastedWarning);
+            else if (config.budgetScope === 'stack') {
+                const budgetResult = checkStackBudget(config, report);
+                if (!budgetResult.passed) {
+                    throw new errors/* GuardrailError */.KW(budgetResult.message);
                 }
-                const { checkBudgetThresholdWithExitCodes } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
+                main_core/* info */.pq('✅ Stack cost is within the configured budget');
+            }
+            else {
+                const forecastedWarning = (0,budget_alerts/* forecastedAlertWarning */.vS)((0,budget_alerts/* parseBudgetAlerts */.w_)(config.budgetAlerts, () => { }), true, await (0,install/* getFinfocusVersion */.g5)());
+                if (forecastedWarning) {
+                    main_core/* warning */.$e(forecastedWarning);
+                }
                 const budgetResult = await checkBudgetThresholdWithExitCodes(config);
                 if (!budgetResult.passed) {
                     if (budgetResult.details) {
-                        lib_core/* info */.pq(budgetResult.details);
+                        main_core/* info */.pq(budgetResult.details);
                     }
                     throw new errors/* GuardrailError */.KW(budgetResult.message);
                 }
-                lib_core/* info */.pq('✅ Budget within the configured amount');
+                main_core/* info */.pq('✅ Budget within the configured amount');
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
         if (config.failOnCarbonIncrease && sustainabilityReport) {
-            lib_core/* info */.pq('');
-            lib_core/* startGroup */.Oh('🌱 Checking sustainability guardrails');
+            main_core/* info */.pq('');
+            main_core/* startGroup */.Oh('🌱 Checking sustainability guardrails');
             if (sustainabilityReport.totalCO2eDiff === undefined) {
-                lib_core/* warning */.$e('fail-on-carbon-increase is set, but finfocus did not report a carbon diff. The carbon guardrail was skipped.');
+                main_core/* warning */.$e('fail-on-carbon-increase is set, but finfocus did not report a carbon diff. The carbon guardrail was skipped.');
             }
             else {
                 const { checkCarbonThreshold } = await __nccwpck_require__.e(/* import() */ 617).then(__nccwpck_require__.bind(__nccwpck_require__, 6617));
@@ -46317,31 +46442,31 @@ async function run() {
                 if (failed) {
                     throw new errors/* GuardrailError */.KW(`Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`);
                 }
-                lib_core/* info */.pq(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
+                main_core/* info */.pq(`✅ Carbon footprint within threshold: ${config.failOnCarbonIncrease}`);
             }
-            lib_core/* endGroup */.N4();
+            main_core/* endGroup */.N4();
         }
-        lib_core/* info */.pq('');
-        lib_core/* info */.pq('✅ finfocus-action completed successfully');
+        main_core/* info */.pq('');
+        main_core/* info */.pq('✅ finfocus-action completed successfully');
         if (config.debug)
-            lib_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
+            main_core/* info */.pq(`Total execution time: ${Date.now() - startTime}ms`);
     }
     catch (error) {
         // config is unset when an input fails to parse, so read the raw input.
-        const behavior = config?.behaviorOnError ?? lib_core/* getInput */.V4('behavior_on_error');
+        const behavior = config?.behaviorOnError ?? main_core/* getInput */.V4('behavior_on_error');
         if (config?.debug) {
-            lib_core/* info */.pq('');
-            lib_core/* info */.pq('=== ERROR OCCURRED ===');
-            lib_core/* info */.pq(`Total execution time before error: ${Date.now() - startTime}ms`);
-            lib_core/* info */.pq(`Error behavior setting: ${behavior}`);
+            main_core/* info */.pq('');
+            main_core/* info */.pq('=== ERROR OCCURRED ===');
+            main_core/* info */.pq(`Total execution time before error: ${Date.now() - startTime}ms`);
+            main_core/* info */.pq(`Error behavior setting: ${behavior}`);
             if (error instanceof Error) {
-                lib_core/* info */.pq(`Error name: ${error.name}`);
-                lib_core/* info */.pq(`Error message: ${error.message}`);
-                lib_core/* info */.pq(`Error stack:\n${error.stack}`);
+                main_core/* info */.pq(`Error name: ${error.name}`);
+                main_core/* info */.pq(`Error message: ${error.message}`);
+                main_core/* info */.pq(`Error stack:\n${error.stack}`);
             }
             else {
-                lib_core/* info */.pq(`Unknown error type: ${typeof error}`);
-                lib_core/* info */.pq(`Error value: ${String(error)}`);
+                main_core/* info */.pq(`Unknown error type: ${typeof error}`);
+                main_core/* info */.pq(`Error value: ${String(error)}`);
             }
         }
         (0,errors/* reportRunError */.AM)(error, behavior, {

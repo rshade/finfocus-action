@@ -130,6 +130,10 @@ inputs:
     description: 'Budget alerts in JSON format, for example [{"threshold": 80, "type": "actual"}]. Default: [{"threshold": 100, "type": "actual"}]. With fail-on-budget-breach, every entry is a fail condition. finfocus before v0.5.11 evaluates "forecasted" alerts from the day of the month, so they can fail a plan that is under budget.'
     required: false
     default: ''
+  budget-scope:
+    description: 'Which monthly total fail-on-budget-breach compares budgets against: plan (default, only the resources the plan changes) or stack (the whole Pulumi stack after the change, unchanged deployed resources included). Requires a Pulumi stack total; fails if the stack state was not read or has mixed currencies. With stack, a no-change plan fails when the stack is already over budget.'
+    required: false
+    default: 'plan'
   estimate-spec:
     description: 'JSON spec for a single-resource what-if cost estimate via `finfocus cost estimate`, e.g. {"provider":"aws","resource_type":"aws:ec2/instance:Instance","properties":{"instanceType":"m5.large"},"region":"us-east-1"}. Empty disables the feature. Tested against finfocus v0.4.0.'
     required: false
@@ -347,6 +351,7 @@ runs:
         INPUT_BUDGET_CURRENCY: ${{ inputs.budget-currency }}
         INPUT_BUDGET_PERIOD: ${{ inputs.budget-period }}
         INPUT_BUDGET_ALERTS: ${{ inputs.budget-alerts }}
+        INPUT_BUDGET_SCOPE: ${{ inputs.budget-scope }}
         INPUT_ESTIMATE_SPEC: ${{ inputs.estimate-spec }}
         INPUT_INCLUDE_CLUSTER_COSTS: ${{ inputs.include-cluster-costs }}
         INPUT_CLUSTER_GROUP_BY: ${{ inputs.cluster-group-by }}

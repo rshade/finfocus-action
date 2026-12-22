@@ -1,8 +1,17 @@
-import { ActionConfiguration } from './types.js';
+import { ActionConfiguration, BudgetScope } from './types.js';
 export interface IConfigManager {
     writeConfig(config: ActionConfiguration): Promise<void>;
     writeScoringConfig(config: ActionConfiguration): Promise<string | undefined>;
 }
+/**
+ * Parses the `budget-scope` input. Empty or omitted defaults to `'plan'`.
+ * Throws on any value other than `'plan'` or `'stack'`.
+ */
+export declare function parseBudgetScope(value: string): BudgetScope;
+/**
+ * Rejects `budget-scope: stack` with inputs that do not report a Pulumi stack total.
+ */
+export declare function validateBudgetScope(config: ActionConfiguration): void;
 export declare class ConfigManager implements IConfigManager {
     writeConfig(config: ActionConfiguration): Promise<void>;
     /**

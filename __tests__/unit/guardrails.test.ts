@@ -5,9 +5,19 @@ import {
   checkBudgetThresholdWithJson,
   checkBudgetThreshold,
   checkPluginBudgets,
+  checkStackBudget,
+  pluginStackCurrencyError,
+  stackTotalError,
   BudgetThresholdMessages,
 } from '../../src/guardrails.js';
-import { BudgetExitCode, BudgetStatus, FinfocusReport } from '../../src/types.js';
+import {
+  ActionConfiguration,
+  BudgetExitCode,
+  BudgetStatus,
+  FinfocusReport,
+} from '../../src/types.js';
+import { vendorBudgetStatuses } from '../../src/vendor-budgets.js';
+import { monthlyTotals } from '../../src/totals.js';
 import * as core from '@actions/core';
 import * as exec from '@actions/exec';
 import * as fs from 'fs';
@@ -822,6 +832,137 @@ describe('Guardrails', () => {
 
     it('passes a budget with no alerts', () => {
       expect(checkPluginBudgets([{ configured: true, amount: 5 }]).passed).toBe(true);
+    });
+  });
+
+  describe('checkStackBudget and stackTotalError', () => {
+    const baseReport: FinfocusReport = {
+      summary: { totalMonthly: 100, totalHourly: 0.14, currency: 'USD' },
+      stack: { totalMonthly: 250, currency: 'USD', resources: 5, complete: true },
+    };
+
+    const budgetConfig = (amount: number, extra: Partial<ActionConfiguration> = {}) =>
+      ({
+        budgetAmount: amount,
+        budgetCurrency: 'USD',
+        budgetPeriod: 'monthly',
+        budgetScope: 'stack',
+        ...extra,
+      }) as ActionConfiguration;
+
+    it('fails when budget is below both totals (stack=250, plan=100, budget=50)', () => {
+      const result = checkStackBudget(budgetConfig(50), baseReport);
+      expect(result.passed).toBe(false);
+      expect(result.severity).toBe('exceeded');
+      expect(result.message).toContain('stack total 250.00 USD');
+    });
+
+    it('fails when budget is between plan and stack totals (stack=250, plan=100, budget=150)', () => {
+      const result = checkStackBudget(budgetConfig(150), baseReport);
+      expect(result.passed).toBe(false);
+      expect(result.message).toContain('150 USD');
+    });
+
+    it('passes when budget is above both totals (stack=250, plan=100, budget=300)', () => {
+      const result = checkStackBudget(budgetConfig(300), baseReport);
+      expect(result.passed).toBe(true);
+      expect(result.severity).toBe('none');
+      expect(result.message).toBe(BudgetThresholdMessages.PASS);
+    });
+
+    it('evaluates configured budget-alerts thresholds against the stack total', () => {
+      const result = checkStackBudget(
+        budgetConfig(300, { budgetAlerts: JSON.stringify([{ threshold: 80, type: 'actual' }]) }),
+        baseReport,
+      );
+      expect(result.passed).toBe(false);
+      expect(result.message).toContain('80% (actual)');
+    });
+
+    it('fails with a clear message when stack total is missing (state not read)', () => {
+      const incomplete: FinfocusReport = {
+        summary: { totalMonthly: 100, totalHourly: 0.14, currency: 'USD' },
+        stack: {
+          totalMonthly: 100,
+          currency: 'USD',
+          complete: false,
+          incompleteReason: 'pulumi state not available',
+        },
+      };
+      const result = checkStackBudget(budgetConfig(300), incomplete);
+      expect(result.passed).toBe(false);
+      expect(result.message).toContain('unavailable');
+      expect(result.message).toContain('pulumi state not available');
+
+      const absent: FinfocusReport = {
+        summary: { totalMonthly: 100, totalHourly: 0.14, currency: 'USD' },
+      };
+      expect(stackTotalError(absent)).toContain('stack state was not read');
+    });
+
+    it('fails with a clear message when stack has mixed currencies', () => {
+      const mixed: FinfocusReport = {
+        summary: { totalMonthly: 100, totalHourly: 0.14, currency: 'USD' },
+        stack: { totalMonthly: 250, currency: '', complete: true },
+      };
+      const result = checkStackBudget(budgetConfig(300), mixed);
+      expect(result.passed).toBe(false);
+      expect(result.message).toContain('mixed currencies');
+    });
+
+    it('fails on currency mismatch between budget-currency and stack currency', () => {
+      const result = checkStackBudget(budgetConfig(300, { budgetCurrency: 'EUR' }), baseReport);
+      expect(result.passed).toBe(false);
+      expect(result.message).toContain('stack total is in USD');
+      expect(result.message).toContain('budget-currency is EUR');
+    });
+
+    it('fails an empty plan when the deployed stack is already over budget', () => {
+      const emptyPlan: FinfocusReport = {
+        summary: { totalMonthly: 0, totalHourly: 0, currency: 'USD' },
+        emptyPlan: true,
+        stack: { totalMonthly: 250, currency: 'USD', resources: 4, complete: true },
+      };
+      const result = checkStackBudget(budgetConfig(200), emptyPlan);
+      expect(result.passed).toBe(false);
+      expect(result.message).toContain('stack total 250.00 USD');
+    });
+
+    it('reports plugin budgets that cannot be compared with the stack total', () => {
+      expect(pluginStackCurrencyError([], 'USD')).toBeUndefined();
+      expect(pluginStackCurrencyError(['EUR', 'USD'], 'USD')).toBeUndefined();
+      expect(pluginStackCurrencyError(['EUR', 'EUR'], 'USD')).toContain('(EUR)');
+    });
+
+    it('plugin budgets follow budget-scope when comparing against totals', () => {
+      const totals = monthlyTotals(baseReport);
+      const pluginBudget = [
+        {
+          budgetID: 'b1',
+          budgetName: 'Monthly Limit',
+          provider: 'cloudzero',
+          health: 'OK',
+          utilization: 0,
+          forecasted: 0,
+          currency: 'USD',
+          limit: 150,
+          currentSpend: 0,
+        },
+      ];
+      const alerts = [{ threshold: 100, type: 'actual' as const }];
+
+      const planGate = vendorBudgetStatuses(pluginBudget, totals.plan, 'USD', alerts, () => {});
+      expect(checkPluginBudgets(planGate).passed).toBe(true);
+
+      const stackGate = vendorBudgetStatuses(
+        pluginBudget,
+        totals.stack as number,
+        totals.currency,
+        alerts,
+        () => {},
+      );
+      expect(checkPluginBudgets(stackGate).passed).toBe(false);
+      expect(checkPluginBudgets(stackGate).message).toContain('from plugin: cloudzero (150 USD)');
     });
   });
 });

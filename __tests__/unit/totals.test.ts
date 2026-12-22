@@ -174,6 +174,16 @@ describe('comment totals with a Pulumi stack', () => {
     expect(body).toContain('`fail-on-budget-breach` checks the changed resources (129.28 USD)');
   });
 
+  it('omits the gate mismatch note when budget-scope is stack', () => {
+    const config = { failOnBudgetBreach: true, budgetScope: 'stack' } as ActionConfiguration;
+    const budget = new Analyzer().calculateBudgetStatus(
+      { budgetAmount: 105, budgetCurrency: 'USD' } as ActionConfiguration,
+      stackChanges,
+    );
+    const body = formatCommentBody(stackChanges, config, undefined, undefined, undefined, budget);
+    expect(body).not.toContain('checks the changed resources');
+  });
+
   it('adds no gate note when the gate is off', () => {
     const budget = new Analyzer().calculateBudgetStatus(
       { budgetAmount: 105, budgetCurrency: 'USD' } as ActionConfiguration,

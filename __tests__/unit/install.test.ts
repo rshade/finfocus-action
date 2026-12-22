@@ -470,6 +470,8 @@ describe('versionedInputsInUse', () => {
     ['no newer input', {}, []],
     ['a Terraform plan', { terraformPlanJsonPath: 'tf.json' }, ['terraform-plan-json']],
     ['cost push', { pushCosts: true }, ['push-costs']],
+    ['a stack budget', { budgetScope: 'stack' as const }, ['budget-scope']],
+    ['a plan budget', { budgetScope: 'plan' as const }, []],
   ])('lists %s', (_name, config, expected) => {
     expect(versionedInputsInUse(config)).toEqual(expected);
   });

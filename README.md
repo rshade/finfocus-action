@@ -80,6 +80,30 @@ optionally fail the job when it goes over.
 | `budget-currency` | Budget currency code (e.g., USD). | No | `USD` |
 | `budget-period` | Budget period: `monthly`, `quarterly`, `yearly`. | No | `monthly` |
 | `budget-alerts` | Budget alerts in JSON format with threshold and type. | No | `[{"threshold": 100, "type": "actual"}]` |
+| `budget-scope` | Which monthly total `fail-on-budget-breach` checks: `plan` (changed resources only) or `stack` (whole Pulumi stack after the change). | No | `plan` |
+
+**Budget Scope (`plan` vs `stack`):**
+
+- `plan` (default): `fail-on-budget-breach` checks only the resources the plan
+  changes (via `finfocus cost projected --exit-on-threshold`). Use this when you
+  want to gate on the cost of each pull request's changes without failing
+  unrelated PRs for pre-existing stack spend.
+- `stack`: `fail-on-budget-breach` checks the whole Pulumi stack after the
+  change, unchanged deployed resources included, for both `budget-amount` and
+  plugin budgets (using the `stack` total reported by finfocus v0.5.3+). Use
+  this when the budget represents the total allowed spend for the entire stack.
+  With `stack` (needs finfocus v0.5.3 or later):
+  - A no-change (empty) plan fails when the deployed stack is already over
+    budget.
+  - The job fails with an error (and does not fall back to the plan total) if
+    the stack state was not read, the stack has mixed currencies, or the stack
+    currency differs from the budget currency. With plugin budgets, it fails
+    when none of them is in the stack currency; the others are skipped with a
+    warning.
+  - `budget-scope: stack` is rejected for inputs that have no Pulumi stack
+    total (`terraform-plan-json`, `terraform-state`, `state-only`).
+  - The PR comment omits the mismatch note because the gate and the comment
+    check the same stack total.
 
 **Budget Alerts Format:**
 
@@ -601,10 +625,12 @@ follows the displayed total (so numerator and denominator cover the same
 resources). A budget in another currency than the stack total is compared with
 the plan total, with a warning.
 
-`total-monthly-cost` and `total-carbon-footprint` stay the plan-only figures,
-and so does `fail-on-budget-breach`: finfocus budget exit codes use the plan
-total. When the two totals differ and that gate is on, the budget section says
-which total the gate checks.
+`total-monthly-cost` and `total-carbon-footprint` stay the plan-only figures.
+By default (`budget-scope: plan`), `fail-on-budget-breach` also checks the plan
+total because finfocus budget exit codes use it; when the two totals differ and
+that gate is on, the budget section says which total the gate checks. Set
+`budget-scope: stack` to have `fail-on-budget-breach` check the whole stack
+total instead, in which case the mismatch note is omitted.
 
 ### Unpriced Resources in PR Comments
 
