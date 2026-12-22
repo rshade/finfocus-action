@@ -1,4 +1,4 @@
-import { FinfocusReport, FinfocusReportError, isV041Diff } from './types.js';
+import { FinfocusReport, FinfocusReportError, FinfocusResource, isV041Diff } from './types.js';
 
 export interface MonthlyTotals {
   /** finfocus plan total: only the resources the plan changes. Budget exit codes use it. */
@@ -51,11 +51,45 @@ export function monthlyTotals(report: FinfocusReport): MonthlyTotals {
   };
 }
 
+/**
+ * Returns the resources covered by `monthlyTotals(report).displayed`: the plan
+ * resources plus `stack.unchanged` when the stack total is used, and the plan
+ * resources alone otherwise.
+ */
+export function pricedResources(report: FinfocusReport): FinfocusResource[] {
+  const planResources = report.resources ?? report.summary?.resources ?? [];
+  if (monthlyTotals(report).stack === undefined) {
+    return planResources;
+  }
+  return [...planResources, ...(report.stack?.unchanged ?? [])];
+}
+
 /** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
 export function totalOutputs(totals: MonthlyTotals): Record<string, string> {
   const outputs: Record<string, string> = { 'total-monthly-cost': totals.plan.toString() };
   if (totals.stack !== undefined) {
     outputs['stack-monthly-cost'] = totals.stack.toString();
   }
+  return outputs;
+}
+
+/**
+ * Action outputs for sustainability metrics. `total-carbon-footprint` stays
+ * the plan-only figure; `stack-carbon-footprint` is set only with a stack
+ * total; `carbon-intensity` follows the displayed total.
+ */
+export function carbonOutputs(
+  totals: MonthlyTotals,
+  planCO2e: number,
+  displayedCO2e: number,
+  carbonIntensity: number,
+): Record<string, string> {
+  const outputs: Record<string, string> = {
+    'total-carbon-footprint': planCO2e.toString(),
+  };
+  if (totals.stack !== undefined) {
+    outputs['stack-carbon-footprint'] = displayedCO2e.toString();
+  }
+  outputs['carbon-intensity'] = carbonIntensity.toString();
   return outputs;
 }

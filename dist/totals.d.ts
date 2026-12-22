@@ -1,4 +1,4 @@
-import { FinfocusReport, FinfocusReportError } from './types.js';
+import { FinfocusReport, FinfocusReportError, FinfocusResource } from './types.js';
 export interface MonthlyTotals {
     /** finfocus plan total: only the resources the plan changes. Budget exit codes use it. */
     plan: number;
@@ -25,5 +25,17 @@ export interface MonthlyTotals {
  * the total is the plan total, which covers only the changed resources.
  */
 export declare function monthlyTotals(report: FinfocusReport): MonthlyTotals;
+/**
+ * Returns the resources covered by `monthlyTotals(report).displayed`: the plan
+ * resources plus `stack.unchanged` when the stack total is used, and the plan
+ * resources alone otherwise.
+ */
+export declare function pricedResources(report: FinfocusReport): FinfocusResource[];
 /** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
 export declare function totalOutputs(totals: MonthlyTotals): Record<string, string>;
+/**
+ * Action outputs for sustainability metrics. `total-carbon-footprint` stays
+ * the plan-only figure; `stack-carbon-footprint` is set only with a stack
+ * total; `carbon-intensity` follows the displayed total.
+ */
+export declare function carbonOutputs(totals: MonthlyTotals, planCO2e: number, displayedCO2e: number, carbonIntensity: number): Record<string, string>;

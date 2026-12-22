@@ -17,7 +17,7 @@ import { normalizeCarbonToKg } from './analyze.js';
 import { collectDeclineNotes } from './v04.js';
 import { formatDisplaySections, usesDisplayControls } from './display.js';
 import { formatSupportLifecycleSection } from './lifecycle.js';
-import { monthlyTotals } from './totals.js';
+import { monthlyTotals, pricedResources } from './totals.js';
 
 /**
  * Calculate achievable savings from recommendations by taking the max per resource+action_type group.
@@ -311,7 +311,7 @@ function formatSustainabilitySection(
 
   // Build Resource Breakdown by Carbon Impact
   let resourceTable = '';
-  const resources = finfocusReport?.resources ?? finfocusReport?.summary?.resources ?? [];
+  const resources = finfocusReport ? pricedResources(finfocusReport) : [];
 
   if (resources.length > 0) {
     const resourcesWithCarbon = resources

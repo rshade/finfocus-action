@@ -4,7 +4,7 @@ import * as core from '@actions/core';
 
 import { Analyzer } from '../../src/analyze.js';
 import { formatCommentBody } from '../../src/formatter.js';
-import { monthlyTotals, totalOutputs } from '../../src/totals.js';
+import { carbonOutputs, monthlyTotals, pricedResources, totalOutputs } from '../../src/totals.js';
 import { ActionConfiguration, FinfocusReport, FinfocusReportDiff } from '../../src/types.js';
 
 jest.mock('@actions/core');
@@ -214,11 +214,122 @@ describe('% Change for a stack that cost nothing before', () => {
   });
 });
 
-describe('carbon intensity with a Pulumi stack', () => {
-  it('divides the plan footprint by the plan total', () => {
+describe('pricedResources', () => {
+  it('returns plan plus unchanged resources when the stack total is used', () => {
+    expect(pricedResources(stackChanges)).toHaveLength(8);
+    expect(pricedResources(stackNoChanges)).toHaveLength(7);
+  });
+
+  it('returns plan resources alone when the stack total is not used', () => {
+    expect(pricedResources(stackIncomplete)).toHaveLength(2);
+    expect(pricedResources(noStackBlock)).toHaveLength(noStackBlock.resources?.length ?? 0);
+    const mixedCurrency: FinfocusReport = {
+      ...stackChanges,
+      stack: { ...stackChanges.stack!, currency: '' },
+    };
+    expect(pricedResources(mixedCurrency)).toHaveLength(2);
+  });
+});
+
+describe('carbonOutputs', () => {
+  it('sets stack-carbon-footprint only with a stack total and keeps total-carbon-footprint on the plan', () => {
+    expect(carbonOutputs(monthlyTotals(stackChanges), 6.27, 9.8, 70)).toEqual({
+      'total-carbon-footprint': '6.27',
+      'stack-carbon-footprint': '9.8',
+      'carbon-intensity': '70',
+    });
+    expect(carbonOutputs(monthlyTotals(stackIncomplete), 6.27, 6.27, 48.5)).toEqual({
+      'total-carbon-footprint': '6.27',
+      'carbon-intensity': '48.5',
+    });
+  });
+});
+
+describe('carbon footprint and intensity with a Pulumi stack', () => {
+  const sustainabilityConfig = { includeSustainability: true } as ActionConfiguration;
+
+  it('includes unchanged stack resources when the plan has no changes', () => {
+    const metrics = new Analyzer().calculateSustainabilityMetrics(stackNoChanges);
+    expect(metrics.totalCO2e).toBeCloseTo(4.4, 2);
+    expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 20.06, 2);
+    expect(metrics.carbonIntensity).toBeCloseTo(219.13, 1);
+
+    const body = formatCommentBody(
+      stackNoChanges,
+      sustainabilityConfig,
+      undefined,
+      undefined,
+      metrics,
+    );
+    expect(body).toContain('### Resources by Carbon Impact');
+    expect(body).toContain('| demo-instance |');
+    expect(body).toContain('| legacy-instance |');
+    expect(body).toContain('| demo-volume |');
+    expect(body).toContain('| legacy-volume |');
+  });
+
+  it('includes unchanged stack resources when the stack has changes', () => {
     const metrics = new Analyzer().calculateSustainabilityMetrics(stackChanges);
-    expect(metrics.totalCO2e).toBeGreaterThan(0);
+    expect(metrics.totalCO2e).toBeCloseTo(9.8, 2);
+    expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 140.072, 6);
+  });
+
+  it('uses plan-only carbon over the plan total for an incomplete stack', () => {
+    const metrics = new Analyzer().calculateSustainabilityMetrics(stackIncomplete);
+    expect(metrics.totalCO2e).toBeCloseTo(6.27, 2);
     expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 129.28, 6);
+  });
+
+  it('renders reports without a stack block as before', () => {
+    const metrics = new Analyzer().calculateSustainabilityMetrics(noStackBlock);
+    expect(metrics.totalCO2e).toBeCloseTo(2.98, 2);
+    expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 70.08, 6);
+    const body = formatCommentBody(
+      noStackBlock,
+      sustainabilityConfig,
+      undefined,
+      undefined,
+      metrics,
+    );
+    expect(body).toContain('### Resources by Carbon Impact');
+    expect(body).toContain('2.98 kgCO₂e/month');
+  });
+
+  it('falls back to plan-only carbon for a mixed-currency stack', () => {
+    const mixed: FinfocusReport = {
+      ...stackChanges,
+      stack: { ...stackChanges.stack!, currency: '' },
+    };
+    const metrics = new Analyzer().calculateSustainabilityMetrics(mixed);
+    expect(metrics.totalCO2e).toBeCloseTo(6.27, 2);
+    expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 129.28, 6);
+  });
+
+  it('warns on an unknown carbon unit in an unchanged stack resource', () => {
+    const withBadUnit: FinfocusReport = {
+      ...stackNoChanges,
+      stack: {
+        ...stackNoChanges.stack!,
+        unchanged: [
+          ...(stackNoChanges.stack?.unchanged ?? []),
+          {
+            resourceType: 'aws:ec2/instance:Instance',
+            resourceId: 'urn:pulumi:dev::demo::aws:ec2/instance:Instance::bad-unit',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 0,
+            hourly: 0,
+            sustainability: {
+              gCO2e: { value: 10, unit: 'widgets' },
+              carbon_footprint: { value: 10, unit: 'widgets' },
+            },
+          },
+        ],
+      },
+    };
+    const metrics = new Analyzer().calculateSustainabilityMetrics(withBadUnit);
+    expect(metrics.totalCO2e).toBeCloseTo(4.4, 2);
+    expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('unrecognized unit "widgets"'));
   });
 });
 

@@ -1,9 +1,15 @@
-import { IAnalyzer, FinfocusReport, ActionConfiguration, RecommendationsReport, ActualCostReport, BudgetStatus, EstimateReport, ClusterReport, StateOnlyReport } from './types.js';
+import { IAnalyzer, FinfocusReport, FinfocusResource, ActionConfiguration, RecommendationsReport, ActualCostReport, BudgetStatus, EstimateReport, ClusterReport, StateOnlyReport } from './types.js';
 /**
  * Converts a carbon value to kilograms, mirroring finfocus core's NormalizeToKg.
  * Returns undefined for unrecognized units and for negative or non-finite values.
  */
 export declare function normalizeCarbonToKg(value: number, unit: string | undefined): number | undefined;
+/**
+ * Sums the carbon footprint (in kgCO2e) across the given resources.
+ * Resources without a carbon footprint (or with value 0) add nothing.
+ * Unrecognized units or invalid values are skipped with a warning when `warn` is true.
+ */
+export declare function sumCarbonFootprint(resources: FinfocusResource[], warn?: boolean): number;
 export declare class Analyzer implements IAnalyzer {
     runAnalysis(planPath: string, config?: ActionConfiguration): Promise<FinfocusReport>;
     calculateSustainabilityMetrics(report: FinfocusReport): {
