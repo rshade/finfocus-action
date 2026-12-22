@@ -31126,6 +31126,8 @@ module.exports = {
 /* harmony import */ var fs__WEBPACK_IMPORTED_MODULE_1___default = /*#__PURE__*/__nccwpck_require__.n(fs__WEBPACK_IMPORTED_MODULE_1__);
 /* harmony import */ var _types_js__WEBPACK_IMPORTED_MODULE_2__ = __nccwpck_require__(6141);
 /* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_3__ = __nccwpck_require__(3916);
+/* harmony import */ var _totals_js__WEBPACK_IMPORTED_MODULE_4__ = __nccwpck_require__(8340);
+
 
 
 
@@ -31488,7 +31490,9 @@ function netChangeRow(report, currency, showChange) {
     if (!showChange) {
         return '';
     }
-    return `\n| **Net change** | | | ${amount} |`;
+    const beforeNote = (0,_totals_js__WEBPACK_IMPORTED_MODULE_4__/* .unpricedBeforeNote */ .mN)((0,_totals_js__WEBPACK_IMPORTED_MODULE_4__/* .unpricedBeforeCounts */ .co)(report));
+    const suffix = beforeNote ? ` (${beforeNote})` : '';
+    return `\n| **Net change** | | | ${amount}${suffix} |`;
 }
 function formatGroupTable(selection, config, currency) {
     const groupBy = config.groupBy || 'provider';
@@ -31934,6 +31938,124 @@ function actualCostsSkipReason(input) {
     return input.kind === 'terraform-plan'
         ? 'cost actual has no --terraform-plan; actual costs are not available for a Terraform plan input.'
         : undefined;
+}
+
+
+/***/ }),
+
+/***/ 8340:
+/***/ ((__unused_webpack_module, __webpack_exports__, __nccwpck_require__) => {
+
+/* harmony export */ __nccwpck_require__.d(__webpack_exports__, {
+/* harmony export */   J2: () => (/* binding */ totalOutputs),
+/* harmony export */   Pp: () => (/* binding */ monthlyTotals),
+/* harmony export */   b8: () => (/* binding */ pricedResources),
+/* harmony export */   co: () => (/* binding */ unpricedBeforeCounts),
+/* harmony export */   mN: () => (/* binding */ unpricedBeforeNote),
+/* harmony export */   sm: () => (/* binding */ carbonOutputs)
+/* harmony export */ });
+/* harmony import */ var _types_js__WEBPACK_IMPORTED_MODULE_0__ = __nccwpck_require__(6141);
+
+/**
+ * Picks the projected monthly totals from a finfocus report. From v0.5.3 a
+ * Pulumi report carries `stack`: the total of the whole stack after the
+ * change, unchanged deployed resources included. It is used when finfocus
+ * read the stack state (`complete`) and priced it in one currency, which is
+ * the plan's currency or, for a plan with nothing to price (`emptyPlan`), any
+ * currency.
+ * finfocus reports an empty stack currency for mixed currencies. Otherwise
+ * the total is the plan total, which covers only the changed resources.
+ */
+function monthlyTotals(report) {
+    const plan = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
+    const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+    const planErrors = report.errors ?? [];
+    const stack = report.stack;
+    if (stack?.complete !== true ||
+        !Number.isFinite(stack.totalMonthly) ||
+        !stack.currency ||
+        (stack.currency !== planCurrency && report.emptyPlan !== true)) {
+        return { plan, displayed: plan, errors: planErrors, currency: planCurrency };
+    }
+    const unchanged = (stack.unchanged ?? []).reduce((sum, r) => sum + (r.monthly ?? 0), 0);
+    return {
+        plan,
+        displayed: stack.totalMonthly,
+        stack: stack.totalMonthly,
+        stackResources: stack.resources,
+        stackBefore: (0,_types_js__WEBPACK_IMPORTED_MODULE_0__/* .isV041Diff */ .k)(report.diff) ? report.diff.totalBefore + unchanged : undefined,
+        errors: [...planErrors, ...(stack.errors ?? [])],
+        currency: stack.currency,
+    };
+}
+/**
+ * Returns the resources covered by `monthlyTotals(report).displayed`: the plan
+ * resources plus `stack.unchanged` when the stack total is used, and the plan
+ * resources alone otherwise.
+ */
+function pricedResources(report) {
+    const planResources = report.resources ?? report.summary?.resources ?? [];
+    if (monthlyTotals(report).stack === undefined) {
+        return planResources;
+    }
+    return [...planResources, ...(report.stack?.unchanged ?? [])];
+}
+/** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
+function totalOutputs(totals) {
+    const outputs = { 'total-monthly-cost': totals.plan.toString() };
+    if (totals.stack !== undefined) {
+        outputs['stack-monthly-cost'] = totals.stack.toString();
+    }
+    return outputs;
+}
+/**
+ * Action outputs for sustainability metrics. `total-carbon-footprint` stays
+ * the plan-only figure; `stack-carbon-footprint` is set only with a stack
+ * total; `carbon-intensity` follows the displayed total.
+ */
+function carbonOutputs(totals, planCO2e, displayedCO2e, carbonIntensity) {
+    const outputs = {
+        'total-carbon-footprint': planCO2e.toString(),
+    };
+    if (totals.stack !== undefined) {
+        outputs['stack-carbon-footprint'] = displayedCO2e.toString();
+    }
+    outputs['carbon-intensity'] = carbonIntensity.toString();
+    return outputs;
+}
+/**
+ * Counts resources whose old side could not be priced (`beforeError`).
+ * Checks `operation` (Terraform/finfocus plans) and falls back to `change` (Pulumi annotations).
+ */
+function unpricedBeforeCounts(report) {
+    const resources = report.resources ?? report.summary?.resources ?? [];
+    let updates = 0;
+    let deletes = 0;
+    for (const resource of resources) {
+        if (!resource.beforeError) {
+            continue;
+        }
+        const op = resource.operation ?? resource.change;
+        if (op === 'update' && !resource.error) {
+            updates += 1;
+        }
+        else if (op === 'delete') {
+            deletes += 1;
+        }
+    }
+    return { updates, deletes };
+}
+/** Short parenthetical note for comment diff/net-change rows when `beforeError` is present. */
+function unpricedBeforeNote(counts) {
+    const parts = [];
+    if (counts.updates > 0) {
+        parts.push(`not exact: ${counts.updates} unpriced before`);
+    }
+    if (counts.deletes > 0) {
+        const noun = counts.deletes === 1 ? 'delete' : 'deletes';
+        parts.push(`missing savings: ${counts.deletes} unpriced ${noun}`);
+    }
+    return parts.join('; ');
 }
 
 
@@ -38394,76 +38516,8 @@ class PluginManager {
 
 // EXTERNAL MODULE: ./src/display.ts
 var display = __nccwpck_require__(4857);
-;// CONCATENATED MODULE: ./src/totals.ts
-
-/**
- * Picks the projected monthly totals from a finfocus report. From v0.5.3 a
- * Pulumi report carries `stack`: the total of the whole stack after the
- * change, unchanged deployed resources included. It is used when finfocus
- * read the stack state (`complete`) and priced it in one currency, which is
- * the plan's currency or, for a plan with nothing to price (`emptyPlan`), any
- * currency.
- * finfocus reports an empty stack currency for mixed currencies. Otherwise
- * the total is the plan total, which covers only the changed resources.
- */
-function monthlyTotals(report) {
-    const plan = report.summary?.totalMonthly ?? report.projected_monthly_cost ?? 0;
-    const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
-    const planErrors = report.errors ?? [];
-    const stack = report.stack;
-    if (stack?.complete !== true ||
-        !Number.isFinite(stack.totalMonthly) ||
-        !stack.currency ||
-        (stack.currency !== planCurrency && report.emptyPlan !== true)) {
-        return { plan, displayed: plan, errors: planErrors, currency: planCurrency };
-    }
-    const unchanged = (stack.unchanged ?? []).reduce((sum, r) => sum + (r.monthly ?? 0), 0);
-    return {
-        plan,
-        displayed: stack.totalMonthly,
-        stack: stack.totalMonthly,
-        stackResources: stack.resources,
-        stackBefore: (0,types/* isV041Diff */.k)(report.diff) ? report.diff.totalBefore + unchanged : undefined,
-        errors: [...planErrors, ...(stack.errors ?? [])],
-        currency: stack.currency,
-    };
-}
-/**
- * Returns the resources covered by `monthlyTotals(report).displayed`: the plan
- * resources plus `stack.unchanged` when the stack total is used, and the plan
- * resources alone otherwise.
- */
-function pricedResources(report) {
-    const planResources = report.resources ?? report.summary?.resources ?? [];
-    if (monthlyTotals(report).stack === undefined) {
-        return planResources;
-    }
-    return [...planResources, ...(report.stack?.unchanged ?? [])];
-}
-/** Action outputs for the totals. `total-monthly-cost` stays the plan total. */
-function totalOutputs(totals) {
-    const outputs = { 'total-monthly-cost': totals.plan.toString() };
-    if (totals.stack !== undefined) {
-        outputs['stack-monthly-cost'] = totals.stack.toString();
-    }
-    return outputs;
-}
-/**
- * Action outputs for sustainability metrics. `total-carbon-footprint` stays
- * the plan-only figure; `stack-carbon-footprint` is set only with a stack
- * total; `carbon-intensity` follows the displayed total.
- */
-function carbonOutputs(totals, planCO2e, displayedCO2e, carbonIntensity) {
-    const outputs = {
-        'total-carbon-footprint': planCO2e.toString(),
-    };
-    if (totals.stack !== undefined) {
-        outputs['stack-carbon-footprint'] = displayedCO2e.toString();
-    }
-    outputs['carbon-intensity'] = carbonIntensity.toString();
-    return outputs;
-}
-
+// EXTERNAL MODULE: ./src/totals.ts
+var src_totals = __nccwpck_require__(8340);
 ;// CONCATENATED MODULE: ./src/analyze.ts
 
 
@@ -38693,12 +38747,12 @@ class Analyzer {
         }
     }
     calculateSustainabilityMetrics(report) {
-        const totalCO2e = sumCarbonFootprint(pricedResources(report));
+        const totalCO2e = sumCarbonFootprint((0,src_totals/* pricedResources */.b8)(report));
         // finfocus projected JSON has a per-resource footprint and no carbon diff.
         // Leave totalCO2eDiff unset instead of reporting a fake 0 kg change.
         // Both the footprint and displayed cost cover the same resources (plan plus
         // unchanged stack resources when the stack total is used).
-        const totalCost = monthlyTotals(report).displayed;
+        const totalCost = (0,src_totals/* monthlyTotals */.Pp)(report).displayed;
         const carbonIntensity = totalCost > 0 ? (totalCO2e * 1000) / totalCost : 0;
         return {
             totalCO2e,
@@ -39150,7 +39204,7 @@ class Analyzer {
             lib_core/* info */.pq('=== Calculating budget status ===');
         }
         const currency = config.budgetCurrency || 'USD';
-        const totals = monthlyTotals(report);
+        const totals = (0,src_totals/* monthlyTotals */.Pp)(report);
         let projectedCost = totals.displayed;
         if (totals.stack !== undefined && totals.currency !== currency) {
             lib_core/* warning */.$e(`The stack total is in ${totals.currency} and the budget in ${currency}, so the budget status uses the plan total.`);
@@ -39640,7 +39694,7 @@ function formatSustainabilitySection(report, config, finfocusReport) {
     }
     // Build Resource Breakdown by Carbon Impact
     let resourceTable = '';
-    const resources = finfocusReport ? pricedResources(finfocusReport) : [];
+    const resources = finfocusReport ? (0,src_totals/* pricedResources */.b8)(finfocusReport) : [];
     if (resources.length > 0) {
         const resourcesWithCarbon = resources
             .map((resource) => {
@@ -39991,7 +40045,7 @@ ${errorRows}${truncatedNote}
  * @returns A markdown string containing the assembled comment body with sections for projected monthly cost, cost diff and percent change, budget status, resource and provider breakdowns, actual costs, recommendations, what-if estimate, sustainability, and an optional detailed note.
  */
 function formatCommentBody(report, config, recommendationsReport, actualCostReport, sustainabilityReport, budgetStatus, estimateReport, clusterReport, stateOnlyReport, prefix = '') {
-    const totals = monthlyTotals(report);
+    const totals = (0,src_totals/* monthlyTotals */.Pp)(report);
     const currency = totals.currency;
     const totalMonthly = totals.displayed;
     const total = totalMonthly.toFixed(2);
@@ -40008,6 +40062,10 @@ function formatCommentBody(report, config, recommendationsReport, actualCostRepo
         }
         else if (monthlyCostChange < 0) {
             diffText = `📉 ${diffText}`;
+        }
+        const beforeNote = (0,src_totals/* unpricedBeforeNote */.mN)((0,src_totals/* unpricedBeforeCounts */.co)(report));
+        if (beforeNote) {
+            diffText = `${diffText} (${beforeNote})`;
         }
     }
     const resources = report.resources ?? report.summary?.resources ?? [];
@@ -45966,7 +46024,7 @@ async function run() {
         if (config.debug) {
             lib_core/* info */.pq(`Analysis took: ${Date.now() - analysisStartTime}ms`);
         }
-        const totals = monthlyTotals(report);
+        const totals = (0,src_totals/* monthlyTotals */.Pp)(report);
         const totalMonthlyCost = totals.plan;
         const currency = totals.currency;
         if (config.debug) {
@@ -45985,7 +46043,7 @@ async function run() {
             lib_core/* info */.pq(`  diff: ${report.diff ? JSON.stringify(report.diff) : 'null'}`);
         }
         lib_core/* endGroup */.N4();
-        for (const [name, value] of Object.entries(totalOutputs(totals))) {
+        for (const [name, value] of Object.entries((0,src_totals/* totalOutputs */.J2)(totals))) {
             lib_core/* setOutput */.uH(name, value);
         }
         lib_core/* setOutput */.uH('currency', currency);
@@ -46048,7 +46106,7 @@ async function run() {
             const planCO2e = totals.stack !== undefined
                 ? sumCarbonFootprint(report.resources ?? report.summary?.resources ?? [], false)
                 : totalCO2e;
-            for (const [name, value] of Object.entries(carbonOutputs(totals, planCO2e, totalCO2e, carbonIntensity))) {
+            for (const [name, value] of Object.entries((0,src_totals/* carbonOutputs */.sm)(totals, planCO2e, totalCO2e, carbonIntensity))) {
                 lib_core/* setOutput */.uH(name, value);
             }
             lib_core/* info */.pq(`🌱 Total Carbon Footprint: ${totalCO2e.toFixed(2)} kgCO2e/month`);
@@ -46207,7 +46265,9 @@ async function run() {
                 if (!thresholdResult.passed) {
                     throw new errors/* GuardrailError */.KW(thresholdResult.message);
                 }
-                lib_core/* info */.pq(`✅ Cost increase within ${config.threshold}`);
+                if (!thresholdResult.skipped) {
+                    lib_core/* info */.pq(`✅ Cost increase within ${config.threshold}`);
+                }
             }
             lib_core/* endGroup */.N4();
         }

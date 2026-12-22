@@ -1207,3 +1207,108 @@ describe('mixed currency savings', () => {
     expect(result).not.toContain('mixed currencies');
   });
 });
+
+describe('beforeError cost diff notes', () => {
+  it('marks Cost Diff as not exact with count for unpriced update beforeError', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 200, totalHourly: 0.27, currency: 'USD' },
+      diff: {
+        totalBefore: 0,
+        totalAfter: 200,
+        totalDelta: 200,
+        currency: 'USD',
+        creates: 0,
+        updates: 1,
+        deletes: 0,
+        unchanged: 0,
+      },
+      resources: [
+        {
+          resourceType: 'aws:rds/instance:Instance',
+          resourceId: 'urn::db',
+          adapter: 'aws-public',
+          currency: 'USD',
+          monthly: 200,
+          hourly: 0.27,
+          operation: 'update',
+          beforeError: { code: 'NO_PRICE', message: 'old price unavailable' },
+        },
+      ],
+    };
+
+    const result = formatCommentBody(report);
+    expect(result).toContain('| **Cost Diff** | 📈 +200.00 USD (not exact: 1 unpriced before) |');
+  });
+
+  it('notes missing savings for delete beforeError in Cost Diff', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 50, totalHourly: 0.07, currency: 'USD' },
+      diff: {
+        totalBefore: 0,
+        totalAfter: 50,
+        totalDelta: 50,
+        currency: 'USD',
+        creates: 1,
+        updates: 0,
+        deletes: 1,
+        unchanged: 0,
+      },
+      resources: [
+        {
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'urn::web',
+          adapter: 'aws-public',
+          currency: 'USD',
+          monthly: 50,
+          hourly: 0.07,
+          operation: 'create',
+        },
+        {
+          resourceType: 'random:index/randomId:RandomId',
+          resourceId: 'urn::rid',
+          adapter: 'none',
+          currency: 'USD',
+          monthly: 0,
+          hourly: 0,
+          operation: 'delete',
+          beforeError: { code: 'NO_PRICE', message: 'unsupported resource type' },
+        },
+      ],
+    };
+
+    const result = formatCommentBody(report);
+    expect(result).toContain(
+      '| **Cost Diff** | 📈 +50.00 USD (missing savings: 1 unpriced delete) |',
+    );
+  });
+
+  it('leaves Cost Diff unchanged when no beforeError is present', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 50, totalHourly: 0.07, currency: 'USD' },
+      diff: {
+        totalBefore: 0,
+        totalAfter: 50,
+        totalDelta: 50,
+        currency: 'USD',
+        creates: 1,
+        updates: 0,
+        deletes: 0,
+        unchanged: 0,
+      },
+      resources: [
+        {
+          resourceType: 'aws:ec2/instance:Instance',
+          resourceId: 'urn::web',
+          adapter: 'aws-public',
+          currency: 'USD',
+          monthly: 50,
+          hourly: 0.07,
+          operation: 'create',
+        },
+      ],
+    };
+
+    const result = formatCommentBody(report);
+    expect(result).toContain('| **Cost Diff** | 📈 +50.00 USD |');
+  });
+});

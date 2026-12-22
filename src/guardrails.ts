@@ -11,6 +11,7 @@ import {
 import { parseErrorEnvelope, formatEnvelopeError } from './errors.js';
 import { filterArgs } from './display.js';
 import { projectedInputArgs, resolveProjectedInput } from './projected-input.js';
+import { unpricedBeforeCounts } from './totals.js';
 
 /**
  * Human-readable messages for each budget threshold result.
@@ -145,6 +146,21 @@ export function checkBudgetThresholdWithJson(
       passed: true,
       severity: 'none',
       message: 'No cost diff data available',
+    };
+  }
+
+  const unpricedBefore = unpricedBeforeCounts(report);
+  if (unpricedBefore.updates > 0) {
+    const noun = unpricedBefore.updates === 1 ? 'resource has' : 'resources have';
+    const message =
+      `Cost change is unavailable: ${unpricedBefore.updates} updated ${noun} no old price ` +
+      '(beforeError). Skipping fail-on-cost-increase.';
+    core.warning(message);
+    return {
+      passed: true,
+      severity: 'none',
+      skipped: true,
+      message,
     };
   }
 

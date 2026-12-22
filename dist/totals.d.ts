@@ -39,3 +39,16 @@ export declare function totalOutputs(totals: MonthlyTotals): Record<string, stri
  * total; `carbon-intensity` follows the displayed total.
  */
 export declare function carbonOutputs(totals: MonthlyTotals, planCO2e: number, displayedCO2e: number, carbonIntensity: number): Record<string, string>;
+export interface UnpricedBeforeCounts {
+    /** `update` rows with `beforeError` and no `error` — these make the net change unknown. */
+    updates: number;
+    /** `delete` rows with `beforeError` — savings are missing, but the guardrail stays active. */
+    deletes: number;
+}
+/**
+ * Counts resources whose old side could not be priced (`beforeError`).
+ * Checks `operation` (Terraform/finfocus plans) and falls back to `change` (Pulumi annotations).
+ */
+export declare function unpricedBeforeCounts(report: FinfocusReport): UnpricedBeforeCounts;
+/** Short parenthetical note for comment diff/net-change rows when `beforeError` is present. */
+export declare function unpricedBeforeNote(counts: UnpricedBeforeCounts): string;

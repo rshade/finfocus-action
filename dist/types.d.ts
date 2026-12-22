@@ -169,6 +169,11 @@ export interface ISupportLifecycle {
     phases?: ISupportPhaseWindow[];
     asOf?: string;
 }
+export interface FinfocusResourceError {
+    code?: string;
+    message: string;
+    resourceType?: string;
+}
 export interface FinfocusResource {
     resourceType: string;
     resourceId: string;
@@ -177,6 +182,10 @@ export interface FinfocusResource {
     monthly: number;
     hourly: number;
     notes?: string;
+    /** Error pricing this resource (after/current side). */
+    error?: FinfocusResourceError;
+    /** Error pricing the old side of an `update` or `delete` resource (finfocus#2607). */
+    beforeError?: FinfocusResourceError;
     /** finfocus plan operation for a Terraform plan: create, update, delete, replace, or same */
     operation?: string;
     /** Pulumi plan op joined by resource urn. Set only for comment display. */
@@ -442,6 +451,8 @@ export interface FinfocusErrorEnvelope {
 export interface BudgetThresholdResult {
     /** Whether the threshold check passed */
     passed: boolean;
+    /** A warning was emitted because the threshold could not be evaluated. */
+    skipped?: boolean;
     /** Severity level if threshold was breached */
     severity: 'none' | 'warning' | 'critical' | 'exceeded';
     /** The exit code returned by finfocus (if exit code method used) */

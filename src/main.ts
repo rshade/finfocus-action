@@ -847,7 +847,9 @@ async function run(): Promise<void> {
         if (!thresholdResult.passed) {
           throw new GuardrailError(thresholdResult.message);
         }
-        core.info(`✅ Cost increase within ${config.threshold}`);
+        if (!thresholdResult.skipped) {
+          core.info(`✅ Cost increase within ${config.threshold}`);
+        }
       }
       core.endGroup();
     }

@@ -578,6 +578,182 @@ describe('Guardrails', () => {
       expect(result.passed).toBe(false);
       expect(result.severity).toBe('exceeded');
     });
+
+    it('passes with a warning when an update has beforeError and no error (false increase over threshold)', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 200, totalHourly: 0.27, currency: 'USD' },
+        diff: {
+          totalBefore: 0,
+          totalAfter: 200,
+          totalDelta: 200,
+          currency: 'USD',
+          creates: 0,
+          updates: 1,
+          deletes: 0,
+          unchanged: 0,
+        },
+        resources: [
+          {
+            resourceType: 'aws:rds/instance:Instance',
+            resourceId: 'urn::db',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 200,
+            hourly: 0.27,
+            operation: 'update',
+            beforeError: {
+              code: 'NO_PRICE',
+              message: 'old price unavailable',
+              resourceType: 'aws:rds/instance:Instance',
+            },
+          },
+        ],
+      };
+
+      const result = checkBudgetThresholdWithJson(mockConfig, report);
+
+      expect(result.passed).toBe(true);
+      expect(result.severity).toBe('none');
+      expect(result.skipped).toBe(true);
+      expect(result.message).toContain('unavailable');
+      expect(result.message).toContain('1');
+      expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('1 updated resource'));
+    });
+
+    it('still fails when a create exceeds the threshold even if a delete has beforeError', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 150, totalHourly: 0.2, currency: 'USD' },
+        diff: {
+          totalBefore: 0,
+          totalAfter: 150,
+          totalDelta: 150,
+          currency: 'USD',
+          creates: 1,
+          updates: 0,
+          deletes: 1,
+          unchanged: 0,
+        },
+        resources: [
+          {
+            resourceType: 'aws:ec2/instance:Instance',
+            resourceId: 'urn::web',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 150,
+            hourly: 0.2,
+            operation: 'create',
+          },
+          {
+            resourceType: 'random:index/randomId:RandomId',
+            resourceId: 'urn::rid',
+            adapter: 'none',
+            currency: 'USD',
+            monthly: 0,
+            hourly: 0,
+            operation: 'delete',
+            beforeError: {
+              code: 'NO_PRICE',
+              message: 'unsupported resource type',
+              resourceType: 'random:index/randomId:RandomId',
+            },
+          },
+        ],
+      };
+
+      const result = checkBudgetThresholdWithJson(mockConfig, report);
+
+      expect(result.passed).toBe(false);
+      expect(result.severity).toBe('exceeded');
+    });
+
+    it('still fails when an update has both beforeError and error', () => {
+      const report: FinfocusReport = {
+        summary: { totalMonthly: 150, totalHourly: 0.2, currency: 'USD' },
+        diff: {
+          totalBefore: 0,
+          totalAfter: 150,
+          totalDelta: 150,
+          currency: 'USD',
+          creates: 0,
+          updates: 1,
+          deletes: 0,
+          unchanged: 0,
+        },
+        resources: [
+          {
+            resourceType: 'aws:rds/instance:Instance',
+            resourceId: 'urn::db',
+            adapter: 'aws-public',
+            currency: 'USD',
+            monthly: 0,
+            hourly: 0,
+            operation: 'update',
+            error: {
+              code: 'NO_PRICE',
+              message: 'after price unavailable',
+              resourceType: 'aws:rds/instance:Instance',
+            },
+            beforeError: {
+              code: 'NO_PRICE',
+              message: 'old price unavailable',
+              resourceType: 'aws:rds/instance:Instance',
+            },
+          },
+        ],
+      };
+
+      const result = checkBudgetThresholdWithJson(mockConfig, report);
+
+      expect(result.passed).toBe(false);
+      expect(result.severity).toBe('exceeded');
+    });
+
+    it('reads unpriced beforeError updates from summary.resources using change', () => {
+      const report: FinfocusReport = {
+        summary: {
+          totalMonthly: 200,
+          totalHourly: 0.27,
+          currency: 'USD',
+          resources: [
+            {
+              resourceType: 'aws:ec2/instance:Instance',
+              resourceId: 'urn::web-1',
+              adapter: 'aws-public',
+              currency: 'USD',
+              monthly: 100,
+              hourly: 0.14,
+              change: 'update',
+              beforeError: { message: 'no old price' },
+            },
+            {
+              resourceType: 'aws:ec2/instance:Instance',
+              resourceId: 'urn::web-2',
+              adapter: 'aws-public',
+              currency: 'USD',
+              monthly: 100,
+              hourly: 0.14,
+              change: 'update',
+              beforeError: { message: 'no old price' },
+            },
+          ],
+        },
+        diff: {
+          totalBefore: 0,
+          totalAfter: 200,
+          totalDelta: 200,
+          currency: 'USD',
+          creates: 0,
+          updates: 2,
+          deletes: 0,
+          unchanged: 0,
+        },
+      };
+
+      const result = checkBudgetThresholdWithJson(mockConfig, report);
+
+      expect(result.passed).toBe(true);
+      expect(result.message).toContain('2 updated resources have no old price');
+    });
   });
 
   describe('BudgetThresholdMessages', () => {

@@ -18,6 +18,8 @@ export const modules = {
 /* harmony import */ var _errors_js__WEBPACK_IMPORTED_MODULE_3__ = __webpack_require__(3916);
 /* harmony import */ var _display_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(4857);
 /* harmony import */ var _projected_input_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(7002);
+/* harmony import */ var _totals_js__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(8340);
+
 
 
 
@@ -133,6 +135,19 @@ function checkBudgetThresholdWithJson(config, report) {
             passed: true,
             severity: 'none',
             message: 'No cost diff data available',
+        };
+    }
+    const unpricedBefore = (0,_totals_js__WEBPACK_IMPORTED_MODULE_6__/* .unpricedBeforeCounts */ .co)(report);
+    if (unpricedBefore.updates > 0) {
+        const noun = unpricedBefore.updates === 1 ? 'resource has' : 'resources have';
+        const message = `Cost change is unavailable: ${unpricedBefore.updates} updated ${noun} no old price ` +
+            '(beforeError). Skipping fail-on-cost-increase.';
+        _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(message);
+        return {
+            passed: true,
+            severity: 'none',
+            skipped: true,
+            message,
         };
     }
     const currency = report.summary?.currency ?? report.currency ?? 'USD';
