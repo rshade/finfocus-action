@@ -714,6 +714,7 @@ export function formatCommentBody(
   estimateReport?: EstimateReport,
   clusterReport?: ClusterReport,
   stateOnlyReport?: StateOnlyReport,
+  bypassBanner?: string,
   prefix = '',
 ): string {
   const totals = monthlyTotals(report);
@@ -912,9 +913,11 @@ ${actualRows}
     achievableSavings,
   );
 
+  const bypassSection = bypassBanner ? `${bypassBanner}\n\n` : '';
+
   const beforeLifecycle = `${prefix}## Cloud Cost Estimate
 
-${dashboardSummary}
+${bypassSection}${dashboardSummary}
 ${budgetSection}
 <details>
 <summary><strong>📈 Cost Details</strong></summary>

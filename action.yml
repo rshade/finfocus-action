@@ -38,6 +38,14 @@ inputs:
     description: 'If true, fail the job when finfocus reports any budget-alerts entry exceeded. With the default alerts that is the projected monthly cost reaching budget-amount. Runs finfocus cost projected --exit-on-threshold --exit-code 10 and logs the finfocus BUDGET STATUS block on a breach. Without budget-amount, it checks the plugin budgets that overview returns (projected monthly cost against each budget-alerts entry). Requires budget-amount or an installed plugin budget.'
     required: false
     default: 'false'
+  bypass-label:
+    description: 'PR label name that bypasses fail-on-cost-increase, fail-on-budget-breach, and fail-on-carbon-increase gates when applied by a human user with at least bypass-min-permission. A push needs a new approval: apply the label again. Empty disables bypasses.'
+    required: false
+    default: ''
+  bypass-min-permission:
+    description: 'Minimum repository permission required for the user who applied bypass-label: triage, write, maintain, or admin.'
+    required: false
+    default: 'write'
   analyzer-mode:
     description: 'If true, sets up environment for pulumi preview to use as analyzer'
     required: false
@@ -310,6 +318,15 @@ outputs:
   cost-push-result:
     description: 'The finfocus cost push JSON result when push-costs is true: stack, dryRun, tags, and each tag and annotation outcome (written, skipped, failed). Set even when a write failed.'
     value: ${{ steps.run.outputs.cost-push-result }}
+  gate-bypassed:
+    description: 'Whether failed fail-on-* policy gates were bypassed via bypass-label (true or false).'
+    value: ${{ steps.run.outputs.gate-bypassed }}
+  gate-bypass-actor:
+    description: 'GitHub login of the user who applied bypass-label when gate-bypassed is true, otherwise empty.'
+    value: ${{ steps.run.outputs.gate-bypass-actor }}
+  gate-failures:
+    description: 'JSON array of failed policy gates ({ gate, threshold, observed, message }).'
+    value: ${{ steps.run.outputs.gate-failures }}
 
 runs:
   using: 'composite'
@@ -328,6 +345,8 @@ runs:
         INPUT_COMMENT_TAG: ${{ inputs.comment-tag }}
         INPUT_FAIL_ON_COST_INCREASE: ${{ inputs.fail-on-cost-increase }}
         INPUT_FAIL_ON_BUDGET_BREACH: ${{ inputs.fail-on-budget-breach }}
+        INPUT_BYPASS_LABEL: ${{ inputs.bypass-label }}
+        INPUT_BYPASS_MIN_PERMISSION: ${{ inputs.bypass-min-permission }}
         INPUT_ANALYZER_MODE: ${{ inputs.analyzer-mode }}
         INPUT_DETAILED_COMMENT: ${{ inputs.detailed-comment }}
         INPUT_INCLUDE_RECOMMENDATIONS: ${{ inputs.include-recommendations }}

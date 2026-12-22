@@ -10,8 +10,15 @@ import {
   ClusterReport,
   StateOnlyReport,
   BudgetStatus,
+  GateFailure,
   isV041Diff,
 } from './types.js';
+import {
+  formatBypassBanner,
+  formatBypassWarning,
+  parseBypassMinPermission,
+  verifyBypassLabel,
+} from './bypass.js';
 import { reportFromStateOnly } from './v04.js';
 import { readVendorBudgets, vendorBudgetStatuses } from './vendor-budgets.js';
 import {
@@ -177,6 +184,10 @@ async function run(): Promise<void> {
   const startTime = Date.now();
   let config: ActionConfiguration | undefined;
   let guardrails: GuardrailInputs | undefined;
+  // Runs that stop before the gates still report valid values.
+  core.setOutput('gate-failures', '[]');
+  core.setOutput('gate-bypassed', 'false');
+  core.setOutput('gate-bypass-actor', '');
 
   try {
     core.info('🚀 Starting finfocus-action');
@@ -213,6 +224,8 @@ async function run(): Promise<void> {
     const postCommentRaw = core.getInput('post_comment');
     const postComment = parseBoolean(postCommentRaw, true);
     const commentTag = parseCommentTag(core.getInput('comment_tag'));
+    const bypassLabel = (core.getInput('bypass_label') || '').trim();
+    const bypassMinPermission = parseBypassMinPermission(core.getInput('bypass_min_permission'));
     const detailedCommentRaw = core.getInput('detailed_comment');
     const detailedComment = parseBoolean(detailedCommentRaw, false);
     const includeRecommendationsRaw = core.getInput('include_recommendations');
@@ -288,6 +301,8 @@ async function run(): Promise<void> {
       commentTag,
       threshold,
       failOnBudgetBreach,
+      bypassLabel,
+      bypassMinPermission,
       analyzerMode,
       detailedComment,
       includeRecommendations,
@@ -808,52 +823,9 @@ async function run(): Promise<void> {
       core.endGroup();
     }
 
-    const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
-    const shouldPost = config.postComment && Boolean(config.githubToken);
-    if (commentPath || shouldPost) {
-      const commentReport = annotateReportForComment(report, projectedInput, config);
-      if (commentPath) {
-        core.info('');
-        core.startGroup('💬 Writing PR comment body');
-        commenter.writeCommentFile(
-          commentPath,
-          commentReport,
-          config,
-          recommendationsReport,
-          actualCostReport,
-          sustainabilityReport,
-          budgetStatus,
-          estimateReport,
-          clusterReport,
-          stateOnlyReport,
-        );
-        core.info(`Wrote PR comment body to ${commentPath}`);
-        core.endGroup();
-      }
-      if (shouldPost) {
-        core.info('');
-        core.startGroup('💬 Posting PR comment');
-        const commentStartTime = Date.now();
-        await commenter.upsertComment(
-          commentReport,
-          config.githubToken,
-          config,
-          recommendationsReport,
-          actualCostReport,
-          sustainabilityReport,
-          budgetStatus,
-          estimateReport,
-          clusterReport,
-          stateOnlyReport,
-        );
-        if (config.debug) {
-          core.info(`Comment posting took: ${Date.now() - commentStartTime}ms`);
-        }
-        core.endGroup();
-      } else if (config.postComment) {
-        core.info('post-comment is set but github-token is empty. Skipping the GitHub comment.');
-      }
-    }
+    const gateFailures: GateFailure[] = [];
+    // An error while evaluating a gate is never bypassed, and is thrown after the comment is written.
+    let gateError: unknown;
 
     if (config.threshold) {
       core.info('');
@@ -867,9 +839,17 @@ async function run(): Promise<void> {
         const thresholdResult = checkBudgetThreshold(config, report);
 
         if (!thresholdResult.passed) {
-          throw new GuardrailError(thresholdResult.message);
-        }
-        if (!thresholdResult.skipped) {
+          const costChange = isV041Diff(report.diff)
+            ? report.diff.totalDelta
+            : ((report.diff as { monthly_cost_change?: number }).monthly_cost_change ?? 0);
+          const reportCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+          gateFailures.push({
+            gate: 'fail-on-cost-increase',
+            threshold: config.threshold,
+            observed: `${costChange} ${reportCurrency}`,
+            message: thresholdResult.message,
+          });
+        } else if (!thresholdResult.skipped) {
           core.info(`✅ Cost increase within ${config.threshold}`);
         }
       }
@@ -879,62 +859,96 @@ async function run(): Promise<void> {
     if (config.failOnBudgetBreach) {
       core.info('');
       core.startGroup('🛡️ Checking budget breach');
-      const {
-        checkBudgetThresholdWithExitCodes,
-        checkPluginBudgets,
-        checkStackBudget,
-        pluginStackCurrencyError,
-        stackTotalError,
-      } = await import('./guardrails.js');
-      if (config.budgetScope === 'stack') {
-        const missingStack = stackTotalError(report);
-        if (missingStack) {
-          throw new GuardrailError(missingStack);
+      try {
+        const {
+          checkBudgetThresholdWithExitCodes,
+          checkPluginBudgets,
+          checkStackBudget,
+          pluginStackCurrencyError,
+          stackTotalError,
+        } = await import('./guardrails.js');
+        if (config.budgetScope === 'stack') {
+          const missingStack = stackTotalError(report);
+          if (missingStack) {
+            throw new GuardrailError(missingStack);
+          }
         }
-      }
-      if (!config.budgetAmount || config.budgetAmount <= 0) {
-        const currencyError =
-          config.budgetScope === 'stack'
-            ? pluginStackCurrencyError(pluginBudgetCurrencies, totals.currency)
-            : undefined;
-        if (currencyError) {
-          throw new GuardrailError(currencyError);
-        }
-        if (pluginGateStatuses.length === 0) {
-          core.warning(
-            'fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.',
-          );
+        if (!config.budgetAmount || config.budgetAmount <= 0) {
+          const currencyError =
+            config.budgetScope === 'stack'
+              ? pluginStackCurrencyError(pluginBudgetCurrencies, totals.currency)
+              : undefined;
+          if (currencyError) {
+            throw new GuardrailError(currencyError);
+          }
+          if (pluginGateStatuses.length === 0) {
+            core.warning(
+              'fail-on-budget-breach is set but neither budget-amount nor a comparable plugin budget is available. The budget check was skipped.',
+            );
+          } else {
+            const pluginResult = checkPluginBudgets(pluginGateStatuses);
+            if (!pluginResult.passed) {
+              const breached = pluginGateStatuses.filter((status) =>
+                status.alerts?.some((alert) => alert.triggered),
+              );
+              gateFailures.push({
+                gate: 'fail-on-budget-breach',
+                threshold: breached
+                  .map((status) => `${status.source} (${status.amount} ${status.currency})`)
+                  .join(', '),
+                observed: breached
+                  .map((status) => `${status.spent ?? 0} ${status.currency ?? ''}`.trim())
+                  .join(', '),
+                message: pluginResult.message,
+              });
+            } else {
+              const scopeLabel = config.budgetScope === 'stack' ? 'Stack' : 'Projected';
+              core.info(`✅ ${scopeLabel} cost is within every plugin budget`);
+            }
+          }
+        } else if (config.budgetScope === 'stack') {
+          const budgetResult = checkStackBudget(config, report);
+          if (!budgetResult.passed) {
+            const currency = config.budgetCurrency || 'USD';
+            if (totals.currency !== currency) {
+              throw new GuardrailError(budgetResult.message);
+            }
+            gateFailures.push({
+              gate: 'fail-on-budget-breach',
+              threshold: `${config.budgetAmount} ${currency}`,
+              observed: `${totals.stack} ${currency}`,
+              message: budgetResult.message,
+            });
+          } else {
+            core.info('✅ Stack cost is within the configured budget');
+          }
         } else {
-          const pluginResult = checkPluginBudgets(pluginGateStatuses);
-          if (!pluginResult.passed) {
-            throw new GuardrailError(pluginResult.message);
+          const forecastedWarning = forecastedAlertWarning(
+            parseBudgetAlerts(config.budgetAlerts, () => {}),
+            true,
+            await getFinfocusVersion(),
+          );
+          if (forecastedWarning) {
+            core.warning(forecastedWarning);
           }
-          const scopeLabel = config.budgetScope === 'stack' ? 'Stack' : 'Projected';
-          core.info(`✅ ${scopeLabel} cost is within every plugin budget`);
-        }
-      } else if (config.budgetScope === 'stack') {
-        const budgetResult = checkStackBudget(config, report);
-        if (!budgetResult.passed) {
-          throw new GuardrailError(budgetResult.message);
-        }
-        core.info('✅ Stack cost is within the configured budget');
-      } else {
-        const forecastedWarning = forecastedAlertWarning(
-          parseBudgetAlerts(config.budgetAlerts, () => {}),
-          true,
-          await getFinfocusVersion(),
-        );
-        if (forecastedWarning) {
-          core.warning(forecastedWarning);
-        }
-        const budgetResult = await checkBudgetThresholdWithExitCodes(config);
-        if (!budgetResult.passed) {
-          if (budgetResult.details) {
-            core.info(budgetResult.details);
+          const budgetResult = await checkBudgetThresholdWithExitCodes(config);
+          if (!budgetResult.passed) {
+            if (budgetResult.details) {
+              core.info(budgetResult.details);
+            }
+            const budgetCurr = config.budgetCurrency || 'USD';
+            gateFailures.push({
+              gate: 'fail-on-budget-breach',
+              threshold: `${config.budgetAmount} ${budgetCurr}`,
+              observed: `${totals.plan} ${report.summary?.currency ?? report.currency ?? 'USD'}`,
+              message: budgetResult.message,
+            });
+          } else {
+            core.info('✅ Budget within the configured amount');
           }
-          throw new GuardrailError(budgetResult.message);
         }
-        core.info('✅ Budget within the configured amount');
+      } catch (error) {
+        gateError = error;
       }
       core.endGroup();
     }
@@ -957,11 +971,13 @@ async function run(): Promise<void> {
         );
 
         if (failed) {
-          throw new GuardrailError(
-            `Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`,
-          );
-        }
-        if (
+          gateFailures.push({
+            gate: 'fail-on-carbon-increase',
+            threshold: config.failOnCarbonIncrease,
+            observed: `${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e`,
+            message: `Carbon footprint increase of ${sustainabilityReport.totalCO2eDiff.toFixed(2)} kgCO2e exceeds threshold ${config.failOnCarbonIncrease}`,
+          });
+        } else if (
           carbonPercentHasNoBaseline(
             config.failOnCarbonIncrease,
             sustainabilityReport.totalCO2eDiff,
@@ -976,6 +992,104 @@ async function run(): Promise<void> {
         }
       }
       core.endGroup();
+    }
+
+    core.setOutput('gate-failures', JSON.stringify(gateFailures));
+
+    let gateBypassed = false;
+    let bypassActor = '';
+    let bypassBanner: string | undefined;
+
+    if (gateFailures.length > 0 && config.bypassLabel && !gateError) {
+      core.info('');
+      core.startGroup(`🔓 Checking bypass label "${config.bypassLabel}"`);
+      const verification = await verifyBypassLabel(
+        config.githubToken,
+        config.bypassLabel,
+        config.bypassMinPermission ?? 'write',
+      );
+      if (verification.bypassed) {
+        gateBypassed = true;
+        bypassActor = verification.actor;
+        bypassBanner = formatBypassBanner(verification, gateFailures);
+        core.warning(formatBypassWarning(verification, gateFailures));
+        await core.summary.addRaw(bypassBanner).write();
+      } else {
+        core.warning(
+          `Bypass label "${config.bypassLabel}" did not authorize a bypass: ${verification.reason}`,
+        );
+      }
+      core.endGroup();
+    }
+
+    // Reporting errors may be tolerated only after every gate passed or was bypassed.
+    if (!gateError && (gateFailures.length === 0 || gateBypassed)) {
+      guardrails = { threshold: null, failOnCarbonIncrease: null, failOnBudgetBreach: false };
+    }
+
+    core.setOutput('gate-bypassed', gateBypassed ? 'true' : 'false');
+    core.setOutput('gate-bypass-actor', bypassActor);
+
+    const commentPath = process.env.FINFOCUS_COMMENT_PATH?.trim();
+    const shouldPost = config.postComment && Boolean(config.githubToken);
+    if (commentPath || shouldPost) {
+      const commentReport = annotateReportForComment(report, projectedInput, config);
+      if (commentPath) {
+        core.info('');
+        core.startGroup('💬 Writing PR comment body');
+        commenter.writeCommentFile(
+          commentPath,
+          commentReport,
+          config,
+          recommendationsReport,
+          actualCostReport,
+          sustainabilityReport,
+          budgetStatus,
+          estimateReport,
+          clusterReport,
+          stateOnlyReport,
+          bypassBanner,
+        );
+        core.info(`Wrote PR comment body to ${commentPath}`);
+        core.endGroup();
+      }
+      if (shouldPost) {
+        core.info('');
+        core.startGroup('💬 Posting PR comment');
+        const commentStartTime = Date.now();
+        await commenter.upsertComment(
+          commentReport,
+          config.githubToken,
+          config,
+          recommendationsReport,
+          actualCostReport,
+          sustainabilityReport,
+          budgetStatus,
+          estimateReport,
+          clusterReport,
+          stateOnlyReport,
+          bypassBanner,
+        );
+        if (config.debug) {
+          core.info(`Comment posting took: ${Date.now() - commentStartTime}ms`);
+        }
+        core.endGroup();
+      } else if (config.postComment) {
+        core.info('post-comment is set but github-token is empty. Skipping the GitHub comment.');
+      }
+    }
+
+    if (!gateBypassed) {
+      // The thrown error is logged on its own; name every other breach too.
+      for (const failure of gateError ? gateFailures : gateFailures.slice(1)) {
+        core.error(`❌ ${failure.message}`);
+      }
+    }
+    if (gateError) {
+      throw gateError;
+    }
+    if (gateFailures.length > 0 && !gateBypassed) {
+      throw new GuardrailError(gateFailures[0].message);
     }
 
     core.info('');
