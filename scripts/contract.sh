@@ -974,6 +974,33 @@ EOF
     pass "cost forecast: skipped CLI call on finfocus $version (< 0.4.5)"
   fi
 
+  # 25. Cost anomalies shape check on v0.5.4+ or version-gate warning on older releases (issue #152).
+  local state_fixture="$ROOT/__tests__/fixtures/contract/aws-simple-state.json"
+  if version_at_least "$version" "0.5.4"; then
+    run_cmd "$tmp/anomalies.json" "$tmp/err" \
+      "$BIN" cost anomalies --pulumi-state "$state_fixture" --pulumi-json "$PLAN" --output json
+    if [ "$EXIT" -eq 0 ] && jq -e '
+        (.considered | type == "number")
+        and (.anomalies | type == "array")
+      ' "$tmp/anomalies.json" >/dev/null; then
+      pass "cost anomalies: exit 0, considered numeric and anomalies array"
+    else
+      fail "cost anomalies: exit=$EXIT err=$(tail -n1 "$tmp/err")"
+    fi
+  else
+    local anom_tmp="$tmp/anomalies-old"
+    mkdir -p "$anom_tmp"
+    invoke_action "$anom_tmp" \
+      INPUT_INCLUDE_ANOMALIES="true" \
+      INPUT_INCLUDE_RECOMMENDATIONS="false" \
+      INPUT_GENERATE_ARTIFACT="false"
+    if grep -q 'include-anomalies needs finfocus v0.5.4 or later' "$anom_tmp/action.log"; then
+      pass "cost anomalies: warned and completed on finfocus $version"
+    else
+      fail "cost anomalies: missing version-gate warning on finfocus $version"
+    fi
+  fi
+
   echo
   if [ "$failures" -gt 0 ]; then
     echo "contract: $failures check(s) FAILED"

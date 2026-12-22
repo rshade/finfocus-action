@@ -9,6 +9,8 @@ import {
   EstimateReport,
   ClusterReport,
   StateOnlyReport,
+  AnomalyReport,
+  CommentSections,
   BudgetStatus,
   GateFailure,
   isV041Diff,
@@ -238,6 +240,8 @@ async function run(): Promise<void> {
 
     const includeActualCostsRaw = core.getInput('include_actual_costs');
     const includeActualCosts = parseBoolean(includeActualCostsRaw, false);
+    const includeAnomalies = parseBoolean(core.getInput('include_anomalies'), false);
+    const anomalyDailyBackfill = parseBoolean(core.getInput('anomaly_daily_backfill'), false);
     const actualCostsPeriod = core.getInput('actual_costs_period') || '7d';
     const pulumiStateJsonPath = core.getInput('pulumi_state_json') || '';
     const terraformStatePath = core.getInput('terraform_state') || '';
@@ -316,6 +320,8 @@ async function run(): Promise<void> {
       logLevel,
       debug,
       includeActualCosts,
+      includeAnomalies,
+      anomalyDailyBackfill,
       actualCostsPeriod,
       pulumiStateJsonPath,
       terraformStatePath,
@@ -586,7 +592,7 @@ async function run(): Promise<void> {
     if (config.includeForecast) {
       const months = config.forecastMonths ?? 3;
       const model = config.growthModel ?? 'linear';
-      const version = installedVersion ?? (await getFinfocusVersion());
+      const version = (installedVersion ??= await getFinfocusVersion());
       const useFallback = (fallbackReason: string): void => {
         if (config!.forecastGrowthRate !== undefined) {
           core.warning(
@@ -833,6 +839,21 @@ async function run(): Promise<void> {
       core.info(
         `📉 Actual Cost (${actualCostReport.startDate} to ${actualCostReport.endDate}): ${actualCostReport.total} ${actualCostReport.currency}`,
       );
+      core.endGroup();
+    }
+
+    let anomalyReport: AnomalyReport | undefined;
+    if (config.includeAnomalies) {
+      core.info('');
+      core.startGroup('🚨 Running cost anomaly detection');
+      anomalyReport = await analyzer.runAnomalies(config, installedVersion);
+      if (anomalyReport) {
+        core.setOutput('anomaly-count', anomalyReport.anomalies.length.toString());
+        core.setOutput('anomalies-considered', anomalyReport.considered.toString());
+        core.info(
+          `🚨 Anomalies: ${anomalyReport.anomalies.length} found among ${anomalyReport.considered} resources`,
+        );
+      }
       core.endGroup();
     }
 
@@ -1113,22 +1134,21 @@ async function run(): Promise<void> {
     const shouldPost = config.postComment && Boolean(config.githubToken);
     if (commentPath || shouldPost) {
       const commentReport = annotateReportForComment(report, projectedInput, config);
+      const commentSections: CommentSections = {
+        recommendations: recommendationsReport,
+        actualCosts: actualCostReport,
+        sustainability: sustainabilityReport,
+        budget: budgetStatus,
+        estimate: estimateReport,
+        cluster: clusterReport,
+        stateOnly: stateOnlyReport,
+        anomalies: anomalyReport,
+        bypassBanner,
+      };
       if (commentPath) {
         core.info('');
         core.startGroup('💬 Writing PR comment body');
-        commenter.writeCommentFile(
-          commentPath,
-          commentReport,
-          config,
-          recommendationsReport,
-          actualCostReport,
-          sustainabilityReport,
-          budgetStatus,
-          estimateReport,
-          clusterReport,
-          stateOnlyReport,
-          bypassBanner,
-        );
+        commenter.writeCommentFile(commentPath, commentReport, config, commentSections);
         core.info(`Wrote PR comment body to ${commentPath}`);
         core.endGroup();
       }
@@ -1136,19 +1156,7 @@ async function run(): Promise<void> {
         core.info('');
         core.startGroup('💬 Posting PR comment');
         const commentStartTime = Date.now();
-        await commenter.upsertComment(
-          commentReport,
-          config.githubToken,
-          config,
-          recommendationsReport,
-          actualCostReport,
-          sustainabilityReport,
-          budgetStatus,
-          estimateReport,
-          clusterReport,
-          stateOnlyReport,
-          bypassBanner,
-        );
+        await commenter.upsertComment(commentReport, config.githubToken, config, commentSections);
         if (config.debug) {
           core.info(`Comment posting took: ${Date.now() - commentStartTime}ms`);
         }

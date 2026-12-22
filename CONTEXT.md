@@ -60,8 +60,10 @@ hide rows from the comment.
   else `~/.finfocus`), preserving every other key, including
   `installed_plugins`
 - **Orchestrate**: Invokes `finfocus cost projected`, `cost recommendations`
-  (plus `dismiss`/`snooze`), `cost actual`, `cost estimate`, `cost cluster`,
-  and `overview --state-only`
+  (plus `dismiss`/`snooze`), `cost actual`, `cost anomalies` (plus optional
+  `cost history collect-daily` against a fresh run-scoped
+  `FINFOCUS_HISTORY_DIR`), `cost estimate`, `cost cluster`, and
+  `overview --state-only`
 - **Format**: Generates markdown tables, TUI-style budget boxes, progress bars,
   and plugin decline notes
 - **Comment**: Upserts PR comments with cost analysis (via GitHub API)
@@ -121,8 +123,9 @@ GitHub Workflow (YAML)
 ```text
 finfocus-action
   ├─> finfocus CLI (local subprocess)
-  │    ├─ Commands: cost projected | recommendations | actual | estimate
-  │    │            | cluster, overview --state-only, plugin install | list
+  │    ├─ Commands: cost projected | recommendations | actual | anomalies
+  │    │            | history collect-daily | estimate | cluster,
+  │    │            overview --state-only, plugin install | list
   │    └─ Plugins: aws-public, azure-public, kubernetes, scorer, vantage, opencost
   │
   ├─> GitHub Releases API (unauthenticated fetch)

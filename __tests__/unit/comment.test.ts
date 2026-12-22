@@ -118,11 +118,7 @@ describe('Commenter', () => {
       { projected_monthly_cost: 100, currency: 'USD' },
       'token',
       undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      estimateReport,
+      { estimate: estimateReport },
     );
 
     expect(octokit.rest.issues.createComment).toHaveBeenCalledWith(
@@ -155,14 +151,7 @@ describe('Commenter', () => {
       file,
       { projected_monthly_cost: 12.5, currency: 'USD' },
       undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      banner,
+      { bypassBanner: banner },
     );
 
     const body = fs.readFileSync(file, 'utf8');

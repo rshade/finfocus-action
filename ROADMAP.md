@@ -96,8 +96,6 @@ upstream finfocus feature first.
 ### Advanced Analytics
 
 - [ ] #153 Scheduled drift report to step summary and one tracking issue [L]
-- **Anomaly Detection**: Flag unusual cost spikes or drops. Tracked in #152;
-  finfocus `cost anomalies` owns the history, so the action keeps none.
 - **What-If Scenarios**: Simulate cost impact of configuration changes.
   Single-resource estimates shipped in #89 (`estimate-spec`); plan-based
   `--modify` is not exposed
@@ -111,6 +109,7 @@ upstream finfocus feature first.
 
 ### 2026-Q4
 
+- [x] #152 `anomalies`: opt-in cost anomalies section via `finfocus cost anomalies`. [M]
 - [x] #149 `scoring`: use the `scorer` plugin on finfocus v0.5+.
   Closed 2026-12-01. [M]
 - [x] #146 `docs`: README setup examples use registry plugin names.

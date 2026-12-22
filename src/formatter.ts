@@ -2,7 +2,6 @@ import {
   FinfocusReport,
   ActionConfiguration,
   RecommendationsReport,
-  ActualCostReport,
   SustainabilityReport,
   EquivalencyMetrics,
   BudgetStatus,
@@ -11,11 +10,13 @@ import {
   FinfocusReportError,
   ClusterReport,
   StateOnlyReport,
+  AnomalyReport,
+  CommentSections,
   isV041Diff,
 } from './types.js';
 import { normalizeCarbonToKg } from './analyze.js';
 import { collectDeclineNotes } from './v04.js';
-import { formatDisplaySections, usesDisplayControls } from './display.js';
+import { formatDisplaySections, markdownTableCell, usesDisplayControls } from './display.js';
 import { formatSupportLifecycleSection } from './lifecycle.js';
 import {
   monthlyTotals,
@@ -751,32 +752,97 @@ ${errorRows}${truncatedNote}
 }
 
 /**
- * Assembles a markdown-formatted cloud cost comment combining cost, resource, budget, recommendation, actuals, and sustainability data.
+ * Format the Cost Anomalies section from `finfocus cost anomalies --output json`.
+ * Keeps "no anomalies among N resources" distinct from "not run".
+ */
+export function formatAnomaliesSection(report?: AnomalyReport, maxRows?: number): string {
+  if (!report) {
+    return '';
+  }
+
+  const considered = report.considered;
+  const resourceLabel = considered === 1 ? 'resource' : 'resources';
+  const footnote =
+    '*Thresholds are set by finfocus (10% run-rate drift; robust z-score 3.5 over at least 14 days).*';
+
+  if (report.anomalies.length === 0) {
+    return `
+
+<details>
+<summary><strong>🚨 Cost Anomalies</strong> (none among ${considered} ${resourceLabel})</summary>
+
+No anomalies among ${considered} ${resourceLabel}.
+
+${footnote}
+
+</details>
+`;
+  }
+
+  const limit = maxRows === 0 ? report.anomalies.length : (maxRows ?? 10);
+  const displayRows = report.anomalies.slice(0, limit);
+  const truncated = report.anomalies.length > limit ? report.anomalies.length - limit : 0;
+
+  const rows = displayRows
+    .map((row) => {
+      const cell = markdownTableCell;
+      const resourceShort = cell(row.resource.split('::').pop() || row.resource);
+      const driftPercent =
+        row.method === 'robust-median' && row.baseline === 0
+          ? 'n/a'
+          : typeof row.percentDrift === 'number'
+            ? `${row.percentDrift >= 0 ? '+' : ''}${row.percentDrift.toFixed(1)}%`
+            : 'n/a';
+      return (
+        `| ${resourceShort} | ${cell(row.type)} | ${cell(row.method)} | ` +
+        `${row.baseline.toFixed(2)} | ${row.observed.toFixed(2)} | ` +
+        `${row.deviation.toFixed(2)} | ${driftPercent} | ${cell(row.currency)} | ${cell(row.period)} |`
+      );
+    })
+    .join('\n');
+
+  const truncatedNote = truncated > 0 ? `\n\nand ${truncated} more` : '';
+
+  return `
+
+<details>
+<summary><strong>🚨 Cost Anomalies</strong> (${report.anomalies.length} found among ${considered} ${resourceLabel})</summary>
+
+| Resource | Type | Method | Baseline | Observed | Deviation | Drift % | Currency | Period |
+| :--- | :--- | :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+${rows}${truncatedNote}
+
+${footnote}
+
+</details>
+`;
+}
+
+/**
+ * Assembles a markdown-formatted cloud cost comment combining cost, resource, budget, recommendation, actuals, anomalies, and sustainability data.
  *
  * @param report - Primary finfocus report containing summary, resources, diffs, and provider breakdown
  * @param config - Optional action configuration that controls formatting and which sections to show
- * @param recommendationsReport - Optional recommendations with estimated savings to include in the comment
- * @param actualCostReport - Optional actual cost data (time window, items, totals) to include alongside estimates
- * @param sustainabilityReport - Optional sustainability metrics (CO2e and related details) to include
- * @param budgetStatus - Optional budget status rendered via GitHub alert syntax
- * @param estimateReport - Optional what-if estimate report to include
- * @param clusterReport - Optional Kubernetes cluster allocation from `finfocus cost cluster`
- * @param stateOnlyReport - Optional `finfocus overview --state-only` summary
- * @returns A markdown string containing the assembled comment body with sections for projected monthly cost, cost diff and percent change, budget status, resource and provider breakdowns, actual costs, recommendations, what-if estimate, sustainability, and an optional detailed note.
+ * @param sections - Optional report sections to render inside the comment body
+ * @returns A markdown string containing the assembled comment body.
  */
 export function formatCommentBody(
   report: FinfocusReport,
   config?: ActionConfiguration,
-  recommendationsReport?: RecommendationsReport,
-  actualCostReport?: ActualCostReport,
-  sustainabilityReport?: SustainabilityReport,
-  budgetStatus?: BudgetStatus,
-  estimateReport?: EstimateReport,
-  clusterReport?: ClusterReport,
-  stateOnlyReport?: StateOnlyReport,
-  bypassBanner?: string,
+  sections?: CommentSections,
   prefix = '',
 ): string {
+  const {
+    recommendations: recommendationsReport,
+    actualCosts: actualCostReport,
+    sustainability: sustainabilityReport,
+    budget: budgetStatus,
+    estimate: estimateReport,
+    cluster: clusterReport,
+    stateOnly: stateOnlyReport,
+    anomalies: anomalyReport,
+    bypassBanner,
+  } = sections ?? {};
   const totals = monthlyTotals(report);
   const currency = totals.currency;
   const totalMonthly = totals.displayed;
@@ -939,6 +1005,7 @@ ${actualRows}
   const declineSection = formatDeclineSection(report);
   const clusterSection = clusterReport ? formatClusterSection(clusterReport) : '';
   const stateOnlySection = stateOnlyReport ? formatStateOnlySection(stateOnlyReport) : '';
+  const anomaliesSection = formatAnomaliesSection(anomalyReport, config?.maxResourcesDisplayed);
 
   const planTotal = `${totals.plan.toFixed(2)} ${currency}`;
   const stackDiffers = totals.stack !== undefined && totals.plan !== totals.stack;
@@ -989,7 +1056,7 @@ ${changedRow}${actualCostRow ? actualCostRow + '\n' : ''}| **Cost Diff** | ${dif
 | **% Change** | ${percent}% |
 ${stackNote}
 </details>
-${resourceTable}${providerBreakdown}${actualCostSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}`;
+${resourceTable}${providerBreakdown}${actualCostSection}${anomaliesSection}${unpricedResourcesSection}${declineSection}${clusterSection}${stateOnlySection}${recommendationsSection}`;
   const afterLifecycle = `${estimateSection}${forecastSection}${sustainabilitySection}${detailNote}
 
 ---

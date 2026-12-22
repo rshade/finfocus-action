@@ -170,7 +170,7 @@ describe('comment totals with a Pulumi stack', () => {
       { budgetAmount: 105, budgetCurrency: 'USD' } as ActionConfiguration,
       stackChanges,
     );
-    const body = formatCommentBody(stackChanges, config, undefined, undefined, undefined, budget);
+    const body = formatCommentBody(stackChanges, config, { budget });
     expect(body).toContain('`fail-on-budget-breach` checks the changed resources (129.28 USD)');
   });
 
@@ -180,7 +180,7 @@ describe('comment totals with a Pulumi stack', () => {
       { budgetAmount: 105, budgetCurrency: 'USD' } as ActionConfiguration,
       stackChanges,
     );
-    const body = formatCommentBody(stackChanges, config, undefined, undefined, undefined, budget);
+    const body = formatCommentBody(stackChanges, config, { budget });
     expect(body).not.toContain('checks the changed resources');
   });
 
@@ -189,14 +189,7 @@ describe('comment totals with a Pulumi stack', () => {
       { budgetAmount: 105, budgetCurrency: 'USD' } as ActionConfiguration,
       stackChanges,
     );
-    const body = formatCommentBody(
-      stackChanges,
-      {} as ActionConfiguration,
-      undefined,
-      undefined,
-      undefined,
-      budget,
-    );
+    const body = formatCommentBody(stackChanges, {} as ActionConfiguration, { budget });
     expect(body).not.toContain('fail-on-budget-breach');
   });
 });
@@ -264,13 +257,9 @@ describe('carbon footprint and intensity with a Pulumi stack', () => {
     expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 20.06, 2);
     expect(metrics.carbonIntensity).toBeCloseTo(219.13, 1);
 
-    const body = formatCommentBody(
-      stackNoChanges,
-      sustainabilityConfig,
-      undefined,
-      undefined,
-      metrics,
-    );
+    const body = formatCommentBody(stackNoChanges, sustainabilityConfig, {
+      sustainability: metrics,
+    });
     expect(body).toContain('### Resources by Carbon Impact');
     expect(body).toContain('| demo-instance |');
     expect(body).toContain('| legacy-instance |');
@@ -294,13 +283,9 @@ describe('carbon footprint and intensity with a Pulumi stack', () => {
     const metrics = new Analyzer().calculateSustainabilityMetrics(noStackBlock);
     expect(metrics.totalCO2e).toBeCloseTo(2.98, 2);
     expect(metrics.carbonIntensity).toBeCloseTo((metrics.totalCO2e * 1000) / 70.08, 6);
-    const body = formatCommentBody(
-      noStackBlock,
-      sustainabilityConfig,
-      undefined,
-      undefined,
-      metrics,
-    );
+    const body = formatCommentBody(noStackBlock, sustainabilityConfig, {
+      sustainability: metrics,
+    });
     expect(body).toContain('### Resources by Carbon Impact');
     expect(body).toContain('2.98 kgCO₂e/month');
   });

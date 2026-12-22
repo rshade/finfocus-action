@@ -70,6 +70,14 @@ inputs:
     description: 'Include actual/historical costs in PR comment (true/false)'
     required: false
     default: 'false'
+  include-anomalies:
+    description: 'Include a Cost Anomalies section from `finfocus cost anomalies --output json` (finfocus v0.5.4+). Below v0.5.4, logs one warning and skips.'
+    required: false
+    default: 'false'
+  anomaly-daily-backfill:
+    description: 'Backfill a fresh run-scoped daily cost store with `finfocus cost history collect-daily` before running cost anomalies (finfocus v0.5.5+). Requires pulumi-state-json. Below v0.5.5, warns and runs drift-only anomalies.'
+    required: false
+    default: 'false'
   actual-costs-period:
     description: 'Time period for actual costs: 7d, 30d, mtd (month-to-date), or custom YYYY-MM-DD'
     required: false
@@ -91,7 +99,7 @@ inputs:
     required: false
     default: 'false'
   pulumi-stack:
-    description: 'Stack for push-costs (finfocus cost push --stack). Empty uses the stack selected in the Pulumi project.'
+    description: 'Stack for push-costs (finfocus cost push --stack) or anomaly-daily-backfill (cost history collect-daily --stack). For push-costs, empty uses the stack selected in the Pulumi project; for anomaly-daily-backfill, empty reads the first URN from pulumi-state-json.'
     required: false
     default: ''
   pulumi-project-dir:
@@ -283,6 +291,12 @@ outputs:
   actual-cost-period:
     description: 'The date range for actual costs (e.g., 2025-01-01 to 2025-01-07)'
     value: ${{ steps.run.outputs.actual-cost-period }}
+  anomaly-count:
+    description: 'Number of cost anomalies reported by finfocus cost anomalies'
+    value: ${{ steps.run.outputs.anomaly-count }}
+  anomalies-considered:
+    description: 'Number of resources considered by finfocus cost anomalies'
+    value: ${{ steps.run.outputs.anomalies-considered }}
   total-savings:
     description: 'Total potential monthly savings from recommendations'
     value: ${{ steps.run.outputs.total-savings }}
@@ -357,6 +371,8 @@ runs:
         INPUT_LOG_LEVEL: ${{ inputs.log-level }}
         INPUT_DEBUG: ${{ inputs.debug }}
         INPUT_INCLUDE_ACTUAL_COSTS: ${{ inputs.include-actual-costs }}
+        INPUT_INCLUDE_ANOMALIES: ${{ inputs.include-anomalies }}
+        INPUT_ANOMALY_DAILY_BACKFILL: ${{ inputs.anomaly-daily-backfill }}
         INPUT_ACTUAL_COSTS_PERIOD: ${{ inputs.actual-costs-period }}
         INPUT_PULUMI_STATE_JSON: ${{ inputs.pulumi-state-json }}
         INPUT_TERRAFORM_STATE: ${{ inputs.terraform-state }}

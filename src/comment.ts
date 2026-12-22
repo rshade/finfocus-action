@@ -1,18 +1,7 @@
 import * as fs from 'fs';
 import * as github from '@actions/github';
 import * as core from '@actions/core';
-import {
-  ICommenter,
-  FinfocusReport,
-  ActionConfiguration,
-  RecommendationsReport,
-  ActualCostReport,
-  SustainabilityReport,
-  BudgetStatus,
-  EstimateReport,
-  ClusterReport,
-  StateOnlyReport,
-} from './types.js';
+import { ICommenter, FinfocusReport, ActionConfiguration, CommentSections } from './types.js';
 import { formatCommentBody } from './formatter.js';
 
 const DEFAULT_MARKER = '<!-- finfocus-action-comment -->';
@@ -57,45 +46,16 @@ export class Commenter implements ICommenter {
     filePath: string,
     report: FinfocusReport,
     config?: ActionConfiguration,
-    recommendationsReport?: RecommendationsReport,
-    actualCostReport?: ActualCostReport,
-    sustainabilityReport?: SustainabilityReport,
-    budgetStatus?: BudgetStatus,
-    estimateReport?: EstimateReport,
-    clusterReport?: ClusterReport,
-    stateOnlyReport?: StateOnlyReport,
-    bypassBanner?: string,
+    sections?: CommentSections,
   ): void {
-    fs.writeFileSync(
-      filePath,
-      this.commentBody(
-        report,
-        config,
-        recommendationsReport,
-        actualCostReport,
-        sustainabilityReport,
-        budgetStatus,
-        estimateReport,
-        clusterReport,
-        stateOnlyReport,
-        bypassBanner,
-      ),
-      'utf8',
-    );
+    fs.writeFileSync(filePath, this.commentBody(report, config, sections), 'utf8');
   }
 
   async upsertComment(
     report: FinfocusReport,
     token: string,
     config?: ActionConfiguration,
-    recommendationsReport?: RecommendationsReport,
-    actualCostReport?: ActualCostReport,
-    sustainabilityReport?: SustainabilityReport,
-    budgetStatus?: BudgetStatus,
-    estimateReport?: EstimateReport,
-    clusterReport?: ClusterReport,
-    stateOnlyReport?: StateOnlyReport,
-    bypassBanner?: string,
+    sections?: CommentSections,
   ): Promise<void> {
     const octokit = github.getOctokit(token);
     const context = github.context;
@@ -106,18 +66,7 @@ export class Commenter implements ICommenter {
     }
 
     const prNumber = context.payload.pull_request.number;
-    const body = this.commentBody(
-      report,
-      config,
-      recommendationsReport,
-      actualCostReport,
-      sustainabilityReport,
-      budgetStatus,
-      estimateReport,
-      clusterReport,
-      stateOnlyReport,
-      bypassBanner,
-    );
+    const body = this.commentBody(report, config, sections);
 
     const { data: comments } = await octokit.rest.issues.listComments({
       ...context.repo,
@@ -146,28 +95,9 @@ export class Commenter implements ICommenter {
   private commentBody(
     report: FinfocusReport,
     config?: ActionConfiguration,
-    recommendationsReport?: RecommendationsReport,
-    actualCostReport?: ActualCostReport,
-    sustainabilityReport?: SustainabilityReport,
-    budgetStatus?: BudgetStatus,
-    estimateReport?: EstimateReport,
-    clusterReport?: ClusterReport,
-    stateOnlyReport?: StateOnlyReport,
-    bypassBanner?: string,
+    sections?: CommentSections,
   ): string {
     const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
-    return formatCommentBody(
-      report,
-      config,
-      recommendationsReport,
-      actualCostReport,
-      sustainabilityReport,
-      budgetStatus,
-      estimateReport,
-      clusterReport,
-      stateOnlyReport,
-      bypassBanner,
-      `${this.marker}\n${label}`,
-    );
+    return formatCommentBody(report, config, sections, `${this.marker}\n${label}`);
   }
 }
