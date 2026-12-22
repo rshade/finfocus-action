@@ -10,6 +10,10 @@ export interface ActionConfiguration {
   threshold: string | null;
   /** Fail the job when finfocus reports a budget breach (exit code 10). */
   failOnBudgetBreach?: boolean;
+  /** PR label name that bypasses fail-on-* policy gates when applied by an authorized human actor. */
+  bypassLabel?: string;
+  /** Minimum repository permission required for the actor who applied bypass-label. */
+  bypassMinPermission?: 'triage' | 'write' | 'maintain' | 'admin';
   analyzerMode: boolean;
   detailedComment: boolean;
   includeRecommendations: boolean;
@@ -482,6 +486,13 @@ export interface EstimateReport {
   deltas: EstimateDelta[];
 }
 
+export interface GateFailure {
+  gate: 'fail-on-cost-increase' | 'fail-on-budget-breach' | 'fail-on-carbon-increase';
+  threshold: string;
+  observed: string;
+  message: string;
+}
+
 export interface ICommenter {
   upsertComment(
     report: FinfocusReport,
@@ -494,6 +505,7 @@ export interface ICommenter {
     estimateReport?: EstimateReport,
     clusterReport?: ClusterReport,
     stateOnlyReport?: StateOnlyReport,
+    bypassBanner?: string,
   ): Promise<void>;
 }
 

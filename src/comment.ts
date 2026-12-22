@@ -64,6 +64,7 @@ export class Commenter implements ICommenter {
     estimateReport?: EstimateReport,
     clusterReport?: ClusterReport,
     stateOnlyReport?: StateOnlyReport,
+    bypassBanner?: string,
   ): void {
     fs.writeFileSync(
       filePath,
@@ -77,6 +78,7 @@ export class Commenter implements ICommenter {
         estimateReport,
         clusterReport,
         stateOnlyReport,
+        bypassBanner,
       ),
       'utf8',
     );
@@ -93,6 +95,7 @@ export class Commenter implements ICommenter {
     estimateReport?: EstimateReport,
     clusterReport?: ClusterReport,
     stateOnlyReport?: StateOnlyReport,
+    bypassBanner?: string,
   ): Promise<void> {
     const octokit = github.getOctokit(token);
     const context = github.context;
@@ -113,6 +116,7 @@ export class Commenter implements ICommenter {
       estimateReport,
       clusterReport,
       stateOnlyReport,
+      bypassBanner,
     );
 
     const { data: comments } = await octokit.rest.issues.listComments({
@@ -149,6 +153,7 @@ export class Commenter implements ICommenter {
     estimateReport?: EstimateReport,
     clusterReport?: ClusterReport,
     stateOnlyReport?: StateOnlyReport,
+    bypassBanner?: string,
   ): string {
     const label = this.tag ? `<sub>finfocus-action · \`${this.tag}\`</sub>\n\n` : '';
     return formatCommentBody(
@@ -161,6 +166,7 @@ export class Commenter implements ICommenter {
       estimateReport,
       clusterReport,
       stateOnlyReport,
+      bypassBanner,
       `${this.marker}\n${label}`,
     );
   }

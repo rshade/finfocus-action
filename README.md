@@ -207,6 +207,69 @@ and means the budget was breached. A budget alone does not fail the job.
 `fail-on-cost-increase: '100USD'` never calls finfocus again. It fails when the
 projected cost diff is greater than 100 USD, whether or not `budget-amount` is set.
 
+### Bypassing Policy Gates with a PR Label
+
+To allow authorized reviewers to temporarily override `fail-on-cost-increase`,
+`fail-on-budget-breach`, or `fail-on-carbon-increase`, configure `bypass-label`
+and optionally `bypass-min-permission`. Errors such as plugin install failures,
+finfocus CLI errors, or `behavior-on-error` failures are never bypassed.
+
+```yaml
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v6
+      # Install your project's dependencies and the Pulumi CLI here.
+      - name: Generate Plan JSON
+        run: pulumi preview --json > plan.json
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+      - uses: rshade/finfocus-action@v3
+        with:
+          pulumi-plan-json: plan.json
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          fail-on-cost-increase: '100USD'
+          bypass-label: 'cost-override'
+          bypass-min-permission: 'write'
+```
+
+| Input | Description | Required | Default |
+| :--- | :--- | :--- | :--- |
+| `bypass-label` | PR label name that bypasses the `fail-on-*` policy gates when present on the PR. Empty disables bypasses. | No | `""` |
+| `bypass-min-permission` | Minimum repository permission required for the user who applied the label: `triage`, `write`, `maintain`, or `admin`. | No | `write` |
+
+How verification works:
+
+- The action reads the PR's **current** labels from the GitHub API at run time
+  (not from the event payload).
+- It looks up the most recent `labeled` event for `bypass-label` via the issue
+  events API.
+- An approval does not carry over to new commits. A run started by a push or by
+  reopening the PR never accepts the label. When a gate fails in such a run, the
+  action also removes the earlier label, which needs `pull-requests: write`. Apply the label again to approve the new commit.
+- On fork PRs the token is read-only, so the old label stays. Remove it yourself
+  after a push or reopen: a later label change can otherwise reuse the old approval.
+- The actor must be a human GitHub user (`type === "User"`); bot and app actors
+  are rejected.
+- The actor's repository permission (checked via
+  `getCollaboratorPermissionLevel`) must meet or exceed `bypass-min-permission`
+  (`triage < write < maintain < admin`).
+- On any API error, missing label, missing/bot/unknown actor, or insufficient
+  permission, the action fails closed and still fails the job.
+
+When a bypass succeeds, the action records the same marker in the job log
+(`core.warning`), the job step summary (so fork PRs still retain the record),
+and the PR comment banner, and sets `gate-bypassed`, `gate-bypass-actor`, and
+`gate-failures`.
+
 ### Terraform State Input (finfocus v0.4.0)
 
 Non-Pulumi users can point the action at a Terraform state file instead of a
@@ -601,6 +664,9 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 | `cluster-total-cost`      | Monthly cluster cost when `include-cluster-costs` is true.        |
 | `cost-push-result`        | `finfocus cost push` JSON result when `push-costs` is true.       |
 | `state-projected-monthly` | Projected monthly cost from `overview --state-only`.              |
+| `gate-bypassed`           | `'true'` when failed `fail-on-*` gates were bypassed via `bypass-label`, otherwise `'false'`. |
+| `gate-bypass-actor`       | Login of the user who applied `bypass-label` when bypassed, otherwise empty. |
+| `gate-failures`           | JSON list of failed policy gates (`{ gate, threshold, observed, message }`). |
 
 ### Stack Total
 

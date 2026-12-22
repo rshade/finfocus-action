@@ -145,6 +145,32 @@ describe('Commenter', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  it('includes the bypass banner when provided', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'finfocus-comment-'));
+    const file = path.join(dir, 'comment.md');
+    const banner =
+      '> [!WARNING]\n> **Policy gate bypassed** by **@bob** via label `cost-override`';
+
+    commenter.writeCommentFile(
+      file,
+      { projected_monthly_cost: 12.5, currency: 'USD' },
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      banner,
+    );
+
+    const body = fs.readFileSync(file, 'utf8');
+    expect(body).toContain(banner);
+    expect(body.indexOf(banner)).toBeLessThan(body.indexOf('Monthly Cost'));
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+
   describe('comment tag', () => {
     const report = { projected_monthly_cost: 100, currency: 'USD' };
     const untagged = { id: 1, body: '<!-- finfocus-action-comment -->\nrelease table' };
