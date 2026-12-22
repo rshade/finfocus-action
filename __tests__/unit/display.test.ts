@@ -225,7 +225,76 @@ describe('formatDisplaySections', () => {
     const body = formatDisplaySections(report, config({ showOnlyChanges: true }), 'USD');
     expect(body.resourceTable).toContain('✨ Create');
     expect(body.resourceTable).toContain('Net change');
-    expect(body.resourceTable).toContain('+12.50 USD');
+    expect(body.resourceTable).toContain('| **Net change** | | | +12.50 USD |');
+  });
+
+  it('marks net change as not exact and notes missing savings when beforeError is present', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 120, totalHourly: 0.16, currency: 'USD' },
+      diff: {
+        totalBefore: 0,
+        totalAfter: 120,
+        totalDelta: 120,
+        currency: 'USD',
+        creates: 0,
+        updates: 1,
+        deletes: 1,
+        unchanged: 0,
+      },
+      resources: [
+        resource({
+          resourceId: 'urn::db',
+          monthly: 120,
+          change: 'update',
+          beforeError: { code: 'NO_PRICE', message: 'no old price' },
+        }),
+        resource({
+          resourceId: 'urn::old',
+          monthly: 0,
+          change: 'delete',
+          beforeError: { code: 'NO_PRICE', message: 'no old price' },
+        }),
+      ],
+    };
+    const body = formatDisplaySections(report, config({ showOnlyChanges: true }), 'USD');
+    expect(body.resourceTable).toContain(
+      '| **Net change** | | | +120.00 USD (not exact: 1 unpriced before; missing savings: 1 unpriced delete) |',
+    );
+  });
+
+  it('notes missing savings on delete beforeError even without update beforeError', () => {
+    const report: FinfocusReport = {
+      summary: { totalMonthly: 50, totalHourly: 0.07, currency: 'USD' },
+      diff: {
+        totalBefore: 0,
+        totalAfter: 50,
+        totalDelta: 50,
+        currency: 'USD',
+        creates: 1,
+        updates: 0,
+        deletes: 2,
+        unchanged: 0,
+      },
+      resources: [
+        resource({ resourceId: 'urn::web', monthly: 50, change: 'create' }),
+        resource({
+          resourceId: 'urn::old-1',
+          monthly: 0,
+          change: 'delete',
+          beforeError: { message: 'no old price' },
+        }),
+        resource({
+          resourceId: 'urn::old-2',
+          monthly: 0,
+          change: 'delete',
+          beforeError: { message: 'no old price' },
+        }),
+      ],
+    };
+    const body = formatDisplaySections(report, config({ showOnlyChanges: true }), 'USD');
+    expect(body.resourceTable).toContain(
+      '| **Net change** | | | +50.00 USD (missing savings: 2 unpriced deletes) |',
+    );
   });
 
   it('names the artifact when the comment cap hides resources', () => {

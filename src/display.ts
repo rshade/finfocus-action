@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { ActionConfiguration, FinfocusReport, FinfocusResource, isV041Diff } from './types.js';
 import { jsonErrorWithoutExcerpt } from './errors.js';
 import { ProjectedInput } from './projected-input.js';
+import { unpricedBeforeCounts, unpricedBeforeNote } from './totals.js';
 
 const CHANGE_OPS = new Set([
   'create',
@@ -467,7 +468,9 @@ function netChangeRow(report: FinfocusReport, currency: string, showChange: bool
   if (!showChange) {
     return '';
   }
-  return `\n| **Net change** | | | ${amount} |`;
+  const beforeNote = unpricedBeforeNote(unpricedBeforeCounts(report));
+  const suffix = beforeNote ? ` (${beforeNote})` : '';
+  return `\n| **Net change** | | | ${amount}${suffix} |`;
 }
 
 function formatGroupTable(

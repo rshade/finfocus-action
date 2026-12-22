@@ -93,3 +93,45 @@ export function carbonOutputs(
   outputs['carbon-intensity'] = carbonIntensity.toString();
   return outputs;
 }
+
+export interface UnpricedBeforeCounts {
+  /** `update` rows with `beforeError` and no `error` — these make the net change unknown. */
+  updates: number;
+  /** `delete` rows with `beforeError` — savings are missing, but the guardrail stays active. */
+  deletes: number;
+}
+
+/**
+ * Counts resources whose old side could not be priced (`beforeError`).
+ * Checks `operation` (Terraform/finfocus plans) and falls back to `change` (Pulumi annotations).
+ */
+export function unpricedBeforeCounts(report: FinfocusReport): UnpricedBeforeCounts {
+  const resources = report.resources ?? report.summary?.resources ?? [];
+  let updates = 0;
+  let deletes = 0;
+  for (const resource of resources) {
+    if (!resource.beforeError) {
+      continue;
+    }
+    const op = resource.operation ?? resource.change;
+    if (op === 'update' && !resource.error) {
+      updates += 1;
+    } else if (op === 'delete') {
+      deletes += 1;
+    }
+  }
+  return { updates, deletes };
+}
+
+/** Short parenthetical note for comment diff/net-change rows when `beforeError` is present. */
+export function unpricedBeforeNote(counts: UnpricedBeforeCounts): string {
+  const parts: string[] = [];
+  if (counts.updates > 0) {
+    parts.push(`not exact: ${counts.updates} unpriced before`);
+  }
+  if (counts.deletes > 0) {
+    const noun = counts.deletes === 1 ? 'delete' : 'deletes';
+    parts.push(`missing savings: ${counts.deletes} unpriced ${noun}`);
+  }
+  return parts.join('; ');
+}

@@ -17,7 +17,12 @@ import { normalizeCarbonToKg } from './analyze.js';
 import { collectDeclineNotes } from './v04.js';
 import { formatDisplaySections, usesDisplayControls } from './display.js';
 import { formatSupportLifecycleSection } from './lifecycle.js';
-import { monthlyTotals, pricedResources } from './totals.js';
+import {
+  monthlyTotals,
+  pricedResources,
+  unpricedBeforeCounts,
+  unpricedBeforeNote,
+} from './totals.js';
 
 /**
  * Calculate achievable savings from recommendations by taking the max per resource+action_type group.
@@ -730,6 +735,10 @@ export function formatCommentBody(
       diffText = `📈 +${diffText}`;
     } else if (monthlyCostChange < 0) {
       diffText = `📉 ${diffText}`;
+    }
+    const beforeNote = unpricedBeforeNote(unpricedBeforeCounts(report));
+    if (beforeNote) {
+      diffText = `${diffText} (${beforeNote})`;
     }
   }
 
