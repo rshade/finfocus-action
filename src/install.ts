@@ -9,6 +9,34 @@ import { IInstaller, ActionConfiguration } from './types.js';
 const REPO_OWNER = 'rshade';
 const REPO_NAME = 'finfocus';
 
+const MAX_RATE_LIMIT_RETRIES = 3;
+const BASE_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 10_000;
+
+const RELEASE_LOOKUP_WORKAROUNDS =
+  'Set github-token to authenticate the GitHub API request, ' +
+  'or pin finfocus-version (for example, v0.5.12) to skip the release lookup.';
+
+function getRetryDelayMs(response: Response, attempt: number): number {
+  const retryAfter = response.headers?.get?.('retry-after');
+  if (retryAfter) {
+    const seconds = Number(retryAfter.trim());
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      return Math.min(Math.ceil(seconds * 1000), MAX_RETRY_DELAY_MS);
+    }
+    const retryDateMs = Date.parse(retryAfter);
+    if (!Number.isNaN(retryDateMs)) {
+      const deltaMs = Math.max(0, retryDateMs - Date.now());
+      return Math.min(deltaMs, MAX_RETRY_DELAY_MS);
+    }
+  }
+  return Math.min(BASE_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_RETRY_DELAY_MS);
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /**
  * Oldest finfocus release the action installs. v0.5.0 renamed the scoring
  * plugin to scorer, and the action configures only scorer.
@@ -163,7 +191,8 @@ export class Installer implements IInstaller {
       core.info(`Installing finfocus (${version})...`);
     }
 
-    const resolvedVersion = await this.resolveVersion(version, debug);
+    const token = config?.githubToken?.trim() || undefined;
+    const resolvedVersion = await this.resolveVersion(version, debug, token);
     if (debug) core.info(`  Resolved version: ${resolvedVersion}`);
     if (compareVersions(resolvedVersion, MIN_FINFOCUS_VERSION) < 0) {
       throw new Error(
@@ -300,7 +329,11 @@ export class Installer implements IInstaller {
     }
   }
 
-  private async resolveVersion(version: string, debug: boolean): Promise<string> {
+  private async resolveVersion(
+    version: string,
+    debug: boolean,
+    githubToken?: string,
+  ): Promise<string> {
     if (version !== 'latest') {
       return version.replace(/^v/, '');
     }
@@ -308,15 +341,56 @@ export class Installer implements IInstaller {
     if (debug) core.info(`=== Resolving 'latest' version ===`);
     const apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=100`;
 
-    const response = await fetch(apiUrl, {
-      headers: {
+    let useAuth = Boolean(githubToken);
+    let didFallbackAnonymous = false;
+    let rateLimitRetries = 0;
+
+    if (debug) {
+      core.info(`  github-token: ${useAuth ? '[PROVIDED]' : '[EMPTY]'}`);
+    }
+
+    let response: Response;
+    for (;;) {
+      const headers: Record<string, string> = {
         Accept: 'application/vnd.github.v3+json',
         'User-Agent': 'finfocus-action',
-      },
-    });
+      };
+      if (useAuth && githubToken) {
+        headers.Authorization = `Bearer ${githubToken}`;
+      }
+
+      response = await fetch(apiUrl, { headers });
+
+      if (response.status === 401 && useAuth && !didFallbackAnonymous) {
+        core.warning(
+          'GitHub API returned 401 for the configured github-token; retrying release lookup without authentication.',
+        );
+        useAuth = false;
+        didFallbackAnonymous = true;
+        continue;
+      }
+
+      if (
+        (response.status === 403 || response.status === 429) &&
+        rateLimitRetries < MAX_RATE_LIMIT_RETRIES
+      ) {
+        const delayMs = getRetryDelayMs(response, rateLimitRetries);
+        rateLimitRetries += 1;
+        core.warning(
+          `GitHub API returned ${response.status} (${response.statusText}); retrying release lookup ` +
+            `(${rateLimitRetries}/${MAX_RATE_LIMIT_RETRIES}) in ${delayMs}ms.`,
+        );
+        await sleep(delayMs);
+        continue;
+      }
+
+      break;
+    }
 
     if (!response.ok) {
-      throw new Error(`Failed to fetch releases: ${response.status} ${response.statusText}`);
+      throw new Error(
+        `Failed to fetch releases: ${response.status} ${response.statusText}. ${RELEASE_LOOKUP_WORKAROUNDS}`,
+      );
     }
 
     const releases = (await response.json()) as Array<{

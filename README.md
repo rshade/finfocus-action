@@ -284,7 +284,9 @@ a scheduled push and explains why once a day is enough.
 - `push-dry-run: true` reports the tags and annotation without writing them.
 - `GITHUB_TOKEN` lets `plugin install` call the GitHub API authenticated.
   Without it, the unauthenticated rate limit on shared runners can fail the
-  install, and nothing is priced.
+  install, and nothing is priced. The action passes `github-token` (which
+  defaults to `${{ github.token }}`) as `GITHUB_TOKEN` to `finfocus plugin
+  install` when `GITHUB_TOKEN` is not already set in the environment.
 - finfocus prices the stack with the plugins in `install-plugins`. When it
   prices none of the resources for `finfocus:projected` or for
   `finfocus:mtd`, as with no pricing plugin, it leaves the stack without
@@ -542,8 +544,12 @@ daily via the contract job in `.github/workflows/test.yml`, which runs
 - `finfocus-version: latest` resolves to the newest stable CLI release matching
   `v<major>.<minor>.<patch>` (e.g., `v0.5.12`), excluding plugin releases
   (`kubernetes-*`, `scorer-*`), prerelease, and draft tags. This may include
-  breaking changes. Pin `finfocus-version` (e.g. `v0.5.12`) if you need a
-  stable target.
+  breaking changes. The lookup uses `github-token` (defaulting to
+  `${{ github.token }}`) to avoid unauthenticated GitHub API rate limits,
+  retries once without authentication on `401` (for example on GitHub Enterprise
+  Server), and retries `403`/`429` rate-limit responses briefly. Pin
+  `finfocus-version` (e.g. `v0.5.12`) to skip the lookup and keep a stable
+  target.
 - `fail-on-budget-breach` requires finfocus `--exit-on-threshold` (verified on
   v0.5.0 and v0.5.12). `terraform-plan-json` needs v0.5.4 and `push-costs`
   needs v0.5.12; both fail right after install on an older release.

@@ -56,7 +56,9 @@ describe('Installer', () => {
 
     expect(core.addPath).toHaveBeenCalledWith('cached-path');
     expect(tc.extractTar).toHaveBeenCalledWith('download-path');
-    expect(exec.exec).toHaveBeenCalledWith('chmod', ['+x', 'cached-path/finfocus'], { silent: true });
+    expect(exec.exec).toHaveBeenCalledWith('chmod', ['+x', 'cached-path/finfocus'], {
+      silent: true,
+    });
   });
 
   it('should detect win32 arm64 correctly and use zip', async () => {
@@ -69,7 +71,7 @@ describe('Installer', () => {
     await installer.install('1.1.0');
 
     expect(tc.downloadTool).toHaveBeenCalledWith(
-      'https://github.com/rshade/finfocus/releases/download/v1.1.0/finfocus-v1.1.0-windows-arm64.zip'
+      'https://github.com/rshade/finfocus/releases/download/v1.1.0/finfocus-v1.1.0-windows-arm64.zip',
     );
     expect(tc.extractZip).toHaveBeenCalledWith('download-path');
     expect(exec.exec).not.toHaveBeenCalled();
@@ -85,7 +87,7 @@ describe('Installer', () => {
     await installer.install('1.2.0');
 
     expect(tc.downloadTool).toHaveBeenCalledWith(
-      'https://github.com/rshade/finfocus/releases/download/v1.2.0/finfocus-v1.2.0-macos-amd64.tar.gz'
+      'https://github.com/rshade/finfocus/releases/download/v1.2.0/finfocus-v1.2.0-macos-amd64.tar.gz',
     );
   });
 
@@ -119,10 +121,10 @@ describe('Installer', () => {
         headers: expect.objectContaining({
           Accept: 'application/vnd.github.v3+json',
         }),
-      })
+      }),
     );
     expect(tc.downloadTool).toHaveBeenCalledWith(
-      'https://github.com/rshade/finfocus/releases/download/v0.5.11/finfocus-v0.5.11-linux-amd64.tar.gz'
+      'https://github.com/rshade/finfocus/releases/download/v0.5.11/finfocus-v0.5.11-linux-amd64.tar.gz',
     );
   });
 
@@ -199,6 +201,153 @@ describe('Installer', () => {
     expect(tc.downloadTool).not.toHaveBeenCalled();
     expect(core.addPath).toHaveBeenCalledWith('/cached/finfocus');
     expect(result).toBe('/cached/finfocus/finfocus');
+  });
+
+  describe('resolveVersion GitHub API auth and retries', () => {
+    const releaseOk = () => ({
+      ok: true,
+      status: 200,
+      statusText: 'OK',
+      json: async () => [{ tag_name: 'v0.5.12', prerelease: false, draft: false }],
+    });
+
+    beforeEach(() => {
+      (os.platform as jest.Mock).mockReturnValue('linux');
+      (os.arch as jest.Mock).mockReturnValue('x64');
+      (tc.find as jest.Mock).mockReturnValue('/cached/finfocus');
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    it('sends Authorization: Bearer header when githubToken is provided and never logs it', async () => {
+      const secret = 'ghp_super_secret_token_value';
+      (global.fetch as jest.Mock).mockResolvedValueOnce(releaseOk());
+
+      await installer.install('latest', { githubToken: secret, debug: true } as any);
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const headers = (global.fetch as jest.Mock).mock.calls[0][1].headers;
+      expect(headers.Authorization).toBe(`Bearer ${secret}`);
+
+      const logged = [
+        ...(core.info as jest.Mock).mock.calls,
+        ...(core.warning as jest.Mock).mock.calls,
+        ...(core.error as jest.Mock).mock.calls,
+        ...(core.debug as jest.Mock).mock.calls,
+      ]
+        .flat()
+        .join('\n');
+      expect(logged).not.toContain(secret);
+    });
+
+    it('omits Authorization header when no token is provided', async () => {
+      (global.fetch as jest.Mock).mockResolvedValueOnce(releaseOk());
+
+      await installer.install('latest', { githubToken: '' } as any);
+
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const headers = (global.fetch as jest.Mock).mock.calls[0][1].headers;
+      expect(headers.Authorization).toBeUndefined();
+    });
+
+    it('retries once without Authorization header on 401 and succeeds', async () => {
+      const secret = 'ghs_ghes_token';
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 401,
+          statusText: 'Unauthorized',
+        })
+        .mockResolvedValueOnce(releaseOk());
+
+      await installer.install('latest', { githubToken: secret } as any);
+
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect((global.fetch as jest.Mock).mock.calls[0][1].headers.Authorization).toBe(
+        `Bearer ${secret}`,
+      );
+      expect((global.fetch as jest.Mock).mock.calls[1][1].headers.Authorization).toBeUndefined();
+      expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('401'));
+    });
+
+    it('stops after one anonymous retry when 401 persists', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 401,
+        statusText: 'Unauthorized',
+      });
+
+      await expect(
+        installer.install('latest', { githubToken: 'ghs_bad_token' } as any),
+      ).rejects.toThrow(/github-token.*finfocus-version/i);
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('retries 403 and 429 rate-limit responses and succeeds', async () => {
+      jest.useFakeTimers();
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 403,
+          statusText: 'rate limit exceeded',
+          headers: new Headers(),
+        })
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: new Headers({ 'retry-after': '2' }),
+        })
+        .mockResolvedValueOnce(releaseOk());
+
+      const installPromise = installer.install('latest');
+      await jest.runAllTimersAsync();
+      await installPromise;
+
+      expect(global.fetch).toHaveBeenCalledTimes(3);
+      expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('in 1000ms'));
+      expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('in 2000ms'));
+    });
+
+    it('caps retry-after header delay at 10000ms', async () => {
+      jest.useFakeTimers();
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({
+          ok: false,
+          status: 429,
+          statusText: 'Too Many Requests',
+          headers: new Headers({ 'retry-after': '120' }),
+        })
+        .mockResolvedValueOnce(releaseOk());
+
+      const installPromise = installer.install('latest');
+      await jest.runAllTimersAsync();
+      await installPromise;
+
+      expect(core.warning).toHaveBeenCalledWith(expect.stringContaining('in 10000ms'));
+    });
+
+    it('fails with both workarounds after exhausting rate-limit retries', async () => {
+      jest.useFakeTimers();
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 403,
+        statusText: 'rate limit exceeded',
+        headers: new Headers(),
+      });
+
+      const installPromise = installer.install('latest');
+      const assertion = expect(installPromise).rejects.toThrow(
+        /github-token[\s\S]*finfocus-version/,
+      );
+      await jest.runAllTimersAsync();
+      await assertion;
+
+      // 1 initial attempt + 3 retries
+      expect(global.fetch).toHaveBeenCalledTimes(4);
+    });
   });
 });
 

@@ -37498,6 +37498,29 @@ function _unique(values) {
 
 const REPO_OWNER = 'rshade';
 const REPO_NAME = 'finfocus';
+const MAX_RATE_LIMIT_RETRIES = 3;
+const BASE_RETRY_DELAY_MS = 1000;
+const MAX_RETRY_DELAY_MS = 10_000;
+const RELEASE_LOOKUP_WORKAROUNDS = 'Set github-token to authenticate the GitHub API request, ' +
+    'or pin finfocus-version (for example, v0.5.12) to skip the release lookup.';
+function getRetryDelayMs(response, attempt) {
+    const retryAfter = response.headers?.get?.('retry-after');
+    if (retryAfter) {
+        const seconds = Number(retryAfter.trim());
+        if (Number.isFinite(seconds) && seconds >= 0) {
+            return Math.min(Math.ceil(seconds * 1000), MAX_RETRY_DELAY_MS);
+        }
+        const retryDateMs = Date.parse(retryAfter);
+        if (!Number.isNaN(retryDateMs)) {
+            const deltaMs = Math.max(0, retryDateMs - Date.now());
+            return Math.min(deltaMs, MAX_RETRY_DELAY_MS);
+        }
+    }
+    return Math.min(BASE_RETRY_DELAY_MS * Math.pow(2, attempt), MAX_RETRY_DELAY_MS);
+}
+function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+}
 /**
  * Oldest finfocus release the action installs. v0.5.0 renamed the scoring
  * plugin to scorer, and the action configures only scorer.
@@ -37637,7 +37660,8 @@ class Installer {
         else {
             lib_core/* info */.pq(`Installing finfocus (${version})...`);
         }
-        const resolvedVersion = await this.resolveVersion(version, debug);
+        const token = config?.githubToken?.trim() || undefined;
+        const resolvedVersion = await this.resolveVersion(version, debug, token);
         if (debug)
             lib_core/* info */.pq(`  Resolved version: ${resolvedVersion}`);
         if (compareVersions(resolvedVersion, MIN_FINFOCUS_VERSION) < 0) {
@@ -37763,21 +37787,48 @@ class Installer {
             }
         }
     }
-    async resolveVersion(version, debug) {
+    async resolveVersion(version, debug, githubToken) {
         if (version !== 'latest') {
             return version.replace(/^v/, '');
         }
         if (debug)
             lib_core/* info */.pq(`=== Resolving 'latest' version ===`);
         const apiUrl = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/releases?per_page=100`;
-        const response = await fetch(apiUrl, {
-            headers: {
+        let useAuth = Boolean(githubToken);
+        let didFallbackAnonymous = false;
+        let rateLimitRetries = 0;
+        if (debug) {
+            lib_core/* info */.pq(`  github-token: ${useAuth ? '[PROVIDED]' : '[EMPTY]'}`);
+        }
+        let response;
+        for (;;) {
+            const headers = {
                 Accept: 'application/vnd.github.v3+json',
                 'User-Agent': 'finfocus-action',
-            },
-        });
+            };
+            if (useAuth && githubToken) {
+                headers.Authorization = `Bearer ${githubToken}`;
+            }
+            response = await fetch(apiUrl, { headers });
+            if (response.status === 401 && useAuth && !didFallbackAnonymous) {
+                lib_core/* warning */.$e('GitHub API returned 401 for the configured github-token; retrying release lookup without authentication.');
+                useAuth = false;
+                didFallbackAnonymous = true;
+                continue;
+            }
+            if ((response.status === 403 || response.status === 429) &&
+                rateLimitRetries < MAX_RATE_LIMIT_RETRIES) {
+                const delayMs = getRetryDelayMs(response, rateLimitRetries);
+                rateLimitRetries += 1;
+                lib_core/* warning */.$e(`GitHub API returned ${response.status} (${response.statusText}); retrying release lookup ` +
+                    `(${rateLimitRetries}/${MAX_RATE_LIMIT_RETRIES}) in ${delayMs}ms.`);
+                await sleep(delayMs);
+                continue;
+            }
+            break;
+        }
         if (!response.ok) {
-            throw new Error(`Failed to fetch releases: ${response.status} ${response.statusText}`);
+            throw new Error(`Failed to fetch releases: ${response.status} ${response.statusText}. ${RELEASE_LOOKUP_WORKAROUNDS}`);
         }
         const releases = (await response.json());
         if (debug) {
@@ -38209,9 +38260,28 @@ function assertInstallablePlugin(spec, registryNames) {
 
 
 
+function pluginInstallEnv(githubToken) {
+    const token = githubToken?.trim();
+    if (!token || process.env.GITHUB_TOKEN?.trim()) {
+        return undefined;
+    }
+    const env = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (value !== undefined) {
+            env[key] = value;
+        }
+    }
+    env.GITHUB_TOKEN = token;
+    return env;
+}
+/** finfocus has no anonymous fallback, so a GitHub Enterprise Server token fails the install. */
+function tokenRejected(stderr) {
+    return /unexpected status: 401\b/.test(stderr);
+}
 class PluginManager {
     async installPlugins(plugins, config) {
         const debug = config?.debug === true;
+        let installEnv = pluginInstallEnv(config?.githubToken);
         if (debug) {
             lib_core/* info */.pq(`=== PluginManager: Starting plugin installation ===`);
             lib_core/* info */.pq(`  Plugins to install: [${plugins.map((p) => `"${p}"`).join(', ')}]`);
@@ -38243,10 +38313,13 @@ class PluginManager {
                 lib_core/* info */.pq(`  Command: finfocus ${args.join(' ')}`);
             try {
                 const installStart = Date.now();
-                const output = await lib_exec/* getExecOutput */.H('finfocus', args, {
-                    silent: !debug,
-                    ignoreReturnCode: true,
-                });
+                const options = { silent: !debug, ignoreReturnCode: true };
+                let output = await lib_exec/* getExecOutput */.H('finfocus', args, installEnv ? { ...options, env: installEnv } : options);
+                if (installEnv && output.exitCode !== 0 && tokenRejected(output.stderr)) {
+                    lib_core/* warning */.$e(`GitHub rejected github-token while installing ${trimmedPlugin} (HTTP 401). Retrying without it.`);
+                    installEnv = undefined;
+                    output = await lib_exec/* getExecOutput */.H('finfocus', args, options);
+                }
                 if (debug) {
                     lib_core/* info */.pq(`  Installation took: ${Date.now() - installStart}ms`);
                     lib_core/* info */.pq(`  Exit code: ${output.exitCode}`);
