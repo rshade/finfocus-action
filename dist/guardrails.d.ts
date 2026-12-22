@@ -53,6 +53,22 @@ export declare function checkThreshold(threshold: string | null, diff: number, c
  */
 export declare function checkCarbonThreshold(threshold: string | null, diff: number, baseTotal: number): boolean;
 /**
+ * Returns why `budget-scope: stack` cannot evaluate a report's stack total, or
+ * undefined when `totals.stack` is available.
+ */
+export declare function stackTotalError(report: FinfocusReport): string | undefined;
+/**
+ * Returns why `budget-scope: stack` cannot enforce any plugin budget, or
+ * undefined when there are none or at least one is in the stack currency.
+ */
+export declare function pluginStackCurrencyError(budgetCurrencies: string[], stackCurrency: string): string | undefined;
+/**
+ * Evaluates `budget-amount` against the whole Pulumi stack total using
+ * `buildBudgetStatus`. Never falls back to the plan total when the stack total
+ * is missing, has mixed currencies, or uses a different currency than the budget.
+ */
+export declare function checkStackBudget(config: ActionConfiguration, report: FinfocusReport): BudgetThresholdResult;
+/**
  * Check the plugin budgets `fail-on-budget-breach` compares when `budget-amount`
  * is unset. A budget breaches when any of its alerts triggered; the message
  * names each breached budget's source and amount.

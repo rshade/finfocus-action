@@ -61,6 +61,8 @@ const INPUT_MIN_VERSIONS = {
    * v0.5.3 print plain text instead of JSON for a plan with no changes.
    */
   'terraform-plan-json': '0.5.4',
+  /** The `stack` block of `cost projected`. */
+  'budget-scope': '0.5.3',
   /** `cost push` (rshade/finfocus#2360). */
   'push-costs': '0.5.12',
 } as const;
@@ -107,7 +109,7 @@ export function supportsLanguageHost(version: string): boolean {
 
 /** The inputs in use that need a finfocus release newer than the v0.5.0 floor. */
 export function versionedInputsInUse(
-  config: Pick<ActionConfiguration, 'terraformPlanJsonPath' | 'pushCosts'>,
+  config: Pick<ActionConfiguration, 'terraformPlanJsonPath' | 'pushCosts' | 'budgetScope'>,
 ): VersionedInput[] {
   const inputs: VersionedInput[] = [];
   if (config.terraformPlanJsonPath) {
@@ -115,6 +117,9 @@ export function versionedInputsInUse(
   }
   if (config.pushCosts) {
     inputs.push('push-costs');
+  }
+  if (config.budgetScope === 'stack') {
+    inputs.push('budget-scope');
   }
   return inputs;
 }

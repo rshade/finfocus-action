@@ -9,7 +9,10 @@ export const modules = {
 /* harmony export */   checkBudgetThreshold: () => (/* binding */ checkBudgetThreshold),
 /* harmony export */   checkBudgetThresholdWithExitCodes: () => (/* binding */ checkBudgetThresholdWithExitCodes),
 /* harmony export */   checkCarbonThreshold: () => (/* binding */ checkCarbonThreshold),
-/* harmony export */   checkPluginBudgets: () => (/* binding */ checkPluginBudgets)
+/* harmony export */   checkPluginBudgets: () => (/* binding */ checkPluginBudgets),
+/* harmony export */   checkStackBudget: () => (/* binding */ checkStackBudget),
+/* harmony export */   pluginStackCurrencyError: () => (/* binding */ pluginStackCurrencyError),
+/* harmony export */   stackTotalError: () => (/* binding */ stackTotalError)
 /* harmony export */ });
 /* unused harmony exports BudgetThresholdMessages, checkBudgetThresholdWithJson, checkThreshold */
 /* harmony import */ var _actions_core__WEBPACK_IMPORTED_MODULE_0__ = __webpack_require__(2398);
@@ -19,6 +22,10 @@ export const modules = {
 /* harmony import */ var _display_js__WEBPACK_IMPORTED_MODULE_4__ = __webpack_require__(4857);
 /* harmony import */ var _projected_input_js__WEBPACK_IMPORTED_MODULE_5__ = __webpack_require__(7002);
 /* harmony import */ var _totals_js__WEBPACK_IMPORTED_MODULE_6__ = __webpack_require__(8340);
+/* harmony import */ var _budget_status_js__WEBPACK_IMPORTED_MODULE_8__ = __webpack_require__(9141);
+/* harmony import */ var _budget_alerts_js__WEBPACK_IMPORTED_MODULE_7__ = __webpack_require__(9128);
+
+
 
 
 
@@ -231,6 +238,83 @@ function checkCarbonThreshold(threshold, diff, baseTotal) {
     }
     _actions_core__WEBPACK_IMPORTED_MODULE_0__/* .warning */ .$e(`Malformed carbon threshold input: "${threshold}". Expected format like "10kg" or "10%". Skipping guardrail.`);
     return false;
+}
+/**
+ * Returns why `budget-scope: stack` cannot evaluate a report's stack total, or
+ * undefined when `totals.stack` is available.
+ */
+function stackTotalError(report) {
+    const totals = (0,_totals_js__WEBPACK_IMPORTED_MODULE_6__/* .monthlyTotals */ .Pp)(report);
+    if (totals.stack !== undefined) {
+        return undefined;
+    }
+    const stack = report.stack;
+    if (stack?.complete === true) {
+        if (!stack.currency) {
+            return 'budget-scope is "stack", but the stack total has mixed currencies and cannot be compared against the budget.';
+        }
+        const planCurrency = report.summary?.currency ?? report.currency ?? 'USD';
+        if (stack.currency !== planCurrency && report.emptyPlan !== true) {
+            return `budget-scope is "stack", but the stack total currency (${stack.currency}) differs from the plan currency (${planCurrency}).`;
+        }
+    }
+    if (stack?.incompleteReason) {
+        return `budget-scope is "stack", but the Pulumi stack total is unavailable: ${stack.incompleteReason}.`;
+    }
+    return 'budget-scope is "stack", but the Pulumi stack total is unavailable (stack state was not read).';
+}
+/**
+ * Returns why `budget-scope: stack` cannot enforce any plugin budget, or
+ * undefined when there are none or at least one is in the stack currency.
+ */
+function pluginStackCurrencyError(budgetCurrencies, stackCurrency) {
+    if (budgetCurrencies.length === 0 || budgetCurrencies.includes(stackCurrency)) {
+        return undefined;
+    }
+    const currencies = [...new Set(budgetCurrencies)].join(', ');
+    return `budget-scope is "stack", but the stack total is in ${stackCurrency} and every plugin budget is in another currency (${currencies}).`;
+}
+/**
+ * Evaluates `budget-amount` against the whole Pulumi stack total using
+ * `buildBudgetStatus`. Never falls back to the plan total when the stack total
+ * is missing, has mixed currencies, or uses a different currency than the budget.
+ */
+function checkStackBudget(config, report) {
+    const missing = stackTotalError(report);
+    if (missing) {
+        return {
+            passed: false,
+            severity: 'exceeded',
+            message: missing,
+        };
+    }
+    const totals = (0,_totals_js__WEBPACK_IMPORTED_MODULE_6__/* .monthlyTotals */ .Pp)(report);
+    const stackTotal = totals.stack;
+    const currency = config.budgetCurrency || 'USD';
+    if (totals.currency !== currency) {
+        return {
+            passed: false,
+            severity: 'exceeded',
+            message: `budget-scope is "stack", but the stack total is in ${totals.currency} and budget-currency is ${currency}.`,
+        };
+    }
+    const period = config.budgetPeriod || 'monthly';
+    const alerts = (0,_budget_alerts_js__WEBPACK_IMPORTED_MODULE_7__/* .parseBudgetAlerts */ .w_)(config.budgetAlerts, () => { });
+    const status = (0,_budget_status_js__WEBPACK_IMPORTED_MODULE_8__/* .buildBudgetStatus */ .E)({ amount: config.budgetAmount, currency, period }, alerts, stackTotal);
+    const triggered = status.alerts?.filter((alert) => alert.triggered) ?? [];
+    if (triggered.length > 0) {
+        const summary = triggered.map((alert) => `${alert.threshold}% (${alert.type})`).join(', ');
+        return {
+            passed: false,
+            severity: 'exceeded',
+            message: `${BudgetThresholdMessages.EXCEEDED}: stack total ${stackTotal.toFixed(2)} ${currency} triggered alert(s) ${summary} for budget ${config.budgetAmount} ${currency}`,
+        };
+    }
+    return {
+        passed: true,
+        severity: 'none',
+        message: BudgetThresholdMessages.PASS,
+    };
 }
 /**
  * Check the plugin budgets `fail-on-budget-breach` compares when `budget-amount`

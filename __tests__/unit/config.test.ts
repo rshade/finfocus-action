@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { ConfigManager } from '../../src/config.js';
+import { ConfigManager, parseBudgetScope, validateBudgetScope } from '../../src/config.js';
 import { ActionConfiguration } from '../../src/types.js';
 
 jest.mock('@actions/core');
@@ -457,5 +457,62 @@ describe('ConfigManager', () => {
       expect(plugin).toBeUndefined();
       expect(readConfig()).toEqual({ scoring: { enabled: true } });
     });
+  });
+});
+
+describe('budget-scope parsing and validation', () => {
+  it('defaults empty input to plan', () => {
+    expect(parseBudgetScope('')).toBe('plan');
+    expect(parseBudgetScope('   ')).toBe('plan');
+  });
+
+  it('accepts plan and stack case-insensitively', () => {
+    expect(parseBudgetScope('plan')).toBe('plan');
+    expect(parseBudgetScope('PLAN')).toBe('plan');
+    expect(parseBudgetScope('stack')).toBe('stack');
+    expect(parseBudgetScope('Stack')).toBe('stack');
+  });
+
+  it('rejects unknown budget-scope values', () => {
+    expect(() => parseBudgetScope('global')).toThrow(/Invalid budget-scope "global"/);
+    expect(() => parseBudgetScope('resource')).toThrow(/Supported values: plan, stack/);
+  });
+
+  it('rejects stack scope with terraform-plan-json, terraform-state, or state-only', () => {
+    expect(() =>
+      validateBudgetScope({
+        budgetScope: 'stack',
+        terraformPlanJsonPath: 'tfplan.json',
+      } as ActionConfiguration),
+    ).toThrow(/terraform-plan-json/);
+
+    expect(() =>
+      validateBudgetScope({
+        budgetScope: 'stack',
+        terraformStatePath: 'terraform.tfstate',
+      } as ActionConfiguration),
+    ).toThrow(/terraform-state/);
+
+    expect(() =>
+      validateBudgetScope({
+        budgetScope: 'stack',
+        stateOnly: true,
+      } as ActionConfiguration),
+    ).toThrow(/state-only/);
+  });
+
+  it('allows plan scope with terraform inputs and stack scope with pulumi plan', () => {
+    expect(() =>
+      validateBudgetScope({
+        budgetScope: 'plan',
+        terraformPlanJsonPath: 'tfplan.json',
+      } as ActionConfiguration),
+    ).not.toThrow();
+    expect(() =>
+      validateBudgetScope({
+        budgetScope: 'stack',
+        pulumiPlanJsonPath: 'plan.json',
+      } as ActionConfiguration),
+    ).not.toThrow();
   });
 });

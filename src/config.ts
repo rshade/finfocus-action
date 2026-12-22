@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { ActionConfiguration, BudgetConfiguration } from './types.js';
+import { ActionConfiguration, BudgetConfiguration, BudgetScope } from './types.js';
 import { parseBudgetAlerts } from './budget-alerts.js';
 import { parseHujson } from './hujson.js';
 import { SCORING_PLUGIN } from './scoring.js';
@@ -15,6 +15,45 @@ export interface IConfigManager {
 type JsonObject = Record<string, unknown>;
 
 const CONFIG_FILE = 'config.hujson';
+
+/**
+ * Parses the `budget-scope` input. Empty or omitted defaults to `'plan'`.
+ * Throws on any value other than `'plan'` or `'stack'`.
+ */
+export function parseBudgetScope(value: string): BudgetScope {
+  const normalized = value.trim().toLowerCase();
+  if (normalized === '' || normalized === 'plan') {
+    return 'plan';
+  }
+  if (normalized === 'stack') {
+    return 'stack';
+  }
+  throw new Error(`Invalid budget-scope "${value}". Supported values: plan, stack.`);
+}
+
+/**
+ * Rejects `budget-scope: stack` with inputs that do not report a Pulumi stack total.
+ */
+export function validateBudgetScope(config: ActionConfiguration): void {
+  if (config.budgetScope !== 'stack') {
+    return;
+  }
+  if (config.terraformPlanJsonPath) {
+    throw new Error(
+      'budget-scope "stack" is not supported with terraform-plan-json: Terraform plans do not report a Pulumi stack total.',
+    );
+  }
+  if (config.terraformStatePath) {
+    throw new Error(
+      'budget-scope "stack" is not supported with terraform-state: Terraform state does not report a Pulumi stack total.',
+    );
+  }
+  if (config.stateOnly) {
+    throw new Error(
+      'budget-scope "stack" is not supported with state-only: state-only mode does not report a Pulumi stack total.',
+    );
+  }
+}
 
 export class ConfigManager implements IConfigManager {
   async writeConfig(config: ActionConfiguration): Promise<void> {
