@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.4.1](https://github.com/rshade/finfocus-action/compare/v3.4.0...v3.4.1) (2026-12-25)
+
+
+### Documentation
+
+* update README and project docs for v3.4.0 ([#226](https://github.com/rshade/finfocus-action/issues/226)) ([cdd14da](https://github.com/rshade/finfocus-action/commit/cdd14dacd66dd05addb808a28436f213d61b9a45))
+
 ## [3.4.0](https://github.com/rshade/finfocus-action/compare/v3.3.0...v3.4.0) (2026-12-22)
 
 
